@@ -48,6 +48,7 @@ export function LegPicker({ from, to, leg, onChange, onClose }: {
               >
                 {starred ? '★' : '☆'}
               </button>
+              <span class="lp-acts">
               <a class="btn" href={dirUrl(stopTarget(from), stopTarget(to), k.travelMode)} {...ext} aria-label={`Check ${k.label} in Google Maps`}>Check</a>
               <button
                 type="button"
@@ -57,6 +58,7 @@ export function LegPicker({ from, to, leg, onChange, onClose }: {
               >
                 {chosen ? 'Chosen' : 'Choose'}
               </button>
+              </span>
             </li>
           );
         })}

@@ -44,7 +44,20 @@
 .legpick .lp-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 0 0 6px; }
 .legpick .lp-head span { color: var(--mute); font-size: 13px; }
 .legpick ul { list-style: none; margin: 0; padding: 0; }
-.legpick li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+/* Each way: icon, name and time, star on one line; Check and Choose below. */
+.legpick li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; grid-template-areas: "ic name star" ". acts acts"; align-items: center; column-gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.legpick .lp-ic { grid-area: ic; }
+.legpick .lp-name { grid-area: name; }
+.legpick .lp-star { grid-area: star; }
+.legpick .lp-acts { grid-area: acts; display: flex; gap: 8px; }
+.legpick .lp-acts > * { flex: 1; text-align: center; justify-content: center; }
+/* Wide screens: all on one line. */
+@media (min-width: 640px) {
+  .legpick li { grid-template-columns: 28px minmax(0, 1fr) auto auto; grid-template-areas: "ic name star acts"; }
+  .legpick .lp-acts > * { flex: none; }
+}
+/* Give the open picker the full width of the phone. */
+.leg:has(.legpick) { padding-left: 12px; }
 .legpick li:first-child { border-top: 0; }
 .legpick li.on .lp-name { color: var(--red); }
 .legpick .lp-ic { font-size: 22px; width: 28px; text-align: center; flex: none; }
