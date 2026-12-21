@@ -7,6 +7,7 @@ import { DialogHost } from './ui/dialogs';
 import { ViewerHost } from './ui/Viewer';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { PwaBanners } from './ui/PwaBanners';
+import { JoinPage } from './features/share/JoinPage';
 
 export function App() {
   const route = useRoute();
@@ -27,6 +28,7 @@ export function App() {
       <ErrorBoundary key={route.name}>
         {route.name === 'home' && <TripList />}
         {route.name === 'new' && <NewTrip />}
+        {route.name === 'join' && <JoinPage shareId={route.shareId} code={route.code} />}
         {route.name === 'trip' && <TripShell tripId={route.tripId} tab={route.tab} sub={route.sub} />}
       </ErrorBoundary>
       <PwaBanners />

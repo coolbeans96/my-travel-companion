@@ -11,6 +11,7 @@ import { tripToText } from '../../logic/textCopy';
 import { exportFileName } from '../../db/files';
 import { shareOrDownload } from '../../ui/files';
 import { CoverPicker } from './CoverPicker';
+import { SharePanel } from '../share/SharePanel';
 
 const draftsOf = (t: Trip): TravellerDraft[] => t.travellers.map((x) => ({ id: x.id, name: x.name, short: x.short }));
 
@@ -162,6 +163,8 @@ export function TripSettings({ trip }: { trip: Trip }) {
         <p class="err" role="alert">{err}</p>
         <button class="primary" type="submit">Save settings</button>
       </form>
+
+      <SharePanel trip={trip} />
 
       <h3 class="sub">This trip</h3>
       <div class="btnrow">

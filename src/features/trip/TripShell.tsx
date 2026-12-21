@@ -16,6 +16,7 @@ import { Packing } from '../packing/Packing';
 import { Phrases } from '../phrases/Phrases';
 import { ErrorBoundary } from '../../ui/ErrorBoundary';
 import { BackupReminder } from './BackupReminder';
+import { ShareBar } from '../share/ShareBar';
 import { Today } from '../today/Today';
 import { BottomBar } from './BottomBar';
 import { tripPhase } from '../../logic/today';
@@ -90,6 +91,7 @@ export function TripShell({ tripId, tab: asked, sub }: { tripId: string; tab: st
         </div>
       </nav>
       <main class="wrap" id="main">
+        <ShareBar tripId={trip.id} />
         <BackupReminder trip={trip} />
         <ErrorBoundary key={tab + '/' + sub} label={TABS.find(([t]) => t === tab)?.[1]}>
         {tab === 'today' ? (

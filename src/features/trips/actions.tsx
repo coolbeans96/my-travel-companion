@@ -11,6 +11,7 @@ import { moveTrip } from '../../model/factory';
 import { addDays, localToday } from '../../model/util';
 import { fitDayToNow, shiftStops } from '../../logic/stops';
 import { nowMinutes } from '../../logic/today';
+import { beforeRemove, engine, sentKey, shareKey } from '../../sync/state';
 
 export const isDemo = (t: Trip) => t.id.startsWith((demo as { id: string }).id);
 
@@ -113,16 +114,34 @@ export async function duplicateTrip(trip: Trip) {
 }
 
 export async function removeTrip(trip: Trip): Promise<boolean> {
+  const shared = await beforeRemove(trip.id);
   const ok = await confirmDialog(
     'Delete this trip?',
-    <p>
-      “{trip.name}” and its ticket and receipt photos will be deleted from this device. This can’t be undone.
-      {' '}Export it first if you might want it back.
-    </p>,
+    <>
+      <p>
+        “{trip.name}” and its ticket and receipt photos will be deleted from this device. This can’t be undone.
+        {' '}Export it first if you might want it back.
+      </p>
+      {shared === 'stop' && <p><b>This trip is shared.</b> Deleting it also stops sharing: the people you shared it with keep their copy, but get no more changes.</p>}
+      {shared === 'forget' && <p>It will stop updating on this phone. Open the invite link again to get it back.</p>}
+    </>,
     'Delete trip',
     true,
   );
   if (!ok) return false;
+  if (shared !== 'none') {
+    try {
+      const e = await engine();
+      await (shared === 'stop' ? e.stopSharing(trip.id) : e.forget(trip.id));
+    } catch (err) {
+      if (shared === 'stop') {
+        console.warn(err);
+        toast('Couldn’t stop sharing: check your internet and try again.');
+        return false;
+      }
+      await db.meta.bulkDelete([shareKey(trip.id), sentKey(trip.id)]);
+    }
+  }
   await deleteTrip(trip.id);
   toast('Trip deleted');
   return true;

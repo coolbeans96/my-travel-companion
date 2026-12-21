@@ -5,11 +5,13 @@ import { useEffect, useState } from 'preact/hooks';
  * offline from the home screen.
  *   #/                      trip list
  *   #/new                   new trip
+ *   #/join/<share>/<code>   join a shared trip (invite link)
  *   #/trip/<id>/<tab>       a trip; tab defaults to itinerary
  */
 export type Route =
   | { name: 'home' }
   | { name: 'new' }
+  | { name: 'join'; shareId: string; code: string }
   | { name: 'trip'; tripId: string; tab: string; sub: string };
 
 export const TABS = [
@@ -32,6 +34,7 @@ export const TAB_ICON: Record<string, string> = {
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (parts[0] === 'new') return { name: 'new' };
+  if (parts[0] === 'join') return { name: 'join', shareId: parts[1] ?? '', code: parts[2] ?? '' };
   if (parts[0] === 'trip' && parts[1]) {
     // No tab: the trip picks (Today during the trip, else the itinerary).
     const tab = TABS.some(([t]) => t === parts[2]) ? parts[2] : '';

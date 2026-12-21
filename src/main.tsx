@@ -3,6 +3,8 @@ import { App } from './App';
 import { db, getMeta, setMeta } from './db/db';
 import { addDemoTrip } from './features/trips/actions';
 import { startPwa } from './ui/pwa';
+import { startSync } from './sync/state';
+import './styles/share.css';
 import './styles/app.css';
 import './styles/itinerary.css';
 import './styles/bookings.css';
@@ -21,5 +23,6 @@ async function firstRun() {
 }
 
 firstRun().catch((e) => console.error(e));
+startSync().catch((e) => console.error(e));
 startPwa();
 render(<App />, document.getElementById('app')!);

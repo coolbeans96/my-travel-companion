@@ -1,0 +1,63 @@
+rules_version = '2';
+
+// Security rules for My Travel Companion's shared trips.
+// Paste into Firebase console → Firestore Database → Rules → Publish.
+//
+// shares/{id}                 who owns the trip, who may see it, the invite code
+// shares/{id}/sections/{name} the trip itself, in parts (JSON text)
+// shares/{id}/requests/{uid}  "please let me join", waiting for the owner
+//
+// Only members can read a trip. Only the owner can change it, approve people
+// or turn the invite off. Nobody can list or find other people's trips.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function shareDoc(id) { return get(/databases/$(database)/documents/shares/$(id)).data; }
+    function isOwner(id) { return signedIn() && shareDoc(id).owner == request.auth.uid; }
+    function isMember(id) { return signedIn() && request.auth.uid in shareDoc(id).members; }
+    function shortText(v, max) { return v is string && v.size() <= max; }
+
+    match /shares/{id} {
+      allow get: if signedIn() && request.auth.uid in resource.data.members;
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.members.keys().hasOnly([request.auth.uid])
+        && request.resource.data.invite.code is string
+        && request.resource.data.invite.code.size() >= 20
+        && request.resource.data.invite.on is bool;
+      allow update: if signedIn()
+        && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.invite.code.size() >= 20;
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+
+      match /sections/{name} {
+        allow read: if isMember(id);
+        allow delete: if isOwner(id);
+        allow create, update: if isOwner(id)
+          && request.resource.data.keys().hasOnly(['json', 'at'])
+          && request.resource.data.json is string
+          && request.resource.data.json.size() < 900000;
+      }
+
+      match /requests/{uid} {
+        // The person asking can see their own request; the owner sees them all.
+        allow get: if signedIn() && (request.auth.uid == uid || isOwner(id));
+        allow list: if isOwner(id);
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && shareDoc(id).invite.on == true
+          && request.resource.data.code == shareDoc(id).invite.code
+          && request.resource.data.status == 'waiting'
+          && shortText(request.resource.data.name, 40)
+          && request.resource.data.name.size() > 0
+          && request.resource.data.keys().hasOnly(['name', 'code', 'status', 'at']);
+        allow update: if isOwner(id)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+        // The owner can clear requests; the person asking can withdraw theirs.
+        allow delete: if signedIn() && (request.auth.uid == uid || isOwner(id));
+      }
+    }
+  }
+}

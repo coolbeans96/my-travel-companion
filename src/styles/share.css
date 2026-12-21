@@ -1,0 +1,23 @@
+/* Shared trips */
+.box.share { display: grid; gap: 10px; margin-bottom: 8px; }
+.box.share p { margin: 0; }
+.box.share h4 { margin: 8px 0 0; font-size: 15px; }
+.box.share ol { margin: 0; padding-left: 22px; }
+.sh-link { width: 100%; font-size: 14px; }
+.sh-members { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.sh-members li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.sh-members li:first-child { border-top: 0; }
+.sh-members span { color: var(--mute); font-size: 14px; }
+.sh-requests { display: grid; gap: 8px; margin: 12px 0; }
+.sh-req { padding: 12px 14px; border: 1px solid var(--red); border-left-width: 4px; border-radius: 12px; background: var(--card); }
+.sh-req p { margin: 0 0 8px; }
+.sh-requests .hint { margin: 0; }
+.sh-bar { margin: 12px 0; padding: 8px 12px; border-radius: 10px; background: var(--snow); color: var(--ink); font-size: 14px; }
+.sh-dot { font-weight: 700; }
+.sh-synced { color: light-dark(#1f7a45, #6fd39a); }
+.sh-error, .sh-offline { color: var(--mute); }
+.sh-tag { font-weight: 700; color: var(--ink); }
+.sh-wait { display: flex; align-items: center; gap: 10px; }
+.spin { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--red); animation: sh-spin 0.9s linear infinite; }
+@keyframes sh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }

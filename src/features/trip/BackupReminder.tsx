@@ -7,7 +7,11 @@ import { exportTrip } from '../trips/actions';
 /** A slim "back up this trip" reminder: trips live only on this phone. */
 export function BackupReminder({ trip }: { trip: Trip }) {
   const due = useLive(
-    async () => backupDue(trip, await getMeta<number>(`exported:${trip.id}`), await getMeta<number>(`backupSnooze:${trip.id}`)),
+    async () =>
+      // A shared trip has a copy online, so no reminder.
+      (await getMeta(`share:${trip.id}`))
+        ? null
+        : backupDue(trip, await getMeta<number>(`exported:${trip.id}`), await getMeta<number>(`backupSnooze:${trip.id}`)),
     [trip.id, trip.updatedAt],
   );
   if (!due) return null;

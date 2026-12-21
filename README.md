@@ -4,9 +4,15 @@ A travel companion that works offline: itinerary, maps, bookings, expenses,
 shopping, packing, phrases and taxi cards. Install it to your phone's home
 screen from the website — no app store, no account.
 
-**Your trips stay on your device.** Nothing you enter is sent to a server.
-To back up a trip or share it with someone travelling with you, export it as
-a file; they import it into their own copy of the app.
+**Your trips stay on your device** unless you choose to share one. To back up
+a trip, export it as a file.
+
+**Sharing a trip** (Trip settings → Share with your travel group) copies that
+trip to a private Firebase database and gives you an invite link. Anyone with
+the link can ask to join; only people you approve can see the trip, and you can
+turn the link off or stop sharing at any time. Ticket files and photos stay on
+each phone. Access is enforced by `firestore.rules`; the Firebase settings in
+`src/sync/config.ts` only name the project and are not secret.
 
 This repository holds only the app and a fictional demo trip.
 
