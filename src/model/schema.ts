@@ -65,6 +65,9 @@ export interface GeoPin {
   manual: boolean;
 }
 
+/** Ways to get between stops that the app offers. */
+export type TransportKind = 'walk' | 'transit' | 'taxi' | 'drive' | 'cycle';
+
 /** Leg i connects stop i to stop i+1. */
 export interface Leg {
   mode: string;
@@ -72,6 +75,10 @@ export interface Leg {
   /** One or more options; "Train: ..." renders "Train" as a heading. */
   how: string[];
   travelMode: TravelMode;
+  /** The way chosen from the offered ones, or '' (none, or typed by hand). */
+  choice: TransportKind | '';
+  /** Ways marked to decide between later. */
+  shortlist: TransportKind[];
 }
 
 export interface InfoBox {

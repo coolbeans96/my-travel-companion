@@ -8,7 +8,7 @@ import { parseTime, shiftTimeText } from './today';
  * they leave from, as in the full day editor.
  */
 
-const blankLeg = (): Leg => ({ mode: '', duration: '', how: [], travelMode: '' });
+export const blankLeg = (): Leg => ({ mode: '', duration: '', how: [], travelMode: '', choice: '', shortlist: [] });
 
 function rows(day: Day) {
   return day.stops.map((s, i) => ({ s, leg: day.legs[i] ?? blankLeg() }));

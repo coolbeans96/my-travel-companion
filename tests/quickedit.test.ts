@@ -9,7 +9,7 @@ import { convert } from '../src/logic/expenses';
 import type { Day, Leg, Stop } from '../src/model/schema';
 
 const stop = (id: string, time = '', extra: Partial<Stop> = {}): Stop => ({ id, time, name: id.toUpperCase(), mapQuery: '', notes: '', geo: null, ...extra });
-const leg = (mode: string): Leg => ({ mode, duration: '', how: [], travelMode: '' });
+const leg = (mode: string): Leg => ({ mode, duration: '', how: [], travelMode: '', choice: '', shortlist: [] });
 const day = (): Day =>
   ({
     id: 'd', date: '2027-05-13', title: '', base: '', stay: '', plan: '', international: '', local: '', areaIds: [],

@@ -7,7 +7,10 @@ import { TripMap } from '../../ui/map/TripMap';
 import { directionsTo, type MapPoint } from '../../ui/map/types';
 import { placePoint } from '../places/Places';
 import { locateDay, needsLookup } from './locate';
-import type { PlaceCategory, Trip } from '../../model/schema';
+import type { Leg, PlaceCategory, Trip } from '../../model/schema';
+import { LegPicker, LegSummary } from './LegPicker';
+import { KINDS } from '../../logic/transport';
+import { blankLeg } from '../../logic/stops';
 import { fmtDate } from '../../model/util';
 import { updateTrip } from '../../db/trips';
 import { dayViews, isSwapped, resetDays, swapDays, type DayView } from '../../logic/dayswap';
@@ -30,7 +33,17 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
   const n = view.slot + 1;
   const empty = !d.stops.length && !d.title && !d.tips.length;
   const [qedit, setQedit] = useState<string | null>(null);
-  useEffect(() => setQedit(null), [d.id]);
+  const [legOpen, setLegOpen] = useState<number | null>(null);
+  useEffect(() => { setQedit(null); setLegOpen(null); }, [d.id]);
+
+  /** Save the journey from stop k to stop k+1. */
+  const saveLeg = (k: number, leg: Leg) =>
+    updateTrip(trip.id, (t) => {
+      const day = t.days.find((x) => x.id === d.id);
+      if (!day) return;
+      while (day.legs.length <= k) day.legs.push(blankLeg());
+      day.legs[k] = leg;
+    });
 
   return (
     <>
@@ -88,14 +101,27 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                         </div>
                       )}
                     </li>
-                    {next && l && (l.mode || l.duration || l.how.length || l.travelMode) && (
+                    {next && (
                       <li class="leg" aria-label={`Travel to ${next.name}`}>
-                        {l.mode && <b>{l.mode}</b>}
-                        {l.duration && <span>{fmtDur(l.duration)}</span>}
-                        {leave !== null && <span class="leave">Leave by {fmtClock(leave)}</span>}
-                        {l.how.length === 1 && <span>{l.how[0]}</span>}
-                        {l.how.length > 1 && <div class="opts">{l.how.map((o, i) => <Option key={i} text={o} />)}</div>}
-                        {l.travelMode && <a href={dirUrl(stopTarget(s), stopTarget(next), l.travelMode)} {...ext}>Directions</a>}
+                        {legOpen === k ? (
+                          <LegPicker from={s} to={next} leg={l ?? blankLeg()} onChange={(x) => saveLeg(k, x)} onClose={() => setLegOpen(null)} />
+                        ) : l && (l.mode || l.duration || l.how.length || l.travelMode) ? (
+                          <>
+                            {l.choice && <span aria-hidden="true">{KINDS[l.choice].icon}</span>}
+                            {l.mode && <b>{l.mode}</b>}
+                            {l.duration && <span>{fmtDur(l.duration)}</span>}
+                            {leave !== null && <span class="leave">Leave by {fmtClock(leave)}</span>}
+                            {l.how.length === 1 && <span>{l.how[0]}</span>}
+                            {l.how.length > 1 && <div class="opts">{l.how.map((o, i) => <Option key={i} text={o} />)}</div>}
+                            {l.travelMode && <a href={dirUrl(stopTarget(s), stopTarget(next), l.travelMode)} {...ext}>Directions</a>}
+                            <button type="button" class="link" onClick={() => setLegOpen(k)} aria-label={`Other ways to get to ${next.name}`}>Other ways</button>
+                          </>
+                        ) : (
+                          <button type="button" class="lp-open" onClick={() => setLegOpen(k)} aria-label={`Ways to get to ${next.name}`}>
+                            <LegSummary from={s} to={next} leg={l} />
+                            <span class="lp-more" aria-hidden="true">›</span>
+                          </button>
+                        )}
                       </li>
                     )}
                   </Fragment>

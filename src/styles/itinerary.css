@@ -34,6 +34,27 @@
 .leg .opts { flex-basis: 100%; display: grid; gap: 8px; }
 .leg .opts p { margin: 0; }
 .leg a { font-size: 14px; }
+
+/* Ways to get between stops */
+.lp-open { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 6px 10px; border: 1px dashed var(--line); border-radius: 12px; background: none; color: var(--mute); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.lp-label { font-weight: 700; }
+.lp-chip { padding: 2px 8px; border-radius: 999px; background: var(--snow); color: var(--ink); white-space: nowrap; }
+.lp-more { font-size: 20px; line-height: 1; margin-left: 2px; }
+.legpick { flex-basis: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); padding: 10px 12px; margin: 4px 0; }
+.legpick .lp-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 0 0 6px; }
+.legpick .lp-head span { color: var(--mute); font-size: 13px; }
+.legpick ul { list-style: none; margin: 0; padding: 0; }
+.legpick li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.legpick li:first-child { border-top: 0; }
+.legpick li.on .lp-name { color: var(--red); }
+.legpick .lp-ic { font-size: 22px; width: 28px; text-align: center; flex: none; }
+.legpick .lp-name { flex: 1; min-width: 0; font-weight: 700; }
+.legpick .lp-name small { display: block; font-weight: 400; color: var(--mute); }
+.legpick .lp-star { min-width: 44px; min-height: 44px; border: 0; background: none; font-size: 22px; color: var(--mute); cursor: pointer; }
+.legpick .lp-star.on { color: #d79a00; }
+.legpick .btn, .legpick button.primary, .legpick button.ghost { min-height: 40px; padding: 6px 12px; font-size: 14px; }
+.legpick .hint { margin: 6px 0; }
+.ed-leg .legpick { margin-bottom: 10px; }
 .tag.near { background: var(--red-solid); color: #fff; }
 
 /* Overview */

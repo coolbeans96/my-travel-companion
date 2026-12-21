@@ -28,6 +28,7 @@ import {
   type Stop,
   type ToConfirmItem,
   type TravelMode,
+  type TransportKind,
   type Traveller,
   type Trip,
   type TripFile,
@@ -108,6 +109,7 @@ const link = (v: unknown): LinkItem | null => {
 };
 
 const TRAVEL_MODES: readonly TravelMode[] = ['walking', 'transit', 'driving', 'bicycling', ''];
+const TRANSPORT_KINDS: readonly (TransportKind | '')[] = ['walk', 'transit', 'taxi', 'drive', 'cycle', ''];
 const CATEGORIES: readonly PlaceCategory[] = ['food', 'sight', 'shop', 'stay'];
 const BAG_KINDS: readonly BagKind[] = ['checked', 'cabin', 'personal'];
 const CONFIRM: readonly ConfirmStatus[] = ['ok', 'part', 'no'];
@@ -221,6 +223,8 @@ export function normalizeTrip(input: unknown): Trip {
               duration: str(l.duration),
               how: Array.isArray(l.how) ? strs(l.how) : str(l.how) ? [str(l.how)] : [],
               travelMode: oneOf(l.travelMode, TRAVEL_MODES, ''),
+              choice: oneOf(l.choice, TRANSPORT_KINDS, ''),
+              shortlist: [...new Set(strs(l.shortlist))].filter((k): k is TransportKind => (TRANSPORT_KINDS as readonly string[]).includes(k)),
             }
           : null,
       );

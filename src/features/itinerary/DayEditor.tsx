@@ -5,7 +5,8 @@ import { updateTrip } from '../../db/trips';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { coordsFromText } from '../../logic/places';
 import { locateDay, needsLookup, pinFromText } from './locate';
-import { sortOrderByTime } from '../../logic/stops';
+import { blankLeg, sortOrderByTime } from '../../logic/stops';
+import { LegPicker } from './LegPicker';
 
 function StopPinNote({ stop }: { stop: Stop }) {
   if (coordsFromText(stop.mapQuery)) return <>📍 Location read from the link.</>;
@@ -15,7 +16,6 @@ function StopPinNote({ stop }: { stop: Stop }) {
   return <>📍 On the map (found by name). Wrong spot? Drag the pin on the day’s map, or paste a link.</>;
 }
 
-const blankLeg = (): Leg => ({ mode: '', duration: '', how: [], travelMode: '' });
 const blankStop = (): Stop => ({ id: newId('s'), time: '', name: '', mapQuery: '', notes: '', geo: null });
 
 interface Row { stop: Stop; leg: Leg; howText: string }
@@ -238,8 +238,11 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
               <div class="field"><label for={`st-x-${i}`}>Notes</label><textarea id={`st-x-${i}`} rows={2} value={r.stop.notes} onInput={(e) => setStop(i, { notes: e.currentTarget.value })} /></div>
             </div>
             {i < rows.length - 1 && (
-              <details class="ed-leg" open={!!(r.leg.mode || r.leg.duration || r.howText)}>
-                <summary>Getting to stop {i + 2}{r.leg.mode ? `: ${r.leg.mode}` : ''}</summary>
+              <details class="ed-leg" open={!!(r.leg.mode || r.leg.duration || r.howText || r.leg.shortlist?.length)}>
+                <summary>Getting to stop {i + 2}{r.leg.mode ? `: ${r.leg.mode}` : r.leg.shortlist?.length ? `: ${r.leg.shortlist.length} options shortlisted` : ''}</summary>
+                {rows[i + 1].stop.name.trim() && r.stop.name.trim() && (
+                  <LegPicker from={r.stop} to={rows[i + 1].stop} leg={r.leg} onChange={(leg) => setLeg(i, leg)} />
+                )}
                 <div class="row2">
                   <div class="field"><label for={`lg-m-${i}`}>How</label><input id={`lg-m-${i}`} type="text" placeholder="Walk, Train, Bus…" value={r.leg.mode} onInput={(e) => setLeg(i, { mode: e.currentTarget.value })} /></div>
                   <div class="field"><label for={`lg-d-${i}`}>How long</label><input id={`lg-d-${i}`} type="text" placeholder="~10 min" value={r.leg.duration} onInput={(e) => setLeg(i, { duration: e.currentTarget.value })} /></div>

@@ -94,6 +94,15 @@ export class TravelDB extends Dexie {
         if (t.phrasebook) t.phrasebook.emergencyNotes ??= '';
       }),
     );
+    // v11: a chosen way to travel between stops, and a shortlist of ways.
+    this.version(11).upgrade((tx) =>
+      tx.table('trips').toCollection().modify((t: Trip) => {
+        for (const d of t.days ?? []) for (const l of d.legs ?? []) {
+          l.choice ??= '';
+          l.shortlist ??= [];
+        }
+      }),
+    );
     // v9: luggage (bags, allowances) and whose shopping list an item is on.
     this.version(9).upgrade((tx) =>
       tx.table('trips').toCollection().modify((t: Trip) => {

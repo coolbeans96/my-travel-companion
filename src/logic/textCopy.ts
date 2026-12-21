@@ -3,6 +3,7 @@ import { fmtDate, safeUrl } from '../model/util';
 import { dayViews } from './dayswap';
 import { stopUrl } from './itinerary';
 import { stayTonight } from './phrases';
+import { KINDS } from './transport';
 
 /** "CP (official) https://www.cp.pt/" per line → sources. A bare link gets its site as the label. */
 export function parseSources(text: string): LinkItem[] {
@@ -56,6 +57,7 @@ export function tripToText(trip: Trip): string {
       const l = d.legs[k];
       const next = d.stops[k + 1];
       if (next && l && (l.mode || l.duration)) line(`        → ${[l.mode, l.duration].filter(Boolean).join(', ')} to ${next.name}`);
+      else if (next && l?.shortlist?.length) line(`        → ${l.shortlist.map((x) => KINDS[x].label).join(' or ')} to ${next.name} (not decided)`);
     });
     if (d.tips.length) for (const t of d.tips) line(`  • ${t}`);
     const bs = trip.bookings.filter((b) => b.dayIds.includes(trip.days[v.slot].id));
