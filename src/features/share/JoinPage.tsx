@@ -5,7 +5,7 @@ import { go, tripHref } from '../../router';
 import { toast } from '../../ui/dialogs';
 import { sharingAvailable } from '../../sync/config';
 import { localTripId, parseInvite } from '../../sync/model';
-import { engine, type JoinWait } from '../../sync/state';
+import { engine, getShare, type JoinWait } from '../../sync/state';
 import { isIos } from '../../ui/pwa';
 
 const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
@@ -15,7 +15,12 @@ export function JoinPage({ shareId, code }: { shareId: string; code: string }) {
   const valid = !!parseInvite(`#/join/${shareId}/${code}`);
   const wait = useLive(async () => (await getMeta<JoinWait>('joinWait')) ?? null, []);
   const myName = useLive(async () => (await getMeta<string>('myName')) ?? '', []);
-  const arrived = useLive(async () => !!(await db.trips.get(localTripId(shareId))), [shareId]);
+  // Joined and still in: an old copy kept after leaving or being removed doesn't count.
+  const arrived = useLive(async () => {
+    const id = localTripId(shareId);
+    const s = await getShare(id);
+    return !!s && !s.ended && !!(await db.trips.get(id));
+  }, [shareId]);
   const [name, setName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');

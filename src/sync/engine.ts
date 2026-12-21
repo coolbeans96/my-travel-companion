@@ -14,11 +14,12 @@ import { liveQuery } from 'dexie';
 import { initializeApp } from 'firebase/app';
 import { indexedDBLocalPersistence, initializeAuth, signInAnonymously, type Auth } from 'firebase/auth';
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, initializeFirestore, memoryLocalCache, onSnapshot, runTransaction, setDoc, updateDoc, writeBatch,
+  collection, deleteDoc, deleteField, doc, getDoc, getDocs, initializeFirestore, memoryLocalCache, onSnapshot, runTransaction, setDoc, updateDoc, writeBatch,
   type DocumentData, type Firestore, type FirestoreError,
 } from 'firebase/firestore';
 import { db, getMeta, setMeta } from '../db/db';
 import { firebaseConfig } from './config';
+import { toast } from '../ui/dialogs';
 import { merge3, deepEqual } from './merge';
 import { inviteLink, joinTrip, localTripId, randomCode, splitTrip, type Sections } from './model';
 import {
@@ -107,9 +108,17 @@ function attach(tripId: string, s: ShareInfo) {
       const role: Role | undefined = d.owner === uid ? 'owner' : d.members?.[uid]?.role;
       const ownerName = members.find((m) => m.role === 'owner')?.name ?? '';
       if (role && (role !== info.role || ownerName !== info.ownerName)) {
+        const becameOwner = role === 'owner' && info.role !== 'owner';
         info = { ...info, role, ownerName };
         await putShare(tripId, info);
         setReadOnly(tripId, role === 'viewer');
+        if (becameOwner) {
+          // Handed over to this phone: listen again as the owner (join requests too).
+          const name = (await db.trips.get(tripId))?.name;
+          toast(`You’re now the owner of ${name ? `“${name}”` : 'this trip'}.`);
+          attach(tripId, info);
+          return;
+        }
         if (role !== 'viewer') schedule(tripId, 0);
       }
     },
@@ -241,12 +250,19 @@ async function send(tripId: string) {
 }
 
 /** Someone removed this phone, or sharing stopped: keep the copy as our own. */
+/** Trips this phone is leaving right now: losing access is expected, not news. */
+const leaving = new Set<string>();
+
 async function end(tripId: string) {
+  if (leaving.has(tripId)) return;
   detach(tripId);
   const s = await getShare(tripId);
-  if (s) await putShare(tripId, { ...s, ended: true });
+  if (!s || s.ended) return;
+  await putShare(tripId, { ...s, ended: true });
   setReadOnly(tripId, false);
   setLive(tripId, { status: 'ended' });
+  const name = (await db.trips.get(tripId))?.name;
+  toast(`${name ? `“${name}”` : 'A trip'} is no longer shared with you. Your copy stays on this phone.`);
 }
 
 function fail(tripId: string, e: unknown) {
@@ -301,6 +317,59 @@ export async function setRole(shareId: string, memberUid: string, role: 'editor'
   await updateDoc(shareRef(shareId), { [`members.${memberUid}.role`]: role });
 }
 
+/**
+ * Take someone out of the trip. Their phone notices within seconds and keeps
+ * the copy it has as their own. Their old request is cleared too, so the
+ * invite link makes them ask (and you approve) all over again.
+ */
+export async function removeMember(shareId: string, memberUid: string) {
+  if (memberUid === uid) throw new Error('The owner can’t remove themselves');
+  const b = writeBatch(fs);
+  b.update(shareRef(shareId), { [`members.${memberUid}`]: deleteField() });
+  b.delete(doc(fs, 'shares', shareId, 'requests', memberUid));
+  await b.commit();
+}
+
+/**
+ * Make another member the owner. You stay in the trip and can still edit;
+ * they get the invite link, approvals and Stop sharing. Anyone still waiting
+ * to join is answered by the new owner.
+ */
+export async function handOver(tripId: string, toUid: string) {
+  const s = await getShare(tripId);
+  if (!s || s.role !== 'owner' || s.ended || toUid === uid) return;
+  await updateDoc(shareRef(s.shareId), {
+    owner: toUid,
+    [`members.${toUid}.role`]: 'owner',
+    [`members.${uid}.role`]: 'editor',
+  });
+  // Listen again as a member: the owner-only listeners (requests) must go.
+  const info: ShareInfo = { ...s, role: 'editor' };
+  await putShare(tripId, info);
+  attach(tripId, info);
+}
+
+/** Leave a trip someone else shared. The copy on this phone becomes your own. */
+export async function leave(tripId: string) {
+  const s = await getShare(tripId);
+  if (!s || s.role === 'owner') return;
+  if (!s.ended) {
+    // Online first: if this fails, the trip stays shared and syncing.
+    leaving.add(tripId);
+    try {
+      await updateDoc(shareRef(s.shareId), { [`members.${uid}`]: deleteField() });
+      detach(tripId);
+    } finally {
+      leaving.delete(tripId);
+    }
+    await deleteDoc(doc(fs, 'shares', s.shareId, 'requests', uid)).catch(() => {});
+  }
+  detach(tripId);
+  await db.meta.bulkDelete(shareMetaKeys(tripId));
+  setReadOnly(tripId, false);
+  clearLive(tripId);
+}
+
 /** Delete the online copy. Everyone else keeps theirs as a private copy. */
 export async function stopSharing(tripId: string) {
   const s = await getShare(tripId);
@@ -344,8 +413,12 @@ export async function requestJoin(shareId: string, code: string, name: string) {
   const ref = doc(fs, 'shares', shareId, 'requests', uid);
   const old = await getDoc(ref).catch(() => null);
   if (old?.exists() && old.data().status === 'approved') {
-    await finishJoin(shareId);
-    return;
+    // Still a member (e.g. this phone lost the trip): rejoin straight away.
+    const stillIn = await getDoc(shareRef(shareId)).then(() => true, () => false);
+    if (stillIn) {
+      await finishJoin(shareId);
+      return;
+    }
   }
   try {
     if (old?.exists()) await deleteDoc(ref);

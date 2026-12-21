@@ -5,7 +5,7 @@ import { getMeta, setMeta } from '../../db/db';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { sharingAvailable } from '../../sync/config';
 import { inviteLink } from '../../sync/model';
-import { engine, getShare, useLiveShare, type JoinRequest, type ShareInfo } from '../../sync/state';
+import { engine, getShare, useLiveShare, type JoinRequest, type Member, type ShareInfo } from '../../sync/state';
 
 const offlineMsg = 'You’re offline. Sharing needs the internet.';
 
@@ -68,6 +68,7 @@ function StartSharing({ trip }: { trip: Trip }) {
 
 function OwnerPanel({ trip, share }: { trip: Trip; share: ShareInfo }) {
   const live = useLiveShare(trip.id);
+  const others = live.members.filter((m) => m.role !== 'owner');
   const link = live.inviteCode ? inviteLink(location.href, share.shareId, live.inviteCode) : '';
   const run = async (what: (e: Awaited<ReturnType<typeof engine>>) => Promise<void>, done?: string) => {
     if (!navigator.onLine) return toast(offlineMsg);
@@ -101,6 +102,18 @@ function OwnerPanel({ trip, share }: { trip: Trip; share: ShareInfo }) {
     );
     if (ok) await run((e) => e.stopSharing(trip.id), 'Sharing stopped');
   };
+  const remove = async (m: Member) => {
+    const ok = await confirmDialog(
+      `Remove ${m.name}?`,
+      <>
+        <p>{m.name} keeps the copy of the trip they have now, but gets no more changes and can’t change yours.</p>
+        <p class="hint">To come back they’d have to ask with the invite link, and you’d approve them again.</p>
+      </>,
+      'Remove',
+      true,
+    );
+    if (ok) await run((e) => e.removeMember(share.shareId, m.uid), `${m.name} was removed`);
+  };
 
   return (
     <div class="box share">
@@ -133,7 +146,7 @@ function OwnerPanel({ trip, share }: { trip: Trip; share: ShareInfo }) {
         </div>
       )}
 
-      <h4>Who can see this trip</h4>
+      <h4>Who’s in this trip</h4>
       <ul class="sh-members">
         {live.members.map((m) => (
           <li key={m.uid}>
@@ -141,27 +154,79 @@ function OwnerPanel({ trip, share }: { trip: Trip; share: ShareInfo }) {
             {m.role === 'owner' ? (
               <span>{m.uid === live.myUid ? 'You · owner' : 'Owner'}</span>
             ) : (
-              <label class="sh-role">
-                <span class="sr-only">{m.name} can</span>
-                <select
-                  value={m.role}
-                  onChange={(e) => {
-                    const role = e.currentTarget.value as 'editor' | 'viewer';
-                    void run((x) => x.setRole(share.shareId, m.uid, role), role === 'editor' ? `${m.name} can edit` : `${m.name} can only view`);
-                  }}
-                >
-                  <option value="editor">Can edit</option>
-                  <option value="viewer">Can view</option>
-                </select>
-              </label>
+              <span class="sh-acts">
+                <label class="sh-role">
+                  <span class="sr-only">{m.name} can</span>
+                  <select
+                    value={m.role}
+                    onChange={(e) => {
+                      const role = e.currentTarget.value as 'editor' | 'viewer';
+                      void run((x) => x.setRole(share.shareId, m.uid, role), role === 'editor' ? `${m.name} can edit` : `${m.name} can only view`);
+                    }}
+                  >
+                    <option value="editor">Can edit</option>
+                    <option value="viewer">Can view</option>
+                  </select>
+                </label>
+                <button type="button" class="btn" aria-label={`Remove ${m.name} from the shared trip`} onClick={() => remove(m)}>Remove</button>
+              </span>
             )}
           </li>
         ))}
       </ul>
+      {live.members.length === 1 && <p class="hint">Nobody has joined yet.</p>}
+      {others.length > 0 && <HandOver trip={trip} others={others} />}
       <div class="btnrow">
         <button type="button" class="danger" onClick={stop}>Stop sharing</button>
       </div>
     </div>
+  );
+}
+
+/** Make someone else the owner, e.g. before changing phones. */
+function HandOver({ trip, others }: { trip: Trip; others: Member[] }) {
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const pick = others.find((m) => m.uid === to) ?? others[0];
+  const go = async () => {
+    const ok = await confirmDialog(
+      `Make ${pick.name} the owner?`,
+      <>
+        <p>{pick.name} will approve new people, choose who can edit, and be able to stop sharing. You stay in the trip and can still edit it.</p>
+        <p class="hint">Only {pick.name} can hand it back.</p>
+      </>,
+      'Hand over',
+    );
+    if (!ok) return;
+    if (!navigator.onLine) return toast(offlineMsg);
+    setBusy(true);
+    try {
+      await (await engine()).handOver(trip.id, pick.uid);
+      toast(`${pick.name} is now the owner`);
+    } catch (e) {
+      console.warn(e);
+      toast('That didn’t work. Check your internet and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details class="sh-handover">
+      <summary>Hand over this trip</summary>
+      <p class="hint">
+        Make someone else the owner. Do this before you change or reset your phone: the app knows you as the owner
+        only on this phone, and without an owner nobody can approve or remove people.
+      </p>
+      <div class="btnrow">
+        <label class="sh-role">
+          <span class="sr-only">New owner</span>
+          <select value={pick.uid} onChange={(e) => setTo(e.currentTarget.value)}>
+            {others.map((m) => <option key={m.uid} value={m.uid}>{m.name}</option>)}
+          </select>
+        </label>
+        <button type="button" class="btn" disabled={busy} onClick={go}>Make owner</button>
+      </div>
+    </details>
   );
 }
 
@@ -200,14 +265,37 @@ export function Requests({ tripId, shareId }: { tripId: string; shareId: string 
   );
 }
 
+const ROLE_TEXT = { owner: 'Owner', editor: 'Can edit', viewer: 'Can view' } as const;
+
 function MemberPanel({ tripId, share }: { tripId: string; share: ShareInfo }) {
+  const live = useLiveShare(tripId);
   if (share.ended) {
     return (
       <div class="box share">
-        <p>This trip is no longer shared with you. Your copy stays on this phone and is yours to change.</p>
+        <p>This trip is no longer shared with you: the owner stopped sharing it or took you out. Your copy stays on this phone and is yours to change.</p>
       </div>
     );
   }
+  const leave = async () => {
+    const ok = await confirmDialog(
+      'Leave this trip?',
+      <>
+        <p>You stop getting changes from the others, and they stop getting yours. The trip stays on this phone as your own copy; you can delete it from your trips if you don’t need it.</p>
+        <p class="hint">To come back you’d ask with the invite link again.</p>
+      </>,
+      'Leave',
+      true,
+    );
+    if (!ok) return;
+    if (!navigator.onLine) return toast(offlineMsg);
+    try {
+      await (await engine()).leave(tripId);
+      toast('You left the trip. Your copy stays here.');
+    } catch (e) {
+      console.warn(e);
+      toast('That didn’t work. Check your internet and try again.');
+    }
+  };
   return (
     <div class="box share">
       <p class="sh-status"><SyncStatus tripId={tripId} /></p>
@@ -218,6 +306,22 @@ function MemberPanel({ tripId, share }: { tripId: string; share: ShareInfo }) {
           : 'Everyone’s changes appear here automatically, and yours on their phones.'}
       </p>
       {share.role !== 'viewer' && <p class="hint">If two people change the very same thing at the same time, the later change is kept.</p>}
+      {live.members.length > 0 && (
+        <>
+          <h4>Who’s in this trip</h4>
+          <ul class="sh-members">
+            {live.members.map((m) => (
+              <li key={m.uid}>
+                <b>{m.name}</b>
+                <span>{m.uid === live.myUid ? `You · ${ROLE_TEXT[m.role].toLowerCase()}` : ROLE_TEXT[m.role]}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div class="btnrow">
+        <button type="button" class="danger" onClick={leave}>Leave this trip</button>
+      </div>
     </div>
   );
 }

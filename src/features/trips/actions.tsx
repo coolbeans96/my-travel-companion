@@ -159,7 +159,7 @@ export async function removeTrip(trip: Trip): Promise<boolean> {
         {' '}Export it first if you might want it back.
       </p>
       {shared === 'stop' && <p><b>This trip is shared.</b> Deleting it also stops sharing: the people you shared it with keep their copy, but get no more changes.</p>}
-      {shared === 'forget' && <p>It will stop updating on this phone. Open the invite link again to get it back.</p>}
+      {shared === 'leave' && <p>You’ll also leave the shared trip. To get it back you’d ask with the invite link again.</p>}
     </>,
     'Delete trip',
     true,
@@ -168,7 +168,9 @@ export async function removeTrip(trip: Trip): Promise<boolean> {
   if (shared !== 'none') {
     try {
       const e = await engine();
-      await (shared === 'stop' ? e.stopSharing(trip.id) : e.forget(trip.id));
+      if (shared === 'stop') await e.stopSharing(trip.id);
+      else if (shared === 'leave' && navigator.onLine) await e.leave(trip.id).catch(() => e.forget(trip.id));
+      else await e.forget(trip.id);
     } catch (err) {
       if (shared === 'stop') {
         console.warn(err);

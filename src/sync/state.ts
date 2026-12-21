@@ -71,6 +71,8 @@ export function useLiveShare(tripId: string): Live {
   useEffect(() => {
     const l = () => force((n) => n + 1);
     listeners.add(l);
+    // A change that landed between the first render and now would otherwise be missed.
+    l();
     return () => void listeners.delete(l);
   }, []);
   return getLive(tripId);
@@ -139,8 +141,9 @@ export async function startSync() {
 }
 
 /** Before deleting a trip from this phone. Returns false to keep it. */
-export async function beforeRemove(tripId: string): Promise<'stop' | 'forget' | 'none'> {
+export async function beforeRemove(tripId: string): Promise<'stop' | 'leave' | 'forget' | 'none'> {
   const s = await getShare(tripId);
   if (!s) return 'none';
-  return s.role === 'owner' && !s.ended ? 'stop' : 'forget';
+  if (s.ended) return 'forget';
+  return s.role === 'owner' ? 'stop' : 'leave';
 }

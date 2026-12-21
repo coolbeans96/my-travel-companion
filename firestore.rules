@@ -9,7 +9,8 @@ rules_version = '2';
 //
 // Only members can read a trip. The owner and members allowed to edit can
 // change it. Only the owner can approve people, change who may edit, or turn
-// the invite off. Nobody can list or find other people's trips.
+// the invite off, remove people, or hand the trip to another member.
+// Members can leave (remove only themselves). Nobody can list or find other people's trips.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -30,10 +31,35 @@ service cloud.firestore {
         && request.resource.data.invite.code is string
         && request.resource.data.invite.code.size() >= 20
         && request.resource.data.invite.on is bool;
-      allow update: if signedIn()
-        && resource.data.owner == request.auth.uid
-        && request.resource.data.owner == resource.data.owner
-        && request.resource.data.invite.code.size() >= 20;
+      allow update: if signedIn() && (
+        (resource.data.owner == request.auth.uid
+          && request.resource.data.owner == resource.data.owner
+          && request.resource.data.invite.code.size() >= 20)
+        || handingOver()
+        || leaving());
+
+      // The owner making another member the owner, and becoming an editor.
+      // Nothing else may change, and nobody is added or removed.
+      function handingOver() {
+        let next = request.resource.data;
+        return resource.data.owner == request.auth.uid
+          && next.owner != request.auth.uid
+          && next.owner in resource.data.members
+          && next.members[next.owner].role == 'owner'
+          && next.members[request.auth.uid].role == 'editor'
+          && next.diff(resource.data).affectedKeys().hasOnly(['owner', 'members'])
+          && next.members.keys().hasOnly(resource.data.members.keys())
+          && resource.data.members.keys().hasOnly(next.members.keys());
+      }
+
+      // A member (not the owner) taking themselves out, and changing nothing else.
+      function leaving() {
+        return resource.data.owner != request.auth.uid
+          && request.auth.uid in resource.data.members
+          && !(request.auth.uid in request.resource.data.members)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid]);
+      }
       allow delete: if signedIn() && resource.data.owner == request.auth.uid;
 
       match /sections/{name} {

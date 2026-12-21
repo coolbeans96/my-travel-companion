@@ -7,7 +7,12 @@
 .sh-members { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .sh-members li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); }
 .sh-members li:first-child { border-top: 0; }
+.sh-members li { align-items: center; flex-wrap: wrap; }
 .sh-members span { color: var(--mute); font-size: 14px; }
+.sh-members .sh-acts { display: flex; gap: 8px; align-items: center; }
+.sh-handover summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.sh-handover .hint { margin: 0 0 8px; }
+.sh-members .sh-acts .btn { min-height: 40px; padding: 6px 12px; font-size: 14px; }
 .sh-requests { display: grid; gap: 8px; margin: 12px 0; }
 .sh-req { padding: 12px 14px; border: 1px solid var(--red); border-left-width: 4px; border-radius: 12px; background: var(--card); }
 .sh-req p { margin: 0 0 8px; }
