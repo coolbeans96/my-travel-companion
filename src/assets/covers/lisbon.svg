@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 600" preserveAspectRatio="xMidYMid slice">
+  <!-- Stylised Lisbon at sunset: castle hill, tiled houses, the red bridge, a yellow tram. Drawn for the demo trip. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a5d93"/>
+      <stop offset="0.55" stop-color="#e9a27a"/>
+      <stop offset="1" stop-color="#f6d3a3"/>
+    </linearGradient>
+    <linearGradient id="river" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e9b58e"/>
+      <stop offset="1" stop-color="#4a6f95"/>
+    </linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6b7f62"/>
+      <stop offset="1" stop-color="#3f5244"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="600" fill="url(#sky)"/>
+  <circle cx="1220" cy="300" r="70" fill="#fff1cf" opacity="0.9"/>
+  <!-- river -->
+  <rect y="360" width="1600" height="240" fill="url(#river)"/>
+  <g stroke="#fff3df" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round">
+    <path d="M1120 395h200M1160 420h130M980 450h120M1260 470h160"/>
+  </g>
+  <!-- far bank -->
+  <path d="M0 372 C200 360 380 366 560 372 L560 382 L0 382Z" fill="#8a6f78" opacity="0.6"/>
+  <!-- bridge -->
+  <g stroke="#c8302a" fill="none">
+    <path d="M70 250 V378 M300 250 V378" stroke-width="12"/>
+    <path d="M-60 330 Q70 250 70 250 Q185 345 300 250 Q420 340 560 330" stroke-width="5"/>
+    <path d="M-60 352 H600" stroke-width="10"/>
+  </g>
+  <g stroke="#c8302a" stroke-width="2" opacity="0.8">
+    <path d="M100 270V352M130 292V352M160 310V352M190 318V352M220 312V352M250 296V352M280 272V352M340 276V352M380 298V352M420 314V352M460 324V352"/>
+  </g>
+  <!-- castle hill -->
+  <path d="M520 600 L520 340 C620 250 760 200 900 210 C1040 220 1120 300 1180 360 L1180 600Z" fill="url(#hill)"/>
+  <!-- castle -->
+  <g fill="#d8c3a1" stroke="#8c7457" stroke-width="2">
+    <path d="M720 230 V180 h20 v-14 h14 v14 h20 v-14 h14 v14 h20 v-14 h14 v14 h20 V230Z"/>
+    <path d="M840 232 V160 h16 v-12 h12 v12 h16 v-12 h12 v12 h16 V232Z"/>
+    <path d="M900 236 V196 h18 v-12 h12 v12 h18 v-12 h12 v12 h18 V236Z"/>
+  </g>
+  <!-- houses on the hill -->
+  <g stroke="#7a5a45" stroke-width="1.5">
+    <g fill="#f3e6cf"><rect x="560" y="330" width="60" height="50"/><rect x="640" y="300" width="56" height="60"/><rect x="980" y="290" width="58" height="56"/><rect x="1060" y="330" width="54" height="56"/></g>
+    <g fill="#f2c94c"><rect x="700" y="280" width="62" height="58"/><rect x="900" y="270" width="60" height="64"/></g>
+    <g fill="#7fb3d5"><rect x="780" y="262" width="58" height="66"/><rect x="1120" y="360" width="50" height="50"/></g>
+    <g fill="#e8a0a0"><rect x="840" y="300" width="56" height="58"/><rect x="600" y="390" width="70" height="60"/></g>
+    <g fill="#c8302a" opacity="0.92">
+      <path d="M556 330 l34 -22 l34 22Z M636 300 l32 -22 l32 22Z M696 280 l35 -22 l35 22Z M776 262 l33 -22 l33 22Z M836 300 l32 -20 l32 20Z M896 270 l34 -22 l34 22Z M976 290 l33 -22 l33 22Z M1056 330 l31 -20 l31 20Z M1116 360 l29 -18 l29 18Z M596 390 l39 -24 l39 24Z"/>
+    </g>
+    <g fill="#2b4058" stroke="none" opacity="0.75">
+      <rect x="575" y="345" width="10" height="14"/><rect x="598" y="345" width="10" height="14"/><rect x="657" y="318" width="10" height="14"/><rect x="718" y="298" width="10" height="14"/><rect x="740" y="298" width="10" height="14"/><rect x="800" y="282" width="10" height="14"/><rect x="858" y="318" width="10" height="14"/><rect x="920" y="290" width="10" height="14"/><rect x="996" y="308" width="10" height="14"/><rect x="1018" y="308" width="10" height="14"/><rect x="1076" y="348" width="10" height="14"/><rect x="620" y="408" width="10" height="14"/><rect x="644" y="408" width="10" height="14"/>
+    </g>
+  </g>
+  <!-- street -->
+  <path d="M0 520 L1600 470 L1600 600 L0 600Z" fill="#33404d"/>
+  <path d="M0 540 L1600 492" stroke="#c9c3b6" stroke-width="3"/>
+  <path d="M0 568 L1600 520" stroke="#c9c3b6" stroke-width="3"/>
+  <!-- tram -->
+  <g transform="translate(1250 398) rotate(-1.8)">
+    <path d="M60 0 V-22" stroke="#222" stroke-width="3"/>
+    <rect x="0" y="0" width="200" height="96" rx="14" fill="#f2c230" stroke="#7a5d10" stroke-width="3"/>
+    <rect x="0" y="62" width="200" height="34" rx="6" fill="#f7f1e1"/>
+    <g fill="#2b4058"><rect x="16" y="14" width="36" height="34" rx="4"/><rect x="62" y="14" width="36" height="34" rx="4"/><rect x="108" y="14" width="36" height="34" rx="4"/><rect x="154" y="14" width="32" height="34" rx="4"/></g>
+    <text x="100" y="86" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="900" font-size="20" fill="#7a5d10">28</text>
+    <circle cx="44" cy="100" r="12" fill="#222"/><circle cx="156" cy="100" r="12" fill="#222"/>
+  </g>
+  <path d="M0 400 L1600 372" stroke="#222" stroke-width="2" opacity="0.5"/>
+</svg>

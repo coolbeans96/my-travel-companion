@@ -1,0 +1,131 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { Booking, Trip } from '../../model/schema';
+import { newId } from '../../model/util';
+import { updateTrip } from '../../db/trips';
+import { bookingSummary, kindIcon, sortBookings } from '../../logic/bookings';
+import { mapUrl } from '../../logic/itinerary';
+import { toast } from '../../ui/dialogs';
+import { AttachmentStrip } from './Attachments';
+import { BookingEditor } from './BookingEditor';
+import { BookingMap, bookingMapHref } from './BookingMap';
+
+/** `sub` is a booking id to open straight in the editor (from the "Still to book" list); Done goes back there. */
+export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
+  const opened = sub && trip.bookings.some((b) => b.id === sub) ? sub : null;
+  const [editing, setEditing] = useState<string | null>(opened);
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'all' | 'todo'>('all');
+  const sum = bookingSummary(trip);
+  const list = sortBookings(trip).filter((b) => filter === 'all' || b.status === 'todo');
+
+  useEffect(() => {
+    if (editing) document.getElementById('bk-' + editing)?.scrollIntoView({ block: 'start' });
+  }, [editing]);
+
+  const add = async () => {
+    const id = newId('b');
+    await updateTrip(trip.id, (t) => {
+      t.bookings.push({
+        id, kind: '', title: 'New booking', dateLine: '', dayIds: [], status: 'todo',
+        ref: '', details: '', seat: '', notes: '', mapQuery: '', attachmentIds: [], geo: null,
+      });
+    });
+    setFilter('all');
+    setFresh(id);
+    setEditing(id);
+  };
+
+  return (
+    <section aria-labelledby="bk-h">
+      <div class="dayhead">
+        <div>
+          <h2 class="sec" id="bk-h" style="margin:0">Bookings</h2>
+          <p class="bsub">Refs, PINs and tickets. Tap a ticket to show it full-screen at the gate.</p>
+        </div>
+        <button type="button" class="primary" onClick={add}>Add booking</button>
+      </div>
+      {trip.bookings.length > 0 && (
+        <div class="summary">
+          <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>{sum.booked} booked</button>
+          {sum.todo > 0 && <button type="button" class="r" aria-pressed={filter === 'todo'} onClick={() => setFilter(filter === 'todo' ? 'all' : 'todo')}>{sum.todo} still to book</button>}
+          {sum.missingRef > 0 && <span>{sum.missingRef} missing a reference</span>}
+        </div>
+      )}
+      {!trip.bookings.length ? (
+        <div class="placeholder">
+          <p>No bookings yet. Add flights, hotels, trains and tickets here, with refs and QR codes you can show offline.</p>
+          <button type="button" class="primary" onClick={add}>Add your first booking</button>
+        </div>
+      ) : (
+        <div class="bgrid">
+          {list.map((b) =>
+            editing === b.id ? (
+              <BookingEditor
+                key={b.id}
+                trip={trip}
+                booking={b}
+                isNew={fresh === b.id}
+                onDone={() => {
+                  if (opened === b.id && history.length > 1) {
+                    history.back();
+                    return;
+                  }
+                  setEditing(null);
+                  setFresh(null);
+                }}
+              />
+            ) : (
+              <BookingCard key={b.id} trip={trip} b={b} onEdit={() => setEditing(b.id)} />
+            ),
+          )}
+        </div>
+      )}
+      <p class="note">Don’t save card numbers or passwords here. Tickets you attach stay on this phone.</p>
+    </section>
+  );
+}
+
+export function BookingCard({ trip, b, onEdit }: { trip: Trip; b: Booking; onEdit: () => void }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(b.ref);
+      toast('Reference copied');
+    } catch {
+      toast('Copy isn’t allowed here: press and hold the reference to select it');
+    }
+  };
+  const dayNums = b.dayIds.map((id) => trip.days.findIndex((d) => d.id === id) + 1).filter((n) => n > 0);
+  return (
+    <article class={`bk ${b.status}`} id={'bk-' + b.id} aria-labelledby={'bkt-' + b.id}>
+      <div class="bk-top">
+        <span aria-hidden="true">{kindIcon(b.kind || b.title)}</span>
+        <span>{[b.kind, b.dateLine].filter(Boolean).join(' · ') || (dayNums.length ? `Day ${dayNums.join(', ')}` : 'Whole trip')}</span>
+      </div>
+      <div class="bk-main">
+        <h3 id={'bkt-' + b.id}>
+          {b.title}
+          <span class={`badge ${b.status === 'todo' ? 'todo' : 'ok'}`}>{b.status === 'todo' ? 'TO BOOK' : 'BOOKED'}</span>
+        </h3>
+        {b.details && <p>{b.details}</p>}
+        {b.seat && <p class="more">Seat, room or terminal: <b>{b.seat}</b></p>}
+        {b.notes && <p class="more">{b.notes}</p>}
+      </div>
+      <div class="bk-stub">
+        {b.ref ? (
+          <div class="refrow">
+            <span class="ref">Ref <b>{b.ref}</b></span>
+            <button type="button" class="btn" onClick={copy} aria-label={`Copy reference ${b.ref}`}>Copy</button>
+          </div>
+        ) : b.status === 'booked' && !/insur/i.test(b.kind) ? (
+          <p class="more">No reference saved yet.</p>
+        ) : null}
+        <AttachmentStrip ids={b.attachmentIds} caption={b.title + (b.ref ? ` · Ref ${b.ref}` : '')} />
+        <div class="links">
+          {b.mapQuery && <a href={bookingMapHref(b.mapQuery, mapUrl)} target="_blank" rel="noopener">Open in Google Maps</a>}
+          <BookingMap trip={trip} b={b} />
+          <button type="button" class="btn" onClick={onEdit} aria-label={`Edit ${b.title}`}>Edit</button>
+        </div>
+      </div>
+    </article>
+  );
+}

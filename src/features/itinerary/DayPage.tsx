@@ -1,0 +1,380 @@
+import { Fragment } from 'preact';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { StopForm, TimeButton } from './QuickStop';
+import { WeatherBox } from '../today/Extras';
+import { fmtClock, fmtDur, leaveBy } from '../../logic/today';
+import { TripMap } from '../../ui/map/TripMap';
+import { directionsTo, type MapPoint } from '../../ui/map/types';
+import { placePoint } from '../places/Places';
+import { locateDay, needsLookup } from './locate';
+import type { PlaceCategory, Trip } from '../../model/schema';
+import { fmtDate } from '../../model/util';
+import { updateTrip } from '../../db/trips';
+import { dayViews, isSwapped, resetDays, swapDays, type DayView } from '../../logic/dayswap';
+import { areaName, dirUrl, placeUrl, placesNear, shoppingNear, stopTarget, stopUrl } from '../../logic/itinerary';
+import { tripHref } from '../../router';
+import { shopUrl } from '../../logic/shopping';
+import { toast } from '../../ui/dialogs';
+import { Fold } from '../../ui/Fold';
+
+const ext = { target: '_blank', rel: 'noopener' } as const;
+
+/** "Train: JR Rapid..." -> heading "Train", body "JR Rapid..." */
+function Option({ text }: { text: string }) {
+  const c = text.indexOf(': ');
+  return c > 0 && c < 30 ? <p><b>{text.slice(0, c)}</b><br />{text.slice(c + 2)}</p> : <p>{text}</p>;
+}
+
+export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onEdit: () => void }) {
+  const d = view.content;
+  const n = view.slot + 1;
+  const empty = !d.stops.length && !d.title && !d.tips.length;
+  const [qedit, setQedit] = useState<string | null>(null);
+  useEffect(() => setQedit(null), [d.id]);
+
+  return (
+    <>
+      <div class="dayhead">
+        <div>
+          <h2>Day {n}{d.title ? `: ${d.title}` : ''}</h2>
+          <div class="meta">
+            {fmtDate(view.date, { weekday: 'long', day: 'numeric', month: 'long' })}
+            {d.base && ` · Base: ${d.base}`}
+            {d.stay && ` · Stay: ${d.stay}`}
+          </div>
+          {view.movedFrom && <span class="moved">Plan moved here from Day {view.movedFrom}</span>}
+        </div>
+      </div>
+
+      {empty ? (
+        <div class="placeholder">
+          <p>Nothing planned for this day yet.</p>
+          {qedit === 'new' ? (
+            <StopForm trip={trip} dayId={d.id} stop={null} onDone={() => setQedit(null)} />
+          ) : (
+            <div class="btnrow" style="justify-content:center">
+              <button type="button" class="primary" onClick={onEdit}>Plan this day</button>
+              <button type="button" class="ghost" onClick={() => setQedit('new')}>Add one stop</button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div class="grid">
+          <div>
+            {d.plan && <p style="margin:0 0 8px">{d.plan}</p>}
+            <WeatherBox trip={trip} day={d} date={view.date} />
+            <DayMap trip={trip} view={view} onEdit={onEdit} />
+            <ol class="tl">
+              {d.stops.map((s, k) => {
+                const href = stopUrl(s);
+                const next = d.stops[k + 1];
+                const l = d.legs[k];
+                const leave = next && l ? leaveBy(next.time, l.duration) : null;
+                return (
+                  <Fragment key={s.id}>
+                    <li class="stop">
+                      <TimeButton trip={trip} dayId={d.id} stop={s} />
+                      {qedit === s.id ? (
+                        <StopForm trip={trip} dayId={d.id} stop={s} onDone={() => setQedit(null)} />
+                      ) : (
+                        <div>
+                          <h3><a href={href} {...ext}>{s.name}</a></h3>
+                          {s.notes && <p>{s.notes}</p>}
+                          <div class="links">
+                            <a href={href} {...ext}>Google Maps</a>
+                            {s.geo && <a href={directionsTo(s.geo.lat, s.geo.lng)} {...ext}>Directions</a>}
+                            <button type="button" class="btn iconish" onClick={() => setQedit(s.id)} aria-label={`Edit ${s.name}`}>✎</button>
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                    {next && l && (l.mode || l.duration || l.how.length || l.travelMode) && (
+                      <li class="leg" aria-label={`Travel to ${next.name}`}>
+                        {l.mode && <b>{l.mode}</b>}
+                        {l.duration && <span>{fmtDur(l.duration)}</span>}
+                        {leave !== null && <span class="leave">Leave by {fmtClock(leave)}</span>}
+                        {l.how.length === 1 && <span>{l.how[0]}</span>}
+                        {l.how.length > 1 && <div class="opts">{l.how.map((o, i) => <Option key={i} text={o} />)}</div>}
+                        {l.travelMode && <a href={dirUrl(stopTarget(s), stopTarget(next), l.travelMode)} {...ext}>Directions</a>}
+                      </li>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </ol>
+            {qedit === 'new' ? (
+              <StopForm trip={trip} dayId={d.id} stop={null} onDone={() => setQedit(null)} />
+            ) : (
+              <button type="button" class="ghost addstop" onClick={() => setQedit('new')}>+ Add a stop</button>
+            )}
+            <p class="hint">Tap a time to change it, or ✎ to edit a stop.</p>
+          </div>
+          <div class="side">
+            <NearbyPlaces trip={trip} view={view} />
+            <NearbyShopping trip={trip} view={view} />
+            <OnTheDay trip={trip} view={view} />
+            {d.infoBoxes.map((b, i) => (
+              <div class="box" key={i}>
+                {b.title && <h3>{b.title}</h3>}
+                <div class="body">{b.body.split(/\n{2,}/).map((p, k) => <p key={k}>{p}</p>)}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {trip.days.length > 1 && <div class="swapwrap"><Swap trip={trip} view={view} /></div>}
+    </>
+  );
+}
+
+/** Bookings and tips for the day, in one box that folds away. */
+function OnTheDay({ trip, view }: { trip: Trip; view: DayView }) {
+  const d = view.content;
+  // Bookings belong to dates, so use the date's own day id, not the moved plan.
+  const bs = trip.bookings.filter((b) => b.dayIds.includes(trip.days[view.slot].id));
+  const todo = bs.filter((b) => b.status === 'todo').length;
+  return (
+    <Fold name="onday" title="On the day" extra={[bs.length && `${bs.length} booking${bs.length === 1 ? '' : 's'}`, todo && `${todo} to book`].filter(Boolean).join(' · ')}>
+      <div class="sub">
+        <h4>Bookings</h4>
+        {bs.length ? (
+          <ul>
+            {bs.map((b) => (
+              <li key={b.id}>
+                <a href={tripHref(trip.id, 'bookings', b.id)}><b>{b.title}</b></a>{b.status === 'todo' && <> <span class="tag near">To book</span></>}
+                {b.details && <><br /><span>{b.details}</span></>}
+                {b.ref && <><br />Ref: <b>{b.ref}</b></>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="empty">No bookings on this day.</p>
+        )}
+      </div>
+      <GoodToKnow trip={trip} dayId={d.id} tips={d.tips} />
+    </Fold>
+  );
+}
+
+/** Tips for the day, edited in place: one per line. */
+function GoodToKnow({ trip, dayId, tips }: { trip: Trip; dayId: string; tips: string[] }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  useEffect(() => setEditing(false), [dayId]);
+  const open = () => {
+    setText(tips.join('\n'));
+    setEditing(true);
+  };
+  const save = async (e: Event) => {
+    e.preventDefault();
+    const next = text.split('\n').map((l) => l.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean).slice(0, 40);
+    await updateTrip(trip.id, (t) => {
+      const day = t.days.find((x) => x.id === dayId);
+      if (day) day.tips = next;
+    });
+    toast('Saved');
+    setEditing(false);
+  };
+  return (
+    <div class="sub">
+      <div class="boxhead">
+        <h4>Good to know</h4>
+        {!editing && <button type="button" class="btn iconish" aria-label="Edit Good to know" onClick={open}>✎</button>}
+      </div>
+      {editing ? (
+        <form onSubmit={save}>
+          <label class="hint" for={`gtk-${dayId}`}>One tip per line.</label>
+          <textarea id={`gtk-${dayId}`} rows={Math.max(4, tips.length + 2)} value={text} onInput={(e) => setText(e.currentTarget.value)}
+            placeholder={'e.g. Museums are closed on Mondays\nCarry cash for the market'} />
+          <div class="btnrow">
+            <button class="primary" type="submit">Save</button>
+            <button class="ghost" type="button" onClick={() => setEditing(false)}>Cancel</button>
+          </div>
+        </form>
+      ) : tips.length ? (
+        <ul>{tips.map((t, i) => <li key={i}>{t}</li>)}</ul>
+      ) : (
+        <button type="button" class="ghost" onClick={open}>+ Add a tip</button>
+      )}
+    </div>
+  );
+}
+
+export function DayMap({ trip, view, onEdit }: { trip: Trip; view: DayView; onEdit?: () => void }) {
+  const d = view.content;
+  const [show, setShow] = useState(() => localStorage.getItem('tc.dayMap') !== 'off');
+  const [nearby, setNearby] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const missing = d.stops.filter(needsLookup);
+
+  const points = useMemo(() => {
+    const pts: MapPoint[] = [];
+    d.stops.forEach((s, k) => {
+      if (!s.geo) return;
+      pts.push({
+        id: s.id,
+        lat: s.geo.lat,
+        lng: s.geo.lng,
+        kind: 'stop',
+        badge: String(k + 1),
+        title: `${k + 1}. ${s.name}`,
+        subtitle: s.time,
+        links: [
+          { label: 'Directions', href: directionsTo(s.geo.lat, s.geo.lng) },
+          { label: 'Google Maps', href: stopUrl(s) },
+        ],
+      });
+    });
+    if (nearby) {
+      const seen = new Set<string>();
+      for (const c of ['food', 'sight', 'shop'] as PlaceCategory[]) {
+        for (const p of placesNear(trip, d, c)) {
+          if (seen.has(p.id)) continue;
+          seen.add(p.id);
+          const pt = placePoint(trip, p, true);
+          if (pt) pts.push(pt);
+        }
+      }
+    }
+    return pts;
+  }, [d, trip.places, nearby]);
+
+  const toggle = () => {
+    localStorage.setItem('tc.dayMap', show ? 'off' : 'on');
+    setShow(!show);
+  };
+
+  const find = async () => {
+    if (!navigator.onLine) return toast('Finding stops needs internet.');
+    setBusy(true);
+    try {
+      const { found, missed } = await locateDay(trip.id, view.content.id);
+      toast(missed.length ? `Found ${found}. Not found: ${missed.join(', ')}. Tap ✎ on a stop and paste a Google Maps link.` : `Found ${found} on the map`);
+    } catch {
+      toast('Couldn’t reach OpenStreetMap.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!d.stops.length)
+    return onEdit ? <div class="daymap-bar"><button type="button" class="btn" onClick={onEdit}>✎ Edit day</button></div> : null;
+  return (
+    <div class="daymap">
+      <div class="daymap-bar">
+        {onEdit && <button type="button" class="btn" onClick={onEdit}>✎ Edit day</button>}
+        <button type="button" class="btn" aria-expanded={show} onClick={toggle}>{show ? 'Hide map' : 'Show map'}</button>
+        {show && points.length > 0 && (
+          <label class="chip">
+            <input type="checkbox" checked={nearby} onChange={(e) => setNearby(e.currentTarget.checked)} /> Saved places
+          </label>
+        )}
+        {missing.length > 0 && (
+          <button type="button" class="btn" onClick={find} disabled={busy}>
+            {busy ? 'Finding…' : `Find ${missing.length} stop${missing.length === 1 ? '' : 's'} on the map`}
+          </button>
+        )}
+      </div>
+      {show && <TripMap points={points} line label={`Map of day ${view.slot + 1}`} />}
+    </div>
+  );
+}
+
+const GROUPS: [PlaceCategory, string][] = [['food', 'Restaurants'], ['sight', 'Sights'], ['shop', 'Shops']];
+
+export function NearbyPlaces({ trip, view }: { trip: Trip; view: DayView }) {
+  const d = view.content;
+  const maps = trip.mapLists.filter((m) => m.dayIds.includes(d.id));
+  const groups = GROUPS.map(([c, label]) => [label, placesNear(trip, d, c)] as const).filter(([, ps]) => ps.length);
+  if (!trip.places.length && !maps.length) return null;
+  const total = groups.reduce((n, [, ps]) => n + ps.length, 0);
+  return (
+    <Fold name="placesnear" class="gm" title="From your Google Maps near today" extra={total || ''}>
+      {maps.length > 0 && (
+        <div class="links" style="margin:0 0 8px">
+          {maps.map((m, i) => <a key={i} href={m.url} {...ext}>Open map: {m.name}</a>)}
+        </div>
+      )}
+      {groups.length ? (
+        groups.map(([label, ps]) => (
+          <div key={label}>
+            <h4>{label} ({ps.length})</h4>
+            <ul>
+              {ps.slice(0, 12).map((p) => (
+                <li key={p.id}>
+                  <a href={placeUrl(trip, p)} {...ext}>{p.name}</a> <span class="tag">{areaName(trip, p.areaId)}</span>
+                  {p.visited && <> <span class="tag">Been</span></>}
+                </li>
+              ))}
+            </ul>
+            {ps.length > 12 && <p class="empty">+{ps.length - 12} more in <a href={tripHref(trip.id, 'places')}>Places</a></p>}
+          </div>
+        ))
+      ) : (
+        <p class="empty">None of your saved places are in today’s areas.</p>
+      )}
+    </Fold>
+  );
+}
+
+export function NearbyShopping({ trip, view }: { trip: Trip; view: DayView }) {
+  if (!trip.shopping.items.length) return null;
+  const d = view.content;
+  const near = shoppingNear(trip, d);
+  return (
+    <Fold name="shopnear" class="hot" title="On your shopping list near today" extra={near.length || ''}>
+      {near.length ? (
+        <ul>
+          {near.map((it) => (
+            <li key={it.id}>
+              <b>{it.name}</b> — {it.areaIds.filter((a) => d.areaIds.includes(a)).map((a) => areaName(trip, a)).join(', ')}
+              {it.shops.length > 0 && (
+                <div class="shops">
+                  {it.shops.map((s) => <a key={s.id} class="shopchip" href={shopUrl(s)} target="_blank" rel="noopener">🛍️ {s.name || s.mapQuery}</a>)}
+                </div>
+              )}
+              {it.note && <><br /><span class="tag">{it.note}</span></>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="empty">Nothing on your list for today’s areas.</p>
+      )}
+      <a class="btn" href={tripHref(trip.id, 'shopping')}>Shopping list</a>
+    </Fold>
+  );
+}
+
+export function Swap({ trip, view }: { trip: Trip; view: DayView }) {
+  const views = dayViews(trip);
+  const others = views.filter((v) => v.slot !== view.slot);
+  const [target, setTarget] = useState(String(others[0]?.slot ?? ''));
+  if (!others.length) return null;
+  const sel = others.some((o) => String(o.slot) === target) ? target : String(others[0].slot);
+  const swapped = isSwapped(trip);
+  const doSwap = async () => {
+    const b = Number(sel);
+    await updateTrip(trip.id, (t) => swapDays(t, view.slot, b));
+    toast(`Swapped Day ${view.slot + 1} and Day ${b + 1}`);
+  };
+  const reset = async () => {
+    await updateTrip(trip.id, (t) => resetDays(t));
+    toast('Original order restored');
+  };
+  return (
+    <div class="box">
+      <h3>Weather or sore legs?</h3>
+      <p class="empty" style="margin-bottom:8px">Swap today’s plan with another day. Dates and bookings stay put.</p>
+      <div class="btnrow">
+        <select aria-label="Swap with" style="width:auto;max-width:100%" value={sel} onChange={(e) => setTarget(e.currentTarget.value)}>
+          {others.map((o) => (
+            <option key={o.slot} value={o.slot}>Day {o.slot + 1}{o.content.title ? `: ${o.content.title}` : ''}</option>
+          ))}
+        </select>
+        <button type="button" class="primary" onClick={doSwap}>Swap</button>
+        {swapped && <button type="button" class="ghost" onClick={reset}>Reset order</button>}
+      </div>
+      <p class="note">Rebook any transport or lessons affected by the change.</p>
+    </div>
+  );
+}

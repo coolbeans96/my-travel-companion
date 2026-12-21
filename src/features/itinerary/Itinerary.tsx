@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Trip } from '../../model/schema';
+import { fmtDate } from '../../model/util';
+import { dayViews } from '../../logic/dayswap';
+import { todayIndex } from '../../logic/itinerary';
+import { go, tripHref } from '../../router';
+import { Overview } from './Overview';
+import { DayPage } from './DayPage';
+import { DayEditor } from './DayEditor';
+
+/** sub: '' = today (or overview), 'overview', or a 1-based day number. */
+export function Itinerary({ trip, sub }: { trip: Trip; sub: string }) {
+  const views = dayViews(trip);
+  const ti = todayIndex(trip);
+  const n = Number(sub);
+  const sel = sub === 'overview' ? 0 : Number.isInteger(n) && n >= 1 && n <= views.length ? n : ti >= 0 && sub === '' ? ti + 1 : 0;
+  const [editing, setEditing] = useState(false);
+  const strip = useRef<HTMLDivElement>(null);
+
+  useEffect(() => setEditing(false), [sel, trip.id]);
+  useEffect(() => {
+    strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [sel]);
+
+  const pick = (k: number) => go(tripHref(trip.id, 'itinerary', k === 0 ? 'overview' : String(k)));
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const k = Math.min(views.length, Math.max(0, sel + (e.key === 'ArrowRight' ? 1 : -1)));
+    pick(k);
+    setTimeout(() => strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus(), 0);
+  };
+
+  const view = sel ? views[sel - 1] : null;
+  return (
+    <section aria-label="Itinerary">
+      {!editing && (
+        <div class="days" ref={strip} role="toolbar" aria-label="Choose overview or a day" onKeyDown={onKey}>
+          <button type="button" class="ov" aria-pressed={sel === 0} onClick={() => pick(0)}>
+            Trip overview<small>{fmtDate(trip.startDate, { day: 'numeric', month: 'short' })} – {fmtDate(trip.endDate, { day: 'numeric', month: 'short' })}</small>
+          </button>
+          {views.map((v) => (
+            <button
+              key={v.slot}
+              type="button"
+              aria-pressed={sel === v.slot + 1}
+              class={v.slot === ti ? 'today' : undefined}
+              aria-label={`Day ${v.slot + 1}, ${fmtDate(v.date, { weekday: 'long', day: 'numeric', month: 'long' })}${v.slot === ti ? ', today' : ''}`}
+              onClick={() => pick(v.slot + 1)}
+            >
+              Day {v.slot + 1}<small>{fmtDate(v.date)}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      {!view ? (
+        <Overview trip={trip} views={views} />
+      ) : editing ? (
+        <DayEditor trip={trip} day={view.content} slot={view.slot} date={view.date} onDone={() => { setEditing(false); scrollTo({ top: 0 }); }} />
+      ) : (
+        <DayPage trip={trip} view={view} onEdit={() => { setEditing(true); scrollTo({ top: 0 }); }} />
+      )}
+      {!editing && <p class="note">Times and travel durations are estimates. Check flight and train times against your tickets.</p>}
+    </section>
+  );
+}

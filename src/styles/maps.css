@@ -1,0 +1,37 @@
+/* In-app maps */
+.tripmap { position: relative; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--snow); margin: 0 0 14px; }
+.tripmap-canvas { width: 100%; z-index: 0; }
+.map-msg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--mute); font-weight: 600; pointer-events: none; }
+.map-note { margin: 0; padding: 6px 12px; font-size: 13px; background: var(--hot-bg); color: var(--red); font-weight: 700; }
+.map-empty { color: var(--mute); font-size: 14px; margin: 0 0 12px; }
+@media (prefers-color-scheme: dark) { .tripmap .leaflet-tile-pane { filter: brightness(0.82) contrast(1.05); } }
+.leaflet-container { font: inherit; }
+/* Maps can sit inside link rows (booking cards): don't let button styles leak in. */
+.tripmap a { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; font-size: inherit; font-weight: inherit; display: inline; }
+.tripmap .leaflet-bar a { display: block; background: #fff; color: #000; border-bottom: 1px solid #ccc; text-align: center; font: bold 18px/36px system-ui, sans-serif; border-radius: 0; }
+.tripmap .leaflet-bar a:last-child { border-bottom: 0; }
+.tripmap .leaflet-popup-close-button { display: block; }
+.tripmap .pp-links a { font-weight: 700; }
+.leaflet-container a { color: var(--blue2); }
+.leaflet-popup-content { margin: 10px 14px; font-size: 15px; line-height: 1.35; color: #111; }
+.leaflet-popup-content .pp-sub { color: #555; font-size: 13px; }
+.pp-links { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.pp-links a { font-weight: 700; }
+.leaflet-bar a { width: 36px !important; height: 36px !important; line-height: 36px !important; }
+
+/* Markers: round, numbered, high contrast */
+.mk { background: none; border: 0; }
+.mk span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 1px 4px #0006; color: #fff; font: 800 13px/1 system-ui, sans-serif; }
+.mk-stop span { background: var(--c, #c8102e); }
+.mk-base span { background: var(--c, #163a63); font-size: 12px; }
+.mk-booking span { background: var(--c, #163a63); }
+.mk-place span { background: var(--c, #2f6db0); border-width: 2px; font-size: 11px; }
+.mk.dim span { opacity: 0.55; }
+.leaflet-marker-draggable span { outline: 3px dashed #c8102e; outline-offset: 2px; }
+
+.daymap-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
+.daymap-bar .chip { min-height: 40px; }
+
+/* Map key under maps */
+.mapkey { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: -6px 0 12px; font-size: 13px; color: var(--mute); }
+.mapkey i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); }

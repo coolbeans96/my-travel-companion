@@ -1,0 +1,189 @@
+import { useState } from 'preact/hooks';
+import type { Booking, BookingStatus, Trip } from '../../model/schema';
+import { fmtDate } from '../../model/util';
+import { addAttachment, deleteAttachment, updateTrip } from '../../db/trips';
+import { BOOKING_KINDS } from '../../logic/bookings';
+import { confirmDialog, toast } from '../../ui/dialogs';
+import { AttachmentStrip, fmtSize, useAttachmentMeta } from './Attachments';
+
+const MAX_FILE = 25 * 1024 * 1024;
+
+export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; booking: Booking; isNew: boolean; onDone: () => void }) {
+  const [f, setF] = useState({
+    kind: booking.kind,
+    title: isNew ? '' : booking.title,
+    dateLine: booking.dateLine,
+    status: booking.status,
+    ref: booking.ref,
+    details: booking.details,
+    seat: booking.seat,
+    notes: booking.notes,
+    mapQuery: booking.mapQuery,
+  });
+  const [days, setDays] = useState(booking.dayIds);
+  const [err, setErr] = useState('');
+  const [upMsg, setUpMsg] = useState('');
+  const files = useAttachmentMeta(booking.attachmentIds);
+  const p = 'be-' + booking.id;
+
+  const bind = (k: keyof typeof f) => ({
+    id: `${p}-${k}`,
+    value: f[k],
+    onInput: (e: Event) => setF({ ...f, [k]: (e.currentTarget as HTMLInputElement).value }),
+  });
+
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!f.title.trim()) return setErr('Give the booking a name, e.g. “TP1350 to Lisbon” or “Hotel Baixa”.');
+    await updateTrip(trip.id, (t) => {
+      const b = t.bookings.find((x) => x.id === booking.id);
+      if (!b) return;
+      Object.assign(b, {
+        ...f,
+        kind: f.kind.trim(),
+        title: f.title.trim(),
+        ref: f.ref.trim(),
+        // Keep days in trip order.
+        dayIds: t.days.map((d) => d.id).filter((id) => days.includes(id)),
+      });
+    });
+    toast('Booking saved');
+    onDone();
+  };
+
+  const cancel = async () => {
+    if (isNew) {
+      await updateTrip(trip.id, (t) => {
+        t.bookings = t.bookings.filter((b) => b.id !== booking.id);
+      });
+      for (const id of booking.attachmentIds) await deleteAttachment(id);
+    }
+    onDone();
+  };
+
+  const remove = async () => {
+    const ok = await confirmDialog(
+      'Delete this booking?',
+      <p>“{booking.title}”{booking.attachmentIds.length ? ` and its ${booking.attachmentIds.length} attached ticket file(s)` : ''} will be deleted from this phone.</p>,
+      'Delete booking',
+      true,
+    );
+    if (!ok) return;
+    await updateTrip(trip.id, (t) => {
+      t.bookings = t.bookings.filter((b) => b.id !== booking.id);
+    });
+    for (const id of booking.attachmentIds) await deleteAttachment(id);
+    toast('Booking deleted');
+    onDone();
+  };
+
+  const upload = async (e: Event) => {
+    const input = e.currentTarget as HTMLInputElement;
+    const list = [...(input.files ?? [])];
+    input.value = '';
+    if (!list.length) return;
+    const ok = list.filter((x) => (x.type.startsWith('image/') || x.type === 'application/pdf') && x.size <= MAX_FILE);
+    if (ok.length < list.length) setUpMsg('Some files were skipped: only photos and PDFs up to 25 MB.');
+    else setUpMsg(`Saving ${ok.length} file${ok.length === 1 ? '' : 's'}…`);
+    try {
+      const added: string[] = [];
+      // Tickets are kept at full quality so QR codes stay sharp.
+      for (const x of ok) added.push((await addAttachment(trip.id, x, x.name || 'ticket')).id);
+      await updateTrip(trip.id, (t) => {
+        const b = t.bookings.find((y) => y.id === booking.id);
+        if (b) b.attachmentIds.push(...added);
+      });
+      if (ok.length === list.length) setUpMsg(`Attached ${added.length} file${added.length === 1 ? '' : 's'}.`);
+    } catch (er) {
+      console.error(er);
+      setUpMsg('Couldn’t save that file. Your phone may be low on storage.');
+    }
+  };
+
+  const detach = async (id: string) => {
+    await updateTrip(trip.id, (t) => {
+      const b = t.bookings.find((y) => y.id === booking.id);
+      if (b) b.attachmentIds = b.attachmentIds.filter((x) => x !== id);
+    });
+    await deleteAttachment(id);
+  };
+
+  return (
+    <form class="bk editing editor" id={'bk-' + booking.id} onSubmit={save} noValidate aria-label={`Edit ${booking.title}`}>
+      <div class="bk-top"><span>{isNew ? 'New booking' : 'Edit booking'}</span></div>
+      <div class="bk-main">
+        <div class="field">
+          <label for={`${p}-title`}>Name</label>
+          <input type="text" placeholder="e.g. TP1350 Lisbon → Porto" {...bind('title')} />
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for={`${p}-kind`}>Type</label>
+            <input type="text" list="booking-kinds" placeholder="Flight, Hotel…" {...bind('kind')} />
+            <datalist id="booking-kinds">{BOOKING_KINDS.map((k) => <option key={k} value={k} />)}</datalist>
+          </div>
+          <div class="field">
+            <label for={`${p}-status`}>Status</label>
+            <select id={`${p}-status`} value={f.status} onChange={(e) => setF({ ...f, status: e.currentTarget.value as BookingStatus })}>
+              <option value="booked">Booked</option>
+              <option value="todo">To book</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for={`${p}-ref`}>Booking reference or PIN</label>
+          <input type="text" autocomplete="off" autocapitalize="characters" spellcheck={false} {...bind('ref')} />
+        </div>
+        <div class="field">
+          <label for={`${p}-dateLine`}>Date line</label>
+          <input type="text" placeholder="e.g. Fri 14 May · Lisbon T1 → Porto" {...bind('dateLine')} />
+        </div>
+        <div class="field">
+          <span class="lbl" id={`${p}-days`}>Shows on these days</span>
+          <div class="chips" role="group" aria-labelledby={`${p}-days`}>
+            {trip.days.map((d, i) => (
+              <label class="chip" key={d.id}>
+                <input type="checkbox" checked={days.includes(d.id)} onChange={(e) => setDays(e.currentTarget.checked ? [...days, d.id] : days.filter((x) => x !== d.id))} />
+                Day {i + 1} <small>{fmtDate(d.date, { day: 'numeric', month: 'short' })}</small>
+              </label>
+            ))}
+          </div>
+          <p class="hint">Leave all unticked for whole-trip items like insurance.</p>
+        </div>
+        <div class="field"><label for={`${p}-details`}>Times and details</label><textarea rows={2} {...bind('details')} /></div>
+        <div class="field"><label for={`${p}-seat`}>Seat, room or terminal</label><input type="text" {...bind('seat')} /></div>
+        <div class="field"><label for={`${p}-notes`}>Notes</label><textarea rows={2} {...bind('notes')} /></div>
+        <div class="field">
+          <label for={`${p}-mapQuery`}>Google Maps search or link</label>
+          <input type="text" placeholder="e.g. Lisbon Airport Terminal 1" {...bind('mapQuery')} />
+        </div>
+      </div>
+      <div class="bk-stub">
+        <div class="field">
+          <label for={`${p}-file`}>Tickets and QR codes</label>
+          <input id={`${p}-file`} type="file" accept="image/*,application/pdf" multiple onChange={upload} />
+          <p class="hint" aria-live="polite">{upMsg || 'Photos, screenshots or PDFs. Kept at full quality so QR codes scan.'}</p>
+          {files && files.length > 0 && (
+            <>
+              <AttachmentStrip ids={booking.attachmentIds} caption={f.title || booking.title} />
+              <ul class="filelist">
+                {files.map((a) => (
+                  <li key={a.id}>
+                    <span>{a.name} <small>{fmtSize(a.size)}</small></span>
+                    <button type="button" class="x" aria-label={`Remove ${a.name}`} onClick={() => detach(a.id)}>×</button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+        <p class="err" role="alert">{err}</p>
+        <div class="btnrow">
+          <button class="primary" type="submit">Save</button>
+          <button class="ghost" type="button" onClick={cancel}>Cancel</button>
+          {!isNew && <button class="danger" type="button" onClick={remove} style="margin-left:auto">Delete</button>}
+        </div>
+      </div>
+    </form>
+  );
+}

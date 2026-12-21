@@ -1,0 +1,1518 @@
+{
+  "schemaVersion": 1,
+  "id": "demo-lisbon-porto",
+  "name": "Lisbon and Porto (demo)",
+  "subtitle": "A fictional example trip. Explore it, then create your own.",
+  "cover": "builtin:lisbon",
+  "coverPosition": "bottom",
+  "startDate": "2027-05-12",
+  "endDate": "2027-05-16",
+  "baseCurrency": "BND",
+  "currencies": [
+    "BND",
+    "EUR"
+  ],
+  "rates": {
+    "EUR": {
+      "base": "BND",
+      "cash": 0.69
+    }
+  },
+  "travellers": [
+    {
+      "id": "ana",
+      "name": "Ana",
+      "short": "A"
+    },
+    {
+      "id": "ben",
+      "name": "Ben",
+      "short": "B"
+    }
+  ],
+  "areas": [
+    {
+      "id": "lis-airport",
+      "name": "Lisbon Airport",
+      "lat": 38.7742,
+      "lng": -9.1342,
+      "radiusKm": 2,
+      "keywords": [
+        "lisbon airport",
+        "humberto delgado",
+        "aeroporto de lisboa"
+      ],
+      "shopHint": "Airport shops after security"
+    },
+    {
+      "id": "baixa",
+      "name": "Lisbon: Baixa and Chiado",
+      "lat": 38.7105,
+      "lng": -9.1395,
+      "radiusKm": 0.9,
+      "keywords": [
+        "baixa",
+        "chiado",
+        "rossio",
+        "comercio",
+        "comércio",
+        "augusta"
+      ],
+      "shopHint": "Rua Augusta and the Chiado shops"
+    },
+    {
+      "id": "alfama",
+      "name": "Lisbon: Alfama and the castle",
+      "lat": 38.7125,
+      "lng": -9.1305,
+      "radiusKm": 0.7,
+      "keywords": [
+        "alfama",
+        "castelo",
+        "sao jorge",
+        "são jorge",
+        "graça",
+        "graca"
+      ],
+      "shopHint": "Small shops on the way up to the castle"
+    },
+    {
+      "id": "belem",
+      "name": "Belém",
+      "lat": 38.6975,
+      "lng": -9.206,
+      "radiusKm": 1.5,
+      "keywords": [
+        "belem",
+        "belém",
+        "jeronimos",
+        "jerónimos"
+      ],
+      "shopHint": "Shops along Rua de Belém"
+    },
+    {
+      "id": "lisbon",
+      "name": "Lisbon, other areas",
+      "lat": 38.7223,
+      "lng": -9.1393,
+      "radiusKm": 9,
+      "keywords": [
+        "lisbon",
+        "lisboa"
+      ],
+      "shopHint": "Central Lisbon"
+    },
+    {
+      "id": "ribeira",
+      "name": "Porto: Ribeira and centre",
+      "lat": 41.144,
+      "lng": -8.612,
+      "radiusKm": 1,
+      "keywords": [
+        "ribeira",
+        "sao bento",
+        "são bento",
+        "clerigos",
+        "clérigos",
+        "aliados",
+        "lello"
+      ],
+      "shopHint": "Rua de Santa Catarina and the Ribeira shops"
+    },
+    {
+      "id": "gaia",
+      "name": "Vila Nova de Gaia (port cellars)",
+      "lat": 41.1355,
+      "lng": -8.614,
+      "radiusKm": 1,
+      "keywords": [
+        "gaia",
+        "port cellar",
+        "caves"
+      ],
+      "shopHint": "Port wine cellar shops in Gaia"
+    },
+    {
+      "id": "porto",
+      "name": "Porto, other areas",
+      "lat": 41.1579,
+      "lng": -8.6291,
+      "radiusKm": 7,
+      "keywords": [
+        "porto",
+        "oporto",
+        "campanha",
+        "campanhã"
+      ],
+      "shopHint": "Central Porto"
+    },
+    {
+      "id": "opo-airport",
+      "name": "Porto Airport",
+      "lat": 41.2481,
+      "lng": -8.6814,
+      "radiusKm": 3,
+      "keywords": [
+        "porto airport",
+        "francisco sá carneiro",
+        "aeroporto do porto"
+      ],
+      "shopHint": "Porto Airport shops after security"
+    }
+  ],
+  "days": [
+    {
+      "id": "d1",
+      "date": "2027-05-12",
+      "title": "Arrive in Lisbon, evening in Baixa",
+      "base": "Lisbon",
+      "stay": "Example Hotel Baixa (fictional)",
+      "areaIds": [
+        "lis-airport",
+        "baixa"
+      ],
+      "international": "Flight XY101 home → Lisbon (fictional)",
+      "local": "Metro from the airport to Baixa-Chiado",
+      "plan": "Land, check in, gentle walk through Baixa and up to Chiado",
+      "stops": [
+        {
+          "id": "d1s1",
+          "time": "13:10",
+          "name": "Lisbon Airport, Terminal 1",
+          "mapQuery": "Lisbon Airport Terminal 1",
+          "notes": "Land, collect bags. Buy a Viva Viagem card at the metro machines.",
+          "geo": {
+            "lat": 38.7686,
+            "lng": -9.1286,
+            "query": "Lisbon Airport Terminal 1",
+            "manual": false
+          }
+        },
+        {
+          "id": "d1s2",
+          "time": "~14:30",
+          "name": "Example Hotel Baixa",
+          "mapQuery": "Praça do Comércio, Lisbon",
+          "notes": "Fictional hotel. Drop bags and freshen up.",
+          "geo": {
+            "lat": 38.7092,
+            "lng": -9.138,
+            "query": "Praça do Comércio, Lisbon",
+            "manual": false
+          }
+        },
+        {
+          "id": "d1s3",
+          "time": "16:00",
+          "name": "Praça do Comércio",
+          "mapQuery": "Praça do Comércio, Lisbon",
+          "notes": "The big riverside square. Walk up Rua Augusta through the arch.",
+          "geo": {
+            "lat": 38.7075,
+            "lng": -9.1364,
+            "query": "Praça do Comércio, Lisbon",
+            "manual": false
+          }
+        },
+        {
+          "id": "d1s4",
+          "time": "17:30",
+          "name": "Chiado",
+          "mapQuery": "Chiado, Lisbon",
+          "notes": "Cafés, bookshops and the view from Miradouro de São Pedro de Alcântara.",
+          "geo": {
+            "lat": 38.7107,
+            "lng": -9.1424,
+            "query": "Chiado, Lisbon",
+            "manual": false
+          }
+        },
+        {
+          "id": "d1s5",
+          "time": "20:00",
+          "name": "Dinner in Bairro Alto",
+          "mapQuery": "Bairro Alto, Lisbon",
+          "notes": "Lots of small restaurants. Busy and loud after 22:00.",
+          "geo": {
+            "lat": 38.7135,
+            "lng": -9.1446,
+            "query": "Bairro Alto, Lisbon",
+            "manual": false
+          }
+        }
+      ],
+      "legs": [
+        {
+          "mode": "Metro",
+          "duration": "about 30 min",
+          "how": [
+            "Red line to Alameda, then green line to Baixa-Chiado."
+          ],
+          "travelMode": "transit"
+        },
+        {
+          "mode": "Walk",
+          "duration": "about 5 min",
+          "how": [
+            "Down to the river."
+          ],
+          "travelMode": "walking"
+        },
+        {
+          "mode": "Walk",
+          "duration": "about 15 min",
+          "how": [
+            "Up Rua Augusta, then uphill to Chiado. Or take the Santa Justa lift (queues)."
+          ],
+          "travelMode": "walking"
+        },
+        {
+          "mode": "Walk",
+          "duration": "about 10 min",
+          "how": [
+            "Uphill along Rua da Misericórdia."
+          ],
+          "travelMode": "walking"
+        }
+      ],
+      "tips": [
+        "Lisbon is hilly and the pavements are slippery stone: wear shoes with grip.",
+        "Tap-to-pay works on most metro gates; a Viva Viagem card works everywhere."
+      ],
+      "liveLinks": [
+        {
+          "label": "XY101 flight status",
+          "url": "https://www.google.com/search?q=XY101+flight+status"
+        },
+        {
+          "label": "Lisbon weather",
+          "url": "https://www.google.com/search?q=Lisbon+weather"
+        }
+      ],
+      "infoBoxes": []
+    },
+    {
+      "id": "d2",
+      "date": "2027-05-13",
+      "title": "Alfama, the castle and Tram 28",
+      "base": "Lisbon",
+      "stay": "Example Hotel Baixa (fictional)",
+      "areaIds": [
+        "alfama",
+        "baixa"
+      ],
+      "international": "",
+      "local": "Tram 28, walking",
+      "plan": "Castle in the morning, wander Alfama, fado in the evening",
+      "stops": [
+        {
+          "id": "d2s1",
+          "time": "09:00",
+          "name": "Castelo de São Jorge",
+          "mapQuery": "Castelo de São Jorge",
+          "notes": "Go at opening to beat the queues. Allow 1.5 hours.",
+          "geo": {
+            "lat": 38.7139,
+            "lng": -9.1335,
+            "query": "Castelo de São Jorge",
+            "manual": false
+          }
+        },
+        {
+          "id": "d2s2",
+          "time": "11:00",
+          "name": "Miradouro de Santa Luzia",
+          "mapQuery": "Miradouro de Santa Luzia",
+          "notes": "Tiled terrace with views over the Alfama rooftops.",
+          "geo": {
+            "lat": 38.7118,
+            "lng": -9.1301,
+            "query": "Miradouro de Santa Luzia",
+            "manual": false
+          }
+        },
+        {
+          "id": "d2s3",
+          "time": "12:30",
+          "name": "Lunch in Alfama",
+          "mapQuery": "Alfama, Lisbon",
+          "notes": "Grilled sardines if they’re in season.",
+          "geo": {
+            "lat": 38.7114,
+            "lng": -9.1291,
+            "query": "Alfama, Lisbon",
+            "manual": false
+          }
+        },
+        {
+          "id": "d2s4",
+          "time": "15:00",
+          "name": "Tram 28 to Estrela",
+          "mapQuery": "Martim Moniz tram 28",
+          "notes": "Board at Martim Moniz, the first stop, to get a seat.",
+          "geo": {
+            "lat": 38.7158,
+            "lng": -9.1366,
+            "query": "Martim Moniz tram 28",
+            "manual": false
+          }
+        },
+        {
+          "id": "d2s5",
+          "time": "20:30",
+          "name": "Fado dinner in Alfama",
+          "mapQuery": "Fado Alfama Lisbon",
+          "notes": "Book ahead. Stay quiet while the singers perform.",
+          "geo": {
+            "lat": 38.711,
+            "lng": -9.1275,
+            "query": "Fado Alfama Lisbon",
+            "manual": false
+          }
+        }
+      ],
+      "legs": [
+        {
+          "mode": "Walk",
+          "duration": "about 10 min",
+          "how": [
+            "Downhill from the castle gate."
+          ],
+          "travelMode": "walking"
+        },
+        {
+          "mode": "Walk",
+          "duration": "about 10 min",
+          "how": [
+            "Into the lanes below the viewpoint."
+          ],
+          "travelMode": "walking"
+        },
+        {
+          "mode": "Walk",
+          "duration": "about 15 min",
+          "how": [
+            "Down to Martim Moniz square."
+          ],
+          "travelMode": "walking"
+        },
+        {
+          "mode": "Tram or taxi",
+          "duration": "about 30 min",
+          "how": [
+            "Tram: 28 back towards Alfama.",
+            "Taxi: about 10 min from Estrela."
+          ],
+          "travelMode": "transit"
+        }
+      ],
+      "tips": [
+        "Tram 28 is a pickpocket hotspot: keep bags zipped and in front.",
+        "Fado houses often have a minimum spend per person."
+      ],
+      "liveLinks": [
+        {
+          "label": "Carris trams (official)",
+          "url": "https://www.carris.pt/"
+        }
+      ],
+      "infoBoxes": []
+    },
+    {
+      "id": "d3",
+      "date": "2027-05-14",
+      "title": "Belém: monastery, tower and custard tarts",
+      "base": "Lisbon",
+      "stay": "Example Hotel Baixa (fictional)",
+      "areaIds": [
+        "belem",
+        "lisbon"
+      ],
+      "international": "",
+      "local": "Tram 15 to Belém and back",
+      "plan": "Jerónimos Monastery, Belém Tower, pastéis de Belém, LX Factory in the evening",
+      "stops": [
+        {
+          "id": "d3s1",
+          "time": "10:00",
+          "name": "Jerónimos Monastery",
+          "mapQuery": "Jerónimos Monastery",
+          "notes": "Book a timed ticket online. Closed on Mondays.",
+          "geo": {
+            "lat": 38.6979,
+            "lng": -9.2068,
+            "query": "Jerónimos Monastery",
+            "manual": false
+          }
+        },
+        {
+          "id": "d3s2",
+          "time": "11:45",
+          "name": "Pastéis de Belém",
+          "mapQuery": "Pastéis de Belém",
+          "notes": "The takeaway queue moves fast; the tables inside often have no wait.",
+          "geo": {
+            "lat": 38.6975,
+            "lng": -9.2032,
+            "query": "Pastéis de Belém",
+            "manual": false
+          }
+        },
+        {
+          "id": "d3s3",
+          "time": "13:00",
+          "name": "Belém Tower",
+          "mapQuery": "Belém Tower",
+          "notes": "Photos from outside are enough if the queue is long.",
+          "geo": {
+            "lat": 38.6916,
+            "lng": -9.216,
+            "query": "Belém Tower",
+            "manual": false
+          }
+        },
+        {
+          "id": "d3s4",
+          "time": "18:00",
+          "name": "LX Factory",
+          "mapQuery": "LX Factory",
+          "notes": "Old factory with shops, bookshops and restaurants.",
+          "geo": {
+            "lat": 38.7036,
+            "lng": -9.1784,
+            "query": "LX Factory",
+            "manual": false
+          }
+        }
+      ],
+      "legs": [
+        {
+          "mode": "Walk",
+          "duration": "about 5 min",
+          "how": [
+            "Along Rua de Belém."
+          ],
+          "travelMode": "walking"
+        },
+        {
+          "mode": "Walk",
+          "duration": "about 15 min",
+          "how": [
+            "Through the riverside gardens."
+          ],
+          "travelMode": "walking"
+        },
+        {
+          "mode": "Tram or taxi",
+          "duration": "about 15 min",
+          "how": [
+            "Tram 15 towards the city, get off at Calvário."
+          ],
+          "travelMode": "transit"
+        }
+      ],
+      "tips": [
+        "Pack tonight: early train to Porto tomorrow."
+      ],
+      "liveLinks": [
+        {
+          "label": "Lisbon weather",
+          "url": "https://www.google.com/search?q=Lisbon+weather"
+        }
+      ],
+      "infoBoxes": [
+        {
+          "title": "Optional: Sintra instead",
+          "body": "If you’d rather see palaces, swap this day for a Sintra day trip: train from Rossio, about 40 min.\nUse the day swap below if the weather changes your plans."
+        }
+      ]
+    },
+    {
+      "id": "d4",
+      "date": "2027-05-15",
+      "title": "Train to Porto, Ribeira and the port cellars",
+      "base": "Porto",
+      "stay": "Example Guesthouse Ribeira (fictional)",
+      "areaIds": [
+        "ribeira",
+        "gaia",
+        "porto"
+      ],
+      "international": "",
+      "local": "Train Lisbon → Porto (about 3 h)",
+      "plan": "Morning train, São Bento station tiles, Ribeira, port tasting in Gaia",
+      "stops": [
+        {
+          "id": "d4s1",
+          "time": "08:00",
+          "name": "Lisboa Santa Apolónia station",
+          "mapQuery": "Santa Apolónia station Lisbon",
+          "notes": "Alfa Pendular or Intercidades to Porto Campanhã. Seats are reserved.",
+          "geo": {
+            "lat": 38.7136,
+            "lng": -9.1226,
+            "query": "Santa Apolónia station Lisbon",
+            "manual": false
+          }
+        },
+        {
+          "id": "d4s2",
+          "time": "11:00",
+          "name": "Porto Campanhã station",
+          "mapQuery": "Porto Campanhã station",
+          "notes": "Change to a local train for one stop to São Bento (your ticket usually covers it).",
+          "geo": {
+            "lat": 41.1489,
+            "lng": -8.5853,
+            "query": "Porto Campanhã station",
+            "manual": false
+          }
+        },
+        {
+          "id": "d4s3",
+          "time": "11:30",
+          "name": "São Bento station",
+          "mapQuery": "São Bento station Porto",
+          "notes": "Look up: the hall is covered in blue azulejo tiles.",
+          "geo": {
+            "lat": 41.1456,
+            "lng": -8.6107,
+            "query": "São Bento station Porto",
+            "manual": false
+          }
+        },
+        {
+          "id": "d4s4",
+          "time": "12:30",
+          "name": "Example Guesthouse Ribeira",
+          "mapQuery": "Ribeira, Porto",
+          "notes": "Fictional. Drop bags.",
+          "geo": {
+            "lat": 41.1406,
+            "lng": -8.6133,
+            "query": "Ribeira, Porto",
+            "manual": false
+          }
+        },
+        {
+          "id": "d4s5",
+          "time": "15:00",
+          "name": "Port cellars in Vila Nova de Gaia",
+          "mapQuery": "Vila Nova de Gaia port cellars",
+          "notes": "Walk across the lower deck of the Dom Luís I bridge. Most cellars run tours with tastings.",
+          "geo": {
+            "lat": 41.1373,
+            "lng": -8.6122,
+            "query": "Vila Nova de Gaia port cellars",
+            "manual": false
+          }
+        }
+      ],
+      "legs": [
+        {
+          "mode": "Train",
+          "duration": "about 3 h",
+          "how": [
+            "Alfa Pendular (faster) or Intercidades. Buy on cp.pt."
+          ],
+          "travelMode": "transit"
+        },
+        {
+          "mode": "Train",
+          "duration": "about 5 min",
+          "how": [
+            "Urban train one stop to São Bento."
+          ],
+          "travelMode": "transit"
+        },
+        {
+          "mode": "Walk",
+          "duration": "about 10 min",
+          "how": [
+            "Downhill to the river."
+          ],
+          "travelMode": "walking"
+        },
+        {
+          "mode": "Walk",
+          "duration": "about 10 min",
+          "how": [
+            "Across the Dom Luís I bridge."
+          ],
+          "travelMode": "walking"
+        }
+      ],
+      "tips": [
+        "The cellars are across the river in Gaia, not in Porto itself."
+      ],
+      "liveLinks": [
+        {
+          "label": "CP trains (official)",
+          "url": "https://www.cp.pt/"
+        },
+        {
+          "label": "Porto weather",
+          "url": "https://www.google.com/search?q=Porto+weather"
+        }
+      ],
+      "infoBoxes": []
+    },
+    {
+      "id": "d5",
+      "date": "2027-05-16",
+      "title": "Porto morning, fly home",
+      "base": "Porto",
+      "stay": "",
+      "areaIds": [
+        "ribeira",
+        "opo-airport"
+      ],
+      "international": "Flight XY202 Porto → home (fictional)",
+      "local": "Metro to the airport",
+      "plan": "Livraria Lello, Clérigos Tower, metro to the airport",
+      "stops": [
+        {
+          "id": "d5s1",
+          "time": "09:00",
+          "name": "Livraria Lello",
+          "mapQuery": "Livraria Lello",
+          "notes": "Buy a timed ticket online; the price can be taken off a book.",
+          "geo": {
+            "lat": 41.1468,
+            "lng": -8.6148,
+            "query": "Livraria Lello",
+            "manual": false
+          }
+        },
+        {
+          "id": "d5s2",
+          "time": "10:00",
+          "name": "Clérigos Tower",
+          "mapQuery": "Clérigos Tower",
+          "notes": "Steep, narrow stairs to the best view of Porto.",
+          "geo": {
+            "lat": 41.1458,
+            "lng": -8.6144,
+            "query": "Clérigos Tower",
+            "manual": false
+          }
+        },
+        {
+          "id": "d5s3",
+          "time": "13:30",
+          "name": "Porto Airport",
+          "mapQuery": "Porto Airport",
+          "notes": "Check in for XY202 (fictional, about 16:00).",
+          "geo": {
+            "lat": 41.2481,
+            "lng": -8.6814,
+            "query": "Porto Airport",
+            "manual": false
+          }
+        }
+      ],
+      "legs": [
+        {
+          "mode": "Walk",
+          "duration": "about 3 min",
+          "how": [
+            "Round the corner."
+          ],
+          "travelMode": "walking"
+        },
+        {
+          "mode": "Metro",
+          "duration": "about 35 min",
+          "how": [
+            "Violet line E from Trindade to the airport."
+          ],
+          "travelMode": "transit"
+        }
+      ],
+      "tips": [
+        "Tax-free: get the forms stamped at the airport before check-in."
+      ],
+      "liveLinks": [
+        {
+          "label": "XY202 flight status",
+          "url": "https://www.google.com/search?q=XY202+flight+status"
+        }
+      ],
+      "infoBoxes": []
+    }
+  ],
+  "planOrder": [],
+  "bookings": [
+    {
+      "id": "b-out",
+      "kind": "Flight",
+      "title": "XY101 to Lisbon (fictional)",
+      "dateLine": "Wed 12 May · home → Lisbon T1",
+      "dayIds": [
+        "d1"
+      ],
+      "status": "booked",
+      "ref": "DEMO12",
+      "details": "Departs 09:40, lands 13:10. Baggage: 1 x 23kg checked bag each. Cabin: 1 piece up to 8 kg.",
+      "seat": "14A, 14B",
+      "notes": "",
+      "mapQuery": "Lisbon Airport Terminal 1",
+      "attachmentIds": [],
+      "geo": {
+        "lat": 38.7686,
+        "lng": -9.1286,
+        "query": "Lisbon Airport Terminal 1",
+        "manual": false
+      }
+    },
+    {
+      "id": "b-hotel-lis",
+      "kind": "Hotel",
+      "title": "Example Hotel Baixa (fictional)",
+      "dateLine": "12 → 15 May · 3 nights · Lisbon",
+      "dayIds": [
+        "d1",
+        "d2",
+        "d3",
+        "d4"
+      ],
+      "status": "booked",
+      "ref": "EX-4471",
+      "details": "Check-in from 14:00, out by 11:00.",
+      "seat": "",
+      "notes": "Breakfast included.",
+      "mapQuery": "Praça do Comércio, Lisbon",
+      "attachmentIds": [],
+      "geo": {
+        "lat": 38.7092,
+        "lng": -9.138,
+        "query": "Praça do Comércio, Lisbon",
+        "manual": false
+      }
+    },
+    {
+      "id": "b-fado",
+      "kind": "Dinner",
+      "title": "Fado dinner in Alfama",
+      "dateLine": "Thu 13 May · 20:30 · Alfama",
+      "dayIds": [
+        "d2"
+      ],
+      "status": "todo",
+      "ref": "",
+      "details": "Book a table a few days ahead.",
+      "seat": "",
+      "notes": "",
+      "mapQuery": "Fado Alfama Lisbon",
+      "attachmentIds": [],
+      "geo": {
+        "lat": 38.711,
+        "lng": -9.1275,
+        "query": "Fado Alfama Lisbon",
+        "manual": false
+      }
+    },
+    {
+      "id": "b-jeronimos",
+      "kind": "Ticket",
+      "title": "Jerónimos Monastery",
+      "dateLine": "Fri 14 May · 10:00 · Belém",
+      "dayIds": [
+        "d3"
+      ],
+      "status": "todo",
+      "ref": "",
+      "details": "Timed entry; book online.",
+      "seat": "",
+      "notes": "",
+      "mapQuery": "Jerónimos Monastery",
+      "attachmentIds": [],
+      "geo": {
+        "lat": 38.6979,
+        "lng": -9.2068,
+        "query": "Jerónimos Monastery",
+        "manual": false
+      }
+    },
+    {
+      "id": "b-train",
+      "kind": "Train",
+      "title": "Lisbon → Porto train",
+      "dateLine": "Sat 15 May · Santa Apolónia → Campanhã",
+      "dayIds": [
+        "d4"
+      ],
+      "status": "todo",
+      "ref": "",
+      "details": "About 08:00, about 3 hours. Reserved seats.",
+      "seat": "",
+      "notes": "",
+      "mapQuery": "Santa Apolónia station Lisbon",
+      "attachmentIds": [],
+      "geo": {
+        "lat": 38.7136,
+        "lng": -9.1226,
+        "query": "Santa Apolónia station Lisbon",
+        "manual": false
+      }
+    },
+    {
+      "id": "b-hotel-opo",
+      "kind": "Hotel",
+      "title": "Example Guesthouse Ribeira (fictional)",
+      "dateLine": "15 → 16 May · 1 night · Porto",
+      "dayIds": [
+        "d4",
+        "d5"
+      ],
+      "status": "booked",
+      "ref": "RB-0927",
+      "details": "Self check-in code is sent the day before.",
+      "seat": "",
+      "notes": "",
+      "mapQuery": "Ribeira, Porto",
+      "attachmentIds": [],
+      "geo": {
+        "lat": 41.1406,
+        "lng": -8.6133,
+        "query": "Ribeira, Porto",
+        "manual": false
+      }
+    },
+    {
+      "id": "b-home",
+      "kind": "Flight",
+      "title": "XY202 home (fictional)",
+      "dateLine": "Sun 16 May · Porto → home",
+      "dayIds": [
+        "d5"
+      ],
+      "status": "booked",
+      "ref": "DEMO34",
+      "details": "Departs about 16:00. Baggage: 1 x 23kg checked bag each. Cabin: 1 piece up to 8 kg.",
+      "seat": "",
+      "notes": "",
+      "mapQuery": "Porto Airport",
+      "attachmentIds": [],
+      "geo": {
+        "lat": 41.2481,
+        "lng": -8.6814,
+        "query": "Porto Airport",
+        "manual": false
+      }
+    },
+    {
+      "id": "b-insure",
+      "kind": "Insurance",
+      "title": "Travel insurance",
+      "dateLine": "12 → 16 May · whole trip",
+      "dayIds": [],
+      "status": "todo",
+      "ref": "",
+      "details": "",
+      "seat": "",
+      "notes": "",
+      "mapQuery": "",
+      "attachmentIds": [],
+      "geo": null
+    }
+  ],
+  "checklist": [
+    {
+      "id": "c-esim",
+      "text": "eSIM or roaming for both phones",
+      "note": "For maps and train tickets",
+      "done": false
+    },
+    {
+      "id": "c-cash",
+      "text": "A little cash in euros",
+      "note": "Small cafés and tips",
+      "done": true
+    }
+  ],
+  "places": [
+    {
+      "id": "p1",
+      "name": "Time Out Market Lisboa",
+      "category": "food",
+      "areaId": "baixa",
+      "url": "",
+      "lat": 38.7069,
+      "lng": -9.1459,
+      "note": "Food hall with stalls from local chefs",
+      "tags": "",
+      "list": "Demo list",
+      "visited": false,
+      "areaGuessed": false
+    },
+    {
+      "id": "p2",
+      "name": "Manteigaria (custard tarts)",
+      "category": "food",
+      "areaId": "baixa",
+      "url": "",
+      "lat": 38.7108,
+      "lng": -9.144,
+      "note": "",
+      "tags": "",
+      "list": "Demo list",
+      "visited": false,
+      "areaGuessed": false
+    },
+    {
+      "id": "p3",
+      "name": "Miradouro da Senhora do Monte",
+      "category": "sight",
+      "areaId": "alfama",
+      "url": "",
+      "lat": 38.7192,
+      "lng": -9.1326,
+      "note": "Sunset viewpoint",
+      "tags": "",
+      "list": "Demo list",
+      "visited": false,
+      "areaGuessed": false
+    },
+    {
+      "id": "p4",
+      "name": "MAAT museum",
+      "category": "sight",
+      "areaId": "belem",
+      "url": "",
+      "lat": 38.6957,
+      "lng": -9.1924,
+      "note": "",
+      "tags": "",
+      "list": "Demo list",
+      "visited": false,
+      "areaGuessed": false
+    },
+    {
+      "id": "p5",
+      "name": "A Vida Portuguesa",
+      "category": "shop",
+      "areaId": "baixa",
+      "url": "",
+      "lat": 38.7109,
+      "lng": -9.1418,
+      "note": "Portuguese-made gifts",
+      "tags": "",
+      "list": "Demo list",
+      "visited": false,
+      "areaGuessed": false
+    },
+    {
+      "id": "p6",
+      "name": "Mercado do Bolhão",
+      "category": "food",
+      "areaId": "ribeira",
+      "url": "",
+      "lat": 41.1496,
+      "lng": -8.6066,
+      "note": "Restored market hall",
+      "tags": "",
+      "list": "Demo list",
+      "visited": false,
+      "areaGuessed": false
+    },
+    {
+      "id": "p7",
+      "name": "Majestic Café",
+      "category": "food",
+      "areaId": "ribeira",
+      "url": "",
+      "lat": 41.1471,
+      "lng": -8.6066,
+      "note": "",
+      "tags": "",
+      "list": "Demo list",
+      "visited": false,
+      "areaGuessed": false
+    },
+    {
+      "id": "p8",
+      "name": "Jardim do Morro",
+      "category": "sight",
+      "areaId": "gaia",
+      "url": "",
+      "lat": 41.1373,
+      "lng": -8.6094,
+      "note": "Sunset over the river",
+      "tags": "",
+      "list": "Demo list",
+      "visited": false,
+      "areaGuessed": false
+    }
+  ],
+  "mapLists": [],
+  "shopping": {
+    "items": [
+      {
+        "id": "i1",
+        "name": "Tinned sardines",
+        "shop": "",
+        "note": "Gift boxes for family",
+        "areaIds": [
+          "baixa"
+        ],
+        "areaManual": false,
+        "done": false
+      },
+      {
+        "id": "i2",
+        "name": "Bottle of tawny port",
+        "shop": "",
+        "note": "",
+        "areaIds": [
+          "gaia"
+        ],
+        "areaManual": false,
+        "done": false
+      }
+    ],
+    "rules": [
+      {
+        "keywords": [
+          "sardine",
+          "tinned fish",
+          "conserva"
+        ],
+        "areaIds": [
+          "baixa"
+        ],
+        "text": "Tinned-fish shops around Rua Augusta (Day 1)"
+      },
+      {
+        "keywords": [
+          "port",
+          "wine"
+        ],
+        "areaIds": [
+          "gaia"
+        ],
+        "text": "Port cellar shops in Vila Nova de Gaia (Day 4)"
+      },
+      {
+        "keywords": [
+          "tile",
+          "azulejo"
+        ],
+        "areaIds": [
+          "alfama",
+          "baixa"
+        ],
+        "text": "Tile shops in Alfama or Chiado (Days 1 and 2)"
+      },
+      {
+        "keywords": [
+          "cork"
+        ],
+        "areaIds": [
+          "baixa"
+        ],
+        "text": "Cork shops in Baixa (Day 1)"
+      },
+      {
+        "keywords": [
+          "book"
+        ],
+        "areaIds": [
+          "ribeira",
+          "baixa"
+        ],
+        "text": "Livraria Lello in Porto (Day 5) or Bertrand in Chiado (Day 1)"
+      },
+      {
+        "keywords": [
+          "tax-free",
+          "duty free",
+          "airport"
+        ],
+        "areaIds": [
+          "opo-airport"
+        ],
+        "text": "Porto Airport shops after security (Day 5)"
+      }
+    ],
+    "ideas": [
+      {
+        "name": "Tinned sardines",
+        "areaIds": [
+          "baixa"
+        ]
+      },
+      {
+        "name": "Port wine",
+        "areaIds": [
+          "gaia"
+        ]
+      },
+      {
+        "name": "Azulejo tile",
+        "areaIds": [
+          "alfama",
+          "baixa"
+        ]
+      },
+      {
+        "name": "Cork wallet",
+        "areaIds": [
+          "baixa"
+        ]
+      },
+      {
+        "name": "Pastéis de nata to take away",
+        "areaIds": [
+          "belem",
+          "baixa"
+        ]
+      }
+    ]
+  },
+  "packing": {
+    "categories": [
+      "Documents and money",
+      "Clothing",
+      "Electronics",
+      "Toiletries and medicine",
+      "Other"
+    ],
+    "items": [
+      {
+        "id": "k1",
+        "name": "Passport",
+        "category": "Documents and money",
+        "travellerIds": [
+          "ana",
+          "ben"
+        ],
+        "shared": false,
+        "packedBy": [
+          "ana"
+        ]
+      },
+      {
+        "id": "k2",
+        "name": "Comfortable walking shoes",
+        "category": "Clothing",
+        "travellerIds": [
+          "ana",
+          "ben"
+        ],
+        "shared": false,
+        "packedBy": []
+      },
+      {
+        "id": "k3",
+        "name": "Plug adapter (Type F)",
+        "category": "Electronics",
+        "travellerIds": [
+          "ana",
+          "ben"
+        ],
+        "shared": true,
+        "packedBy": []
+      },
+      {
+        "id": "k4",
+        "name": "Sunglasses",
+        "category": "Other",
+        "travellerIds": [
+          "ben"
+        ],
+        "shared": false,
+        "packedBy": []
+      }
+    ],
+    "ideas": [
+      {
+        "category": "Documents and money",
+        "items": [
+          "Passport",
+          "Bookings saved offline",
+          "Travel insurance details",
+          "Bank card with low foreign fees"
+        ]
+      },
+      {
+        "category": "Clothing",
+        "items": [
+          "Comfortable walking shoes",
+          "Light rain jacket",
+          "Evening layer"
+        ]
+      },
+      {
+        "category": "Electronics",
+        "items": [
+          "Phone and charger",
+          "Power bank (carry-on only)",
+          "Plug adapter (Type F)"
+        ]
+      },
+      {
+        "category": "Toiletries and medicine",
+        "items": [
+          "Sunscreen",
+          "Personal medicines",
+          "Plasters for blisters"
+        ]
+      },
+      {
+        "category": "Other",
+        "items": [
+          "Sunglasses",
+          "Foldable shopping bag",
+          "Reusable water bottle"
+        ]
+      }
+    ]
+  },
+  "expenses": [
+    {
+      "id": "e1",
+      "date": "2027-05-12",
+      "what": "Metro cards",
+      "business": "Metro Lisboa",
+      "category": "transport",
+      "currency": "EUR",
+      "amount": 12,
+      "paidBy": "ana",
+      "shares": {
+        "ana": 6,
+        "ben": 6
+      },
+      "receiptIds": [],
+      "createdAt": 1800000000000,
+      "method": "cash",
+      "rate": null,
+      "charged": null
+    },
+    {
+      "id": "e2",
+      "date": "2027-05-12",
+      "what": "Dinner",
+      "business": "Example Tasca (fictional)",
+      "category": "food",
+      "currency": "EUR",
+      "amount": 64.5,
+      "paidBy": "ben",
+      "shares": {
+        "ana": 32.25,
+        "ben": 32.25
+      },
+      "receiptIds": [],
+      "createdAt": 1800000000001,
+      "method": "card",
+      "rate": null,
+      "charged": {
+        "base": "BND",
+        "amount": 94.2
+      }
+    },
+    {
+      "id": "e3",
+      "date": "2027-05-13",
+      "what": "Castle tickets",
+      "business": "Castelo de São Jorge",
+      "category": "tour",
+      "currency": "EUR",
+      "amount": 30,
+      "paidBy": "ana",
+      "shares": {
+        "ana": 15,
+        "ben": 15
+      },
+      "receiptIds": [],
+      "createdAt": 1800000000002,
+      "method": "card",
+      "rate": null,
+      "charged": {
+        "base": "BND",
+        "amount": 43.8
+      }
+    }
+  ],
+  "phrasebook": {
+    "language": "pt-PT",
+    "languageName": "Portuguese",
+    "groups": [
+      {
+        "name": "Basics",
+        "phrases": [
+          {
+            "en": "Hello",
+            "local": "Olá",
+            "roman": "oh-LAH"
+          },
+          {
+            "en": "Thank you (said by a man / a woman)",
+            "local": "Obrigado / Obrigada",
+            "roman": "oh-bree-GAH-doo / oh-bree-GAH-dah"
+          },
+          {
+            "en": "Please",
+            "local": "Por favor",
+            "roman": "poor fah-VOR"
+          },
+          {
+            "en": "Excuse me / sorry",
+            "local": "Desculpe",
+            "roman": "dish-KOOLP"
+          },
+          {
+            "en": "Do you speak English?",
+            "local": "Fala inglês?",
+            "roman": "FAH-lah een-GLAYSH"
+          }
+        ]
+      },
+      {
+        "name": "Getting around",
+        "phrases": [
+          {
+            "en": "Where is ___?",
+            "local": "Onde fica ___?",
+            "roman": "OHN-d FEE-kah"
+          },
+          {
+            "en": "One ticket to Porto, please",
+            "local": "Um bilhete para o Porto, por favor",
+            "roman": "oom beel-YET PAH-rah oo POR-too, poor fah-VOR"
+          },
+          {
+            "en": "Which platform?",
+            "local": "Qual é a linha?",
+            "roman": "kwahl eh ah LEEN-yah"
+          }
+        ]
+      },
+      {
+        "name": "Food",
+        "phrases": [
+          {
+            "en": "A table for two, please",
+            "local": "Uma mesa para dois, por favor",
+            "roman": "OO-mah MAY-zah PAH-rah doysh"
+          },
+          {
+            "en": "The bill, please",
+            "local": "A conta, por favor",
+            "roman": "ah KOHN-tah, poor fah-VOR"
+          },
+          {
+            "en": "I’m allergic to ___",
+            "local": "Sou alérgico / alérgica a ___",
+            "roman": "soh ah-LAIR-zhee-koo / -kah ah"
+          }
+        ]
+      },
+      {
+        "name": "Shopping",
+        "phrases": [
+          {
+            "en": "How much is it?",
+            "local": "Quanto custa?",
+            "roman": "KWAHN-too KOOSH-tah"
+          },
+          {
+            "en": "Can I pay by card?",
+            "local": "Posso pagar com cartão?",
+            "roman": "POH-soo pah-GAR kohm kar-TOWN"
+          }
+        ]
+      },
+      {
+        "name": "Emergency",
+        "phrases": [
+          {
+            "en": "Help!",
+            "local": "Socorro!",
+            "roman": "soo-KOH-roo"
+          },
+          {
+            "en": "Please call an ambulance",
+            "local": "Chame uma ambulância, por favor",
+            "roman": "SHAH-m OO-mah ahm-boo-LAHN-see-ah"
+          }
+        ]
+      }
+    ],
+    "taxiCards": [
+      {
+        "name": "Castelo de São Jorge",
+        "local": "Castelo de São Jorge",
+        "address": "Rua de Santa Cruz do Castelo, Lisboa"
+      },
+      {
+        "name": "Jerónimos Monastery",
+        "local": "Mosteiro dos Jerónimos",
+        "address": "Praça do Império, Lisboa"
+      },
+      {
+        "name": "Santa Apolónia station",
+        "local": "Estação de Santa Apolónia",
+        "address": "Lisboa"
+      },
+      {
+        "name": "Porto Airport",
+        "local": "Aeroporto Francisco Sá Carneiro",
+        "address": "Maia, Porto"
+      }
+    ],
+    "emergency": [
+      {
+        "label": "Emergency (police, ambulance, fire)",
+        "number": "112"
+      }
+    ],
+    "emergencyNotes": "Example notes (fictional): Ana is allergic to penicillin. Travel insurance: Example Insurance, policy DEMO-0000."
+  },
+  "toConfirm": [
+    {
+      "id": "q1",
+      "title": "Jerónimos Monastery opening days",
+      "status": "part",
+      "notes": "Usually closed on Mondays. Check the official site for May hours.",
+      "sources": [
+        {
+          "label": "Example source",
+          "url": "https://www.google.com/search?q=Jer%C3%B3nimos+Monastery+opening+hours"
+        }
+      ],
+      "dayId": "d3",
+      "done": false
+    },
+    {
+      "id": "q2",
+      "title": "Train times Lisbon → Porto",
+      "status": "no",
+      "notes": "Timetables for May aren’t checked yet.",
+      "sources": [
+        {
+          "label": "CP (official)",
+          "url": "https://www.cp.pt/"
+        }
+      ],
+      "dayId": "d4",
+      "done": false
+    },
+    {
+      "id": "q3",
+      "title": "Metro runs to Porto Airport",
+      "status": "ok",
+      "notes": "Line E (violet) runs from the city centre to the airport.",
+      "sources": [
+        {
+          "label": "Metro do Porto",
+          "url": "https://www.metrodoporto.pt/"
+        }
+      ],
+      "dayId": "d5",
+      "done": false
+    }
+  ],
+  "createdAt": 1800000000000,
+  "updatedAt": 1800000000000
+}

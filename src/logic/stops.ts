@@ -1,0 +1,101 @@
+import type { Day, Leg, Stop } from '../model/schema';
+import { coordsFromText } from './places';
+import { parseTime, shiftTimeText } from './today';
+
+/*
+ * Quick edits to one day's stops, used from the day page and Today.
+ * Leg i always connects stop i to stop i+1, so legs travel with the stop
+ * they leave from, as in the full day editor.
+ */
+
+const blankLeg = (): Leg => ({ mode: '', duration: '', how: [], travelMode: '' });
+
+function rows(day: Day) {
+  return day.stops.map((s, i) => ({ s, leg: day.legs[i] ?? blankLeg() }));
+}
+function fromRows(day: Day, rs: { s: Stop; leg: Leg }[]): Day {
+  return { ...day, stops: rs.map((r) => r.s), legs: rs.slice(0, -1).map((r) => r.leg) };
+}
+
+export type StopPatch = Partial<Pick<Stop, 'time' | 'name' | 'mapQuery' | 'notes'>>;
+
+/** Apply edits to one stop. A new pasted link with a location pins it; a changed name gets looked up again. */
+export function updateStop(day: Day, stopId: string, patch: StopPatch): Day {
+  return {
+    ...day,
+    stops: day.stops.map((s) => {
+      if (s.id !== stopId) return s;
+      const next = { ...s, ...patch };
+      next.name = next.name.trim() || s.name;
+      next.mapQuery = next.mapQuery.trim();
+      const c = coordsFromText(next.mapQuery);
+      if (c) next.geo = { ...c, query: next.mapQuery, manual: true };
+      else if (coordsFromText(s.mapQuery)) next.geo = null; // the link that placed it was removed
+      return next;
+    }),
+  };
+}
+
+export function addStop(day: Day, stop: Stop): Day {
+  const c = coordsFromText(stop.mapQuery);
+  // A link with a location pins it; otherwise keep a pin given with the stop (e.g. from a saved place).
+  const s = { ...stop, name: stop.name.trim(), mapQuery: stop.mapQuery.trim(), geo: c ? { ...c, query: stop.mapQuery.trim(), manual: true } : stop.geo };
+  return fromRows(day, [...rows(day), { s, leg: blankLeg() }]);
+}
+
+export function removeStop(day: Day, stopId: string): Day {
+  return fromRows(day, rows(day).filter((r) => r.s.id !== stopId));
+}
+
+/**
+ * Put the stops in a new order. Travel info stays with a gap only when the
+ * same two stops are still next to each other; new gaps start blank.
+ */
+export function relink<L>(order: string[], oldOrder: string[], oldLegs: L[], blank: () => L): L[] {
+  const byPair = new Map<string, L>();
+  oldOrder.forEach((id, i) => {
+    if (i < oldOrder.length - 1 && oldLegs[i] !== undefined) byPair.set(id + '>' + oldOrder[i + 1], oldLegs[i]);
+  });
+  return order.slice(0, -1).map((id, i) => byPair.get(id + '>' + order[i + 1]) ?? blank());
+}
+
+/** Move a stop to position `to` (0-based). */
+export function reorderStop(day: Day, stopId: string, to: number): Day {
+  const from = day.stops.findIndex((s) => s.id === stopId);
+  if (from < 0) return day;
+  const stops = day.stops.slice();
+  const [s] = stops.splice(from, 1);
+  stops.splice(Math.max(0, Math.min(to, stops.length)), 0, s);
+  const legs = relink(stops.map((x) => x.id), day.stops.map((x) => x.id), day.legs, blankLeg);
+  return { ...day, stops, legs };
+}
+
+/** Sort stops by time (stops without a clock time keep their place relative to the one before). */
+export function sortOrderByTime<T>(items: T[], timeOf: (t: T) => string): T[] {
+  let last = -1;
+  const keyed = items.map((it, i) => {
+    const t = parseTime(timeOf(it));
+    if (t !== null) last = t;
+    return { it, k: t ?? last, i };
+  });
+  return keyed.sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.it);
+}
+
+/**
+ * Minutes to move a day's times so its second timed stop is `lead` minutes
+ * from now, without pushing any stop before 00:00 or after 23:59.
+ * Used to make the demo's Day 1 "live" whenever you try it.
+ */
+export function fitDayToNow(day: Day, nowMin: number, lead = 20): number {
+  const times = day.stops.map((s) => parseTime(s.time)).filter((t): t is number => t !== null);
+  if (!times.length) return 0;
+  const first = Math.min(...times), last = Math.max(...times);
+  const target = times.length > 1 ? times[1] : times[0];
+  const want = nowMin + lead - target;
+  return Math.max(-first, Math.min(1439 - last, want));
+}
+
+/** Shift the times of stops from `fromIndex` onwards ("running late"). */
+export function shiftStops(day: Day, fromIndex: number, delta: number): Day {
+  return { ...day, stops: day.stops.map((s, i) => (i >= fromIndex ? { ...s, time: shiftTimeText(s.time, delta) } : s)) };
+}

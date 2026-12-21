@@ -1,0 +1,315 @@
+import { useState } from 'preact/hooks';
+import type { Area, Day, InfoBox, Leg, LinkItem, Stop, TravelMode, Trip } from '../../model/schema';
+import { fmtDate, newId, safeUrl } from '../../model/util';
+import { updateTrip } from '../../db/trips';
+import { confirmDialog, toast } from '../../ui/dialogs';
+import { coordsFromText } from '../../logic/places';
+import { locateDay, needsLookup, pinFromText } from './locate';
+import { sortOrderByTime } from '../../logic/stops';
+
+function StopPinNote({ stop }: { stop: Stop }) {
+  if (coordsFromText(stop.mapQuery)) return <>📍 Location read from the link.</>;
+  if (!stop.geo) return <>Paste a full Google Maps link to pin it exactly; otherwise it’s looked up by name when you save.</>;
+  if (stop.geo.manual) return <>📍 Pinned by you.</>;
+  if (needsLookup(stop)) return <>Name changed: it’ll be looked up again when you save.</>;
+  return <>📍 On the map (found by name). Wrong spot? Drag the pin on the day’s map, or paste a link.</>;
+}
+
+const blankLeg = (): Leg => ({ mode: '', duration: '', how: [], travelMode: '' });
+const blankStop = (): Stop => ({ id: newId('s'), time: '', name: '', mapQuery: '', notes: '', geo: null });
+
+interface Row { stop: Stop; leg: Leg; howText: string }
+
+const MODES: [TravelMode, string][] = [
+  ['', 'No directions link'],
+  ['walking', 'Walking'],
+  ['transit', 'Public transport'],
+  ['driving', 'Driving or taxi'],
+  ['bicycling', 'Cycling'],
+];
+
+export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: Day; slot: number; date: string; onDone: () => void }) {
+  const [f, setF] = useState({
+    title: day.title, base: day.base, stay: day.stay, plan: day.plan,
+    international: day.international, local: day.local,
+    tips: day.tips.join('\n'),
+  });
+  const [areaIds, setAreaIds] = useState(day.areaIds);
+  const [newAreas, setNewAreas] = useState<Area[]>([]);
+  const [areaText, setAreaText] = useState('');
+  const [rows, setRows] = useState<Row[]>(() =>
+    day.stops.map((s, i) => {
+      const leg = day.legs[i] ?? blankLeg();
+      return { stop: { ...s }, leg: { ...leg }, howText: leg.how.join('\n') };
+    }),
+  );
+  const [links, setLinks] = useState<LinkItem[]>(day.liveLinks.map((l) => ({ ...l })));
+  const [boxes, setBoxes] = useState<InfoBox[]>(day.infoBoxes.map((b) => ({ ...b })));
+  const [err, setErr] = useState('');
+  const [dirty, setDirty] = useState(false);
+
+  const allAreas = [...trip.areas, ...newAreas];
+  const field = (k: keyof typeof f) => ({
+    value: f[k],
+    onInput: (e: Event) => { setF({ ...f, [k]: (e.currentTarget as HTMLInputElement).value }); setDirty(true); },
+  });
+  const setRow = (i: number, patch: Partial<Row>) => { setRows(rows.map((r, k) => (k === i ? { ...r, ...patch } : r))); setDirty(true); };
+  const setStop = (i: number, patch: Partial<Stop>) => setRow(i, { stop: { ...rows[i].stop, ...patch } });
+  const setLeg = (i: number, patch: Partial<Leg>) => setRow(i, { leg: { ...rows[i].leg, ...patch } });
+  // Reordering keeps travel info for pairs of stops that are next to each other;
+  // new pairs start blank.
+  // Travel info for every pair of stops seen while editing, so moving a stop back restores it.
+  const [pairs] = useState(() => new Map<string, { leg: Leg; howText: string }>());
+  const reorder = (next: Row[], movedId?: string) => {
+    rows.slice(0, -1).forEach((r, k) => {
+      if (r.leg.mode || r.leg.duration || r.howText || r.leg.travelMode) pairs.set(r.stop.id + '>' + rows[k + 1].stop.id, { leg: r.leg, howText: r.howText });
+    });
+    const blank = () => ({ leg: blankLeg(), howText: '' });
+    setRows(next.map((r, k) => ({ ...r, ...(k < next.length - 1 ? pairs.get(r.stop.id + '>' + next[k + 1].stop.id) ?? blank() : blank()) })));
+    setDirty(true);
+    if (movedId) setTimeout(() => document.getElementById('ed-' + movedId)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+  };
+  const moveTo = (i: number, j: number) => {
+    if (j === i || j < 0 || j >= rows.length) return;
+    const r = rows.slice();
+    const [x] = r.splice(i, 1);
+    r.splice(j, 0, x);
+    reorder(r, x.stop.id);
+  };
+  const move = (i: number, dir: -1 | 1) => moveTo(i, i + dir);
+  const timedOrder = sortOrderByTime(rows, (r) => r.stop.time);
+  const canSort = timedOrder.some((r, k) => r !== rows[k]);
+
+  const addArea = () => {
+    const name = areaText.trim();
+    if (!name) return;
+    const existing = allAreas.find((a) => a.name.toLowerCase() === name.toLowerCase());
+    const a = existing ?? { id: newId('a'), name, keywords: [name.toLowerCase()] };
+    if (!existing) setNewAreas([...newAreas, a]);
+    if (!areaIds.includes(a.id)) setAreaIds([...areaIds, a.id]);
+    setAreaText('');
+    setDirty(true);
+  };
+
+  const save = async (e: Event) => {
+    e.preventDefault();
+    const stops = rows.filter((r) => r.stop.name.trim());
+    if (rows.some((r) => !r.stop.name.trim() && (r.stop.time || r.stop.notes))) {
+      return setErr('Every stop needs a place name. Remove empty stops or give them a name.');
+    }
+    const badLink = links.find((l) => (l.url.trim() || l.label.trim()) && !safeUrl(l.url));
+    if (badLink) return setErr('Links must start with https:// or http://');
+    const next: Day = {
+      ...day,
+      title: f.title.trim(),
+      base: f.base.trim(),
+      stay: f.stay.trim(),
+      plan: f.plan.trim(),
+      international: f.international.trim(),
+      local: f.local.trim(),
+      areaIds,
+      stops: stops.map((r) => {
+        const s = { ...r.stop, name: r.stop.name.trim(), mapQuery: r.stop.mapQuery.trim() };
+        // A pasted link with a location pins the stop.
+        const linked = pinFromText(s);
+        if (linked) return { ...s, geo: linked };
+        // The link that pinned it was removed: look it up by name instead.
+        const hadLink = !!coordsFromText(day.stops.find((x) => x.id === s.id)?.mapQuery ?? '');
+        return { ...s, geo: hadLink ? null : s.geo };
+      }),
+      legs: stops.slice(0, -1).map((r) => ({ ...r.leg, how: r.howText.split('\n').map((x) => x.trim()).filter(Boolean) })),
+      tips: f.tips.split('\n').map((x) => x.trim()).filter(Boolean),
+      liveLinks: links.filter((l) => safeUrl(l.url)).map((l) => ({ label: l.label.trim() || l.url, url: safeUrl(l.url) })),
+      infoBoxes: boxes.filter((b) => b.title.trim() || b.body.trim()),
+    };
+    await updateTrip(trip.id, (t) => {
+      t.areas.push(...newAreas.filter((a) => !t.areas.some((x) => x.id === a.id)));
+      t.days = t.days.map((d) => (d.id === day.id ? next : d));
+    });
+    toast('Day saved');
+    onDone();
+    // Put new or renamed stops on the map in the background.
+    if (next.stops.some(needsLookup) && navigator.onLine) {
+      locateDay(trip.id, day.id)
+        .then(({ found, missed }) => {
+          if (missed.length) toast(`Couldn’t find ${missed.join(', ')} on the map. Paste a Google Maps link for ${missed.length === 1 ? 'it' : 'them'}.`);
+          else if (found) toast(`${found} stop${found === 1 ? '' : 's'} added to the map`);
+        })
+        .catch(() => toast('Couldn’t reach OpenStreetMap to place stops on the map.'));
+    }
+  };
+
+  const cancel = async () => {
+    if (dirty && !(await confirmDialog('Discard changes?', <p>Your edits to this day haven’t been saved.</p>, 'Discard', true))) return;
+    onDone();
+  };
+
+  return (
+    <form class="editor" onSubmit={save} noValidate>
+      <div class="dayhead">
+        <div>
+          <h2>Edit Day {slot + 1}</h2>
+          <div class="meta">{fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+        </div>
+      </div>
+
+      <fieldset>
+        <legend>About the day</legend>
+        <div class="field"><label for="de-title">Title</label><input id="de-title" type="text" placeholder="e.g. Sintra day trip" {...field('title')} /></div>
+        <div class="row2">
+          <div class="field"><label for="de-base">Base (city)</label><input id="de-base" type="text" placeholder="e.g. Lisbon" {...field('base')} /></div>
+          <div class="field"><label for="de-stay">Staying at</label><input id="de-stay" type="text" placeholder="Hotel name" {...field('stay')} /></div>
+        </div>
+        <div class="field"><label for="de-plan">Plan in one line</label><input id="de-plan" type="text" placeholder="Shown in the overview table" {...field('plan')} /></div>
+        <div class="row2">
+          <div class="field"><label for="de-intl">International travel</label><input id="de-intl" type="text" placeholder="e.g. TP1350 Lisbon → Porto" {...field('international')} /></div>
+          <div class="field"><label for="de-local">Local travel</label><input id="de-local" type="text" placeholder="e.g. Train to Sintra" {...field('local')} /></div>
+        </div>
+        <div class="field">
+          <span class="lbl" id="de-areas">Areas you’ll be in</span>
+          <div class="chips" role="group" aria-labelledby="de-areas">
+            {allAreas.map((a) => (
+              <label class="chip" key={a.id}>
+                <input
+                  type="checkbox"
+                  checked={areaIds.includes(a.id)}
+                  onChange={(e) => {
+                    setAreaIds(e.currentTarget.checked ? [...areaIds, a.id] : areaIds.filter((x) => x !== a.id));
+                    setDirty(true);
+                  }}
+                />
+                {a.name}
+              </label>
+            ))}
+          </div>
+          <div class="addrow">
+            <input type="text" value={areaText} placeholder="New area, e.g. Sintra" aria-label="New area name" onInput={(e) => setAreaText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addArea(); } }} />
+            <button type="button" class="ghost" onClick={addArea}>Add area</button>
+          </div>
+          <p class="hint">Saved places and shopping in these areas show up on this day.</p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Stops</legend>
+        {canSort && (
+          <p class="hint">
+            The stops aren’t in time order.{' '}
+            <button type="button" class="link" onClick={() => reorder(timedOrder)}>Sort by time</button>
+          </p>
+        )}
+        {rows.map((r, i) => (
+          <div key={r.stop.id} id={'ed-' + r.stop.id}>
+            <div class="ed-stop">
+              <div class="head">
+                <b>Stop {i + 1}</b>
+                <div class="btnrow">
+                  {rows.length > 2 && (
+                    <select class="moveto" aria-label={`Move stop ${i + 1} to position`} value={i} onChange={(e) => moveTo(i, Number(e.currentTarget.value))}>
+                      {rows.map((_, k) => (
+                        <option key={k} value={k}>
+                          {k === i ? 'Move…' : `${k < i ? 'Before' : 'After'} ${k + 1}. ${rows[k].stop.name || 'stop ' + (k + 1)}`.slice(0, 48)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button type="button" class="iconbtn" aria-label={`Move stop ${i + 1} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+                  <button type="button" class="iconbtn" aria-label={`Move stop ${i + 1} down`} disabled={i === rows.length - 1} onClick={() => move(i, 1)}>↓</button>
+                  <button type="button" class="iconbtn" aria-label={`Remove stop ${i + 1}`} onClick={() => reorder(rows.filter((_, k) => k !== i))}>×</button>
+                </div>
+              </div>
+              <div class="grid3">
+                <div class="field"><label for={`st-t-${i}`}>Time</label><input id={`st-t-${i}`} type="text" inputMode="text" placeholder="09:30" value={r.stop.time} onInput={(e) => setStop(i, { time: e.currentTarget.value })} /></div>
+                <div class="field"><label for={`st-n-${i}`}>Place</label><input id={`st-n-${i}`} type="text" placeholder="e.g. Sankaku Market" value={r.stop.name} onInput={(e) => setStop(i, { name: e.currentTarget.value })} /></div>
+              </div>
+              <div class="field">
+                <label for={`st-q-${i}`}>Google Maps search or link (optional)</label>
+                <input id={`st-q-${i}`} type="text" placeholder="Leave empty to search for the place name" value={r.stop.mapQuery} onInput={(e) => setStop(i, { mapQuery: e.currentTarget.value })} aria-describedby={`st-g-${i}`} />
+                <p class="hint" id={`st-g-${i}`}>
+                  <StopPinNote stop={r.stop} />
+                  {r.stop.geo && (
+                    <>
+                      {' '}
+                      <button type="button" class="link" onClick={() => setStop(i, { geo: null })}>Look it up again</button>
+                    </>
+                  )}
+                </p>
+              </div>
+              <div class="field"><label for={`st-x-${i}`}>Notes</label><textarea id={`st-x-${i}`} rows={2} value={r.stop.notes} onInput={(e) => setStop(i, { notes: e.currentTarget.value })} /></div>
+            </div>
+            {i < rows.length - 1 && (
+              <details class="ed-leg" open={!!(r.leg.mode || r.leg.duration || r.howText)}>
+                <summary>Getting to stop {i + 2}{r.leg.mode ? `: ${r.leg.mode}` : ''}</summary>
+                <div class="row2">
+                  <div class="field"><label for={`lg-m-${i}`}>How</label><input id={`lg-m-${i}`} type="text" placeholder="Walk, Train, Bus…" value={r.leg.mode} onInput={(e) => setLeg(i, { mode: e.currentTarget.value })} /></div>
+                  <div class="field"><label for={`lg-d-${i}`}>How long</label><input id={`lg-d-${i}`} type="text" placeholder="~10 min" value={r.leg.duration} onInput={(e) => setLeg(i, { duration: e.currentTarget.value })} /></div>
+                </div>
+                <div class="field">
+                  <label for={`lg-h-${i}`}>Details</label>
+                  <textarea id={`lg-h-${i}`} rows={2} value={r.howText} onInput={(e) => setRow(i, { howText: e.currentTarget.value })} />
+                  <p class="hint">One option per line. Start a line with “Train: ” or “Bus: ” to show it as a choice.</p>
+                </div>
+                <div class="field">
+                  <label for={`lg-t-${i}`}>Directions link</label>
+                  <select id={`lg-t-${i}`} value={r.leg.travelMode} onChange={(e) => setLeg(i, { travelMode: e.currentTarget.value as TravelMode })}>
+                    {MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </div>
+              </details>
+            )}
+          </div>
+        ))}
+        <button type="button" class="ghost" style="margin-bottom:12px" onClick={() => { setRows([...rows, { stop: blankStop(), leg: blankLeg(), howText: '' }]); setDirty(true); }}>
+          Add stop
+        </button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Tips</legend>
+        <div class="field">
+          <label for="de-tips">Good to know</label>
+          <textarea id="de-tips" rows={4} {...field('tips')} />
+          <p class="hint">One tip per line.</p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Check on the day</legend>
+        {links.map((l, i) => (
+          <div class="linkrow" key={i}>
+            <div><label for={`lk-l-${i}`}>Label</label><input id={`lk-l-${i}`} type="text" placeholder="Weather" value={l.label} onInput={(e) => { setLinks(links.map((x, k) => (k === i ? { ...x, label: e.currentTarget.value } : x))); setDirty(true); }} /></div>
+            <div><label for={`lk-u-${i}`}>Link</label><input id={`lk-u-${i}`} type="url" placeholder="https://" value={l.url} onInput={(e) => { setLinks(links.map((x, k) => (k === i ? { ...x, url: e.currentTarget.value } : x))); setDirty(true); }} /></div>
+            <button type="button" class="x" aria-label={`Remove link ${l.label || i + 1}`} onClick={() => { setLinks(links.filter((_, k) => k !== i)); setDirty(true); }}>×</button>
+          </div>
+        ))}
+        <div class="btnrow" style="margin-bottom:12px">
+          <button type="button" class="ghost" onClick={() => setLinks([...links, { label: '', url: '' }])}>Add link</button>
+          {f.base && !links.some((l) => /weather/i.test(l.label)) && (
+            <button type="button" class="ghost" onClick={() => { setLinks([...links, { label: `${f.base} weather`, url: 'https://www.google.com/search?q=' + encodeURIComponent(f.base + ' weather') }]); setDirty(true); }}>
+              Add {f.base} weather
+            </button>
+          )}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Extra boxes</legend>
+        <p class="hint" style="margin-top:0">For anything else: bus timetables, backup plans, opening hours.</p>
+        {boxes.map((b, i) => (
+          <div class="ed-stop" key={i}>
+            <div class="head"><b>Box {i + 1}</b><button type="button" class="iconbtn" aria-label={`Remove box ${i + 1}`} onClick={() => { setBoxes(boxes.filter((_, k) => k !== i)); setDirty(true); }}>×</button></div>
+            <div class="field"><label for={`bx-t-${i}`}>Heading</label><input id={`bx-t-${i}`} type="text" value={b.title} onInput={(e) => { setBoxes(boxes.map((x, k) => (k === i ? { ...x, title: e.currentTarget.value } : x))); setDirty(true); }} /></div>
+            <div class="field"><label for={`bx-b-${i}`}>Text</label><textarea id={`bx-b-${i}`} rows={4} value={b.body} onInput={(e) => { setBoxes(boxes.map((x, k) => (k === i ? { ...x, body: e.currentTarget.value } : x))); setDirty(true); }} /></div>
+          </div>
+        ))}
+        <button type="button" class="ghost" style="margin-bottom:12px" onClick={() => setBoxes([...boxes, { title: '', body: '' }])}>Add box</button>
+      </fieldset>
+
+      <div class="sticky-save">
+        <p class="err" role="alert" style="flex-basis:100%;margin:0">{err}</p>
+        <button class="primary" type="submit">Save day</button>
+        <button class="ghost" type="button" onClick={cancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}

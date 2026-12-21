@@ -1,0 +1,17 @@
+# Personal trip data and the original prototype: never commit
+reference/
+*.trip.json
+*.trip.zip
+
+node_modules/
+dist/
+dev-dist/
+coverage/
+.vite/
+*.log
+.DS_Store
+Thumbs.db
+.env*
+.claude/settings.local.json
+.claude/launch.json
+screenshots/
