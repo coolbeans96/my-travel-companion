@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import demo from '../src/model/demo-trip.json';
 import { normalizeTrip } from '../src/model/validate';
-import { changedSections, hash, inviteLink, joinTrip, keepOwnFiles, localTripId, parseInvite, randomCode, splitTrip } from '../src/sync/model';
+import { inviteLink, joinTrip, localTripId, parseInvite, randomCode, splitTrip } from '../src/sync/model';
 import { parseHash } from '../src/router';
 
 const trip = () => normalizeTrip(structuredClone(demo));
@@ -25,14 +25,12 @@ describe('splitting a trip into sections', () => {
     expect(keys).toContain('name');
   });
 
-  it('only resends the section that changed', () => {
+  it('a change touches only its own section', () => {
     const t = trip();
-    const secs = splitTrip(t);
-    const sent = Object.fromEntries(Object.entries(secs).map(([k, v]) => [k, hash(v)]));
-    expect(changedSections(secs, sent)).toEqual([]);
+    const before = splitTrip(t);
     t.expenses = [];
-    expect(changedSections(splitTrip(t), sent)).toEqual(['expenses']);
-    expect(changedSections(secs, {}).length).toBe(Object.keys(secs).length);
+    const after = splitTrip(t);
+    expect(Object.keys(after).filter((k) => after[k] !== before[k])).toEqual(['expenses']);
   });
 
   it('refuses sections that don’t make a valid trip', () => {
@@ -41,21 +39,10 @@ describe('splitting a trip into sections', () => {
 });
 
 describe('files that stay on each phone', () => {
-  it('drops references to files this phone doesn’t have', () => {
+  it('keeps everyone’s file references through a round trip', () => {
     const t = trip();
-    t.cover = 'f-cover';
-    t.bookings[0].attachmentIds = ['f-1', 'f-2'];
-    t.expenses[0].receiptIds = ['f-3'];
-    const out = keepOwnFiles(t, new Set(['f-2']));
-    expect(out.cover).toBe('');
-    expect(out.bookings[0].attachmentIds).toEqual(['f-2']);
-    expect(out.expenses[0].receiptIds).toEqual([]);
-  });
-
-  it('keeps built-in covers', () => {
-    const t = trip();
-    t.cover = 'builtin:lisbon';
-    expect(keepOwnFiles(t, new Set()).cover).toBe('builtin:lisbon');
+    t.bookings[0].attachmentIds = ['f-on-another-phone'];
+    expect(joinTrip('x', splitTrip(t)).bookings[0].attachmentIds).toEqual(['f-on-another-phone']);
   });
 });
 

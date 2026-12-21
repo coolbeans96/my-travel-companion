@@ -7,8 +7,9 @@ rules_version = '2';
 // shares/{id}/sections/{name} the trip itself, in parts (JSON text)
 // shares/{id}/requests/{uid}  "please let me join", waiting for the owner
 //
-// Only members can read a trip. Only the owner can change it, approve people
-// or turn the invite off. Nobody can list or find other people's trips.
+// Only members can read a trip. The owner and members allowed to edit can
+// change it. Only the owner can approve people, change who may edit, or turn
+// the invite off. Nobody can list or find other people's trips.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -16,6 +17,9 @@ service cloud.firestore {
     function isOwner(id) { return signedIn() && shareDoc(id).owner == request.auth.uid; }
     function isMember(id) { return signedIn() && request.auth.uid in shareDoc(id).members; }
     function shortText(v, max) { return v is string && v.size() <= max; }
+    function canEdit(id) {
+      return isMember(id) && shareDoc(id).members[request.auth.uid].role in ['owner', 'editor'];
+    }
 
     match /shares/{id} {
       allow get: if signedIn() && request.auth.uid in resource.data.members;
@@ -35,8 +39,8 @@ service cloud.firestore {
       match /sections/{name} {
         allow read: if isMember(id);
         allow delete: if isOwner(id);
-        allow create, update: if isOwner(id)
-          && request.resource.data.keys().hasOnly(['json', 'at'])
+        allow create, update: if canEdit(id)
+          && request.resource.data.keys().hasOnly(['json', 'at', 'by'])
           && request.resource.data.json is string
           && request.resource.data.json.size() < 900000;
       }

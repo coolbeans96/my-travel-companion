@@ -9,7 +9,7 @@ export function ShareBar({ tripId }: { tripId: string }) {
   if (share.role === 'owner') return <Requests tripId={tripId} shareId={share.shareId} />;
   return (
     <p class="sh-bar">
-      Shared by <b>{share.ownerName || 'the trip owner'}</b> · view only · <SyncStatus tripId={tripId} />
+      Shared by <b>{share.ownerName || 'the trip owner'}</b>{share.role === 'viewer' ? ' · view only' : ''} · <SyncStatus tripId={tripId} />
     </p>
   );
 }

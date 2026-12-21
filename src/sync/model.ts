@@ -7,7 +7,6 @@
  */
 import type { Trip } from '../model/schema';
 import { normalizeTrip } from '../model/validate';
-import { referencedAttachmentIds } from '../db/trips';
 
 /** Which trip fields live in which section. Everything else goes in "core". */
 export const SECTIONS: Record<string, (keyof Trip)[]> = {
@@ -57,45 +56,11 @@ export function joinTrip(localId: string, sections: Sections, previous?: Trip): 
   return trip;
 }
 
-/**
- * Photos and ticket files aren't shared (yet): drop references to files
- * this phone doesn't have, so nothing shows as a broken attachment.
+/*
+ * Photos and ticket files aren't shared: each phone keeps its own. Their ids
+ * stay in the shared trip (so nobody's references are lost when merging);
+ * screens simply don't show a file this phone doesn't have.
  */
-export function keepOwnFiles(trip: Trip, have: Set<string>): Trip {
-  const keep = (ids: string[]) => ids.filter((i) => have.has(i));
-  const ownCover = !!trip.cover && !trip.cover.startsWith('builtin:');
-  return {
-    ...trip,
-    cover: ownCover && !have.has(trip.cover) ? '' : trip.cover,
-    bookings: trip.bookings.map((b) => ({ ...b, attachmentIds: keep(b.attachmentIds) })),
-    expenses: trip.expenses.map((e) => ({ ...e, receiptIds: keep(e.receiptIds) })),
-    packing: {
-      ...trip.packing,
-      bags: (trip.packing.bags ?? []).map((b) => ({ ...b, photoId: b.photoId && have.has(b.photoId) ? b.photoId : '' })),
-    },
-  };
-}
-
-export const fileIds = (trip: Trip) => referencedAttachmentIds(trip);
-
-/** Short hash of a string (cyrb53), to tell which sections changed. */
-export function hash(s: string): string {
-  let h1 = 0xdeadbeef;
-  let h2 = 0x41c6ce57;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 2654435761);
-    h2 = Math.imul(h2 ^ c, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
-}
-
-/** Sections whose content differs from what was last sent. */
-export function changedSections(now: Sections, sent: Record<string, string>): string[] {
-  return Object.keys(now).filter((k) => sent[k] !== hash(now[k]));
-}
 
 /* ---------- invite links ---------- */
 

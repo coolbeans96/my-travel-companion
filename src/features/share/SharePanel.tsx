@@ -16,7 +16,7 @@ export function SharePanel({ trip }: { trip: Trip }) {
   return (
     <>
       <h3 class="sub" id="share-h">Share with your travel group</h3>
-      {!share ? <StartSharing trip={trip} /> : share.role === 'owner' && !share.ended ? <OwnerPanel trip={trip} share={share} /> : <MemberPanel share={share} />}
+      {!share ? <StartSharing trip={trip} /> : share.role === 'owner' && !share.ended ? <OwnerPanel trip={trip} share={share} /> : <MemberPanel tripId={trip.id} share={share} />}
     </>
   );
 }
@@ -55,8 +55,8 @@ function StartSharing({ trip }: { trip: Trip }) {
 
   return (
     <div class="box share">
-      <p>Everyone in your group sees this trip on their phone, and changes you make arrive on theirs within seconds, even after being offline.</p>
-      <p class="hint">For now the others can view but not edit. Shared editing comes next.</p>
+      <p>Everyone you approve gets this trip on their phone and can edit it. Changes arrive on everyone’s phone within seconds, and changes made offline are sent once back online.</p>
+      <p class="hint">You can make anyone view-only.</p>
       <div class="field">
         <label for="sh-me">Your name, as the others will see it</label>
         <input id="sh-me" type="text" maxLength={40} value={value} onInput={(e) => setName(e.currentTarget.value)} />
@@ -138,7 +138,23 @@ function OwnerPanel({ trip, share }: { trip: Trip; share: ShareInfo }) {
         {live.members.map((m) => (
           <li key={m.uid}>
             <b>{m.name}</b>
-            <span>{m.role === 'owner' ? (m.uid === live.myUid ? 'You · owner' : 'Owner') : 'Can view'}</span>
+            {m.role === 'owner' ? (
+              <span>{m.uid === live.myUid ? 'You · owner' : 'Owner'}</span>
+            ) : (
+              <label class="sh-role">
+                <span class="sr-only">{m.name} can</span>
+                <select
+                  value={m.role}
+                  onChange={(e) => {
+                    const role = e.currentTarget.value as 'editor' | 'viewer';
+                    void run((x) => x.setRole(share.shareId, m.uid, role), role === 'editor' ? `${m.name} can edit` : `${m.name} can only view`);
+                  }}
+                >
+                  <option value="editor">Can edit</option>
+                  <option value="viewer">Can view</option>
+                </select>
+              </label>
+            )}
           </li>
         ))}
       </ul>
@@ -160,7 +176,7 @@ export function Requests({ tripId, shareId }: { tripId: string; shareId: string 
     try {
       const e = await engine();
       await (ok ? e.approve(shareId, r) : e.decline(shareId, r));
-      toast(ok ? `${r.name} can now see the trip` : `${r.name} was turned away`);
+      toast(ok ? `${r.name} can now see and edit the trip` : `${r.name} was turned away`);
     } catch (err) {
       console.warn(err);
       toast('That didn’t work. Check your internet and try again.');
@@ -184,7 +200,7 @@ export function Requests({ tripId, shareId }: { tripId: string; shareId: string 
   );
 }
 
-function MemberPanel({ share }: { share: ShareInfo }) {
+function MemberPanel({ tripId, share }: { tripId: string; share: ShareInfo }) {
   if (share.ended) {
     return (
       <div class="box share">
@@ -194,8 +210,14 @@ function MemberPanel({ share }: { share: ShareInfo }) {
   }
   return (
     <div class="box share">
-      <p>Shared with you by <b>{share.ownerName || 'the trip owner'}</b>. Their changes appear here automatically.</p>
-      <p class="hint">For now this copy is view-only. Shared editing comes next.</p>
+      <p class="sh-status"><SyncStatus tripId={tripId} /></p>
+      <p>
+        Shared with you by <b>{share.ownerName || 'the trip owner'}</b>.{' '}
+        {share.role === 'viewer'
+          ? 'You can view it; they’ve made it view-only for you.'
+          : 'Everyone’s changes appear here automatically, and yours on their phones.'}
+      </p>
+      {share.role !== 'viewer' && <p class="hint">If two people change the very same thing at the same time, the later change is kept.</p>}
     </div>
   );
 }

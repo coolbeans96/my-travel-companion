@@ -7,7 +7,7 @@ import { db, getMeta, setMeta } from '../db/db';
 import { sharingAvailable } from './config';
 import { toast } from '../ui/dialogs';
 
-export type Role = 'owner' | 'viewer';
+export type Role = 'owner' | 'editor' | 'viewer';
 
 /** Stored on this phone under meta key `share:<local trip id>`. */
 export interface ShareInfo {
@@ -26,7 +26,7 @@ export interface JoinWait {
   status: 'waiting' | 'declined' | 'error';
 }
 
-export interface Member { uid: string; name: string; role: Role | 'editor' }
+export interface Member { uid: string; name: string; role: Role }
 export interface JoinRequest { uid: string; name: string; at: number }
 
 export type Status = 'connecting' | 'synced' | 'sending' | 'offline' | 'error' | 'ended';
@@ -43,7 +43,13 @@ export interface Live {
 const EMPTY: Live = { status: 'connecting', members: [], requests: [], inviteOn: false, inviteCode: '', myUid: '' };
 
 export const shareKey = (tripId: string) => `share:${tripId}`;
+/** Stage 7a's record of what was sent; replaced by the base below. */
 export const sentKey = (tripId: string) => `shareSent:${tripId}`;
+/** The version of each section this phone last agreed with online. */
+export const baseKey = (tripId: string) => `shareBase:${tripId}`;
+/** Snapshots taken when a shared trip is exported, for merging the file back in. */
+export const snapKey = (tripId: string) => `exportSnap:${tripId}`;
+export const shareMetaKeys = (tripId: string) => [shareKey(tripId), sentKey(tripId), baseKey(tripId), snapKey(tripId)];
 
 /* ---------- live status, per trip ---------- */
 
@@ -81,7 +87,7 @@ export function setReadOnly(tripId: string, on: boolean) {
 
 export class ReadOnlyError extends Error {
   constructor() {
-    super('This shared trip is view-only on this phone.');
+    super('This shared trip is view-only for you.');
     this.name = 'ReadOnlyError';
   }
 }
@@ -115,7 +121,7 @@ export async function startSync() {
   addEventListener('unhandledrejection', (e) => {
     if (e.reason instanceof ReadOnlyError) {
       e.preventDefault();
-      toast('This shared trip is view-only on this phone for now.');
+      toast('The trip owner has made this trip view-only for you.');
     }
   });
   const shares = await allShares();

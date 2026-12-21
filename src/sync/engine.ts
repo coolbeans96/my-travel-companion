@@ -1,22 +1,29 @@
 /**
  * Live sharing through Firebase. Loaded only when a trip is shared or joined.
  *
- * Stage 7a: the owner's phone sends its changes; members' phones receive
- * them live and are view-only. Photos and ticket files stay on each phone.
+ * Every phone that may edit sends its changes; every phone receives everyone
+ * else's. Each phone remembers the version of each section it last agreed on
+ * online (its "base"), so both directions can be merged item by item
+ * (see merge.ts). Sending happens in a transaction: if someone else saved in
+ * the meantime, their version is merged in first, so nothing is overwritten.
+ *
+ * Changes made offline simply stay on the phone (it differs from its base)
+ * and are sent when it's back online. Photos and ticket files stay on each phone.
  */
 import { liveQuery } from 'dexie';
 import { initializeApp } from 'firebase/app';
 import { indexedDBLocalPersistence, initializeAuth, signInAnonymously, type Auth } from 'firebase/auth';
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, initializeFirestore, memoryLocalCache, onSnapshot, setDoc, updateDoc, writeBatch,
+  collection, deleteDoc, doc, getDoc, getDocs, initializeFirestore, memoryLocalCache, onSnapshot, runTransaction, setDoc, updateDoc, writeBatch,
   type DocumentData, type Firestore, type FirestoreError,
 } from 'firebase/firestore';
 import { db, getMeta, setMeta } from '../db/db';
 import { firebaseConfig } from './config';
-import { changedSections, hash, inviteLink, joinTrip, keepOwnFiles, localTripId, randomCode, splitTrip, type Sections } from './model';
+import { merge3, deepEqual } from './merge';
+import { inviteLink, joinTrip, localTripId, randomCode, splitTrip, type Sections } from './model';
 import {
-  allShares, clearLive, getShare, putShare, sentKey, setLive, setReadOnly, shareKey,
-  type JoinRequest, type JoinWait, type Member, type ShareInfo,
+  allShares, baseKey, clearLive, getShare, putShare, setLive, setReadOnly, shareMetaKeys,
+  type JoinRequest, type JoinWait, type Member, type Role, type ShareInfo,
 } from './state';
 
 let fs: Firestore;
@@ -38,147 +45,202 @@ export async function start() {
   for (const [tripId, s] of await allShares()) if (!s.ended) attach(tripId, s);
   const w = await getMeta<JoinWait>('joinWait');
   if (w?.status === 'waiting') watchJoin(w);
-  addEventListener('online', () => { for (const id of detachers.keys()) nudge(id); });
+  addEventListener('online', () => { for (const id of detachers.keys()) schedule(id, 0); });
 }
 
 const shareRef = (shareId: string) => doc(fs, 'shares', shareId);
+const sectionRef = (shareId: string, name: string) => doc(fs, 'shares', shareId, 'sections', name);
+
+/* ---------- per-trip helpers ---------- */
+
+/** One sync step at a time per trip. */
+const locks = new Map<string, Promise<unknown>>();
+function locked<T>(tripId: string, fn: () => Promise<T>): Promise<T> {
+  const run = (locks.get(tripId) ?? Promise.resolve()).catch(() => {}).then(fn);
+  locks.set(tripId, run);
+  return run;
+}
+
+const parse = (s: string | undefined) => (s === undefined ? undefined : JSON.parse(s));
+const same = (a: string | undefined, b: string | undefined) => a === b || (a !== undefined && b !== undefined && deepEqual(parse(a), parse(b)));
+const merged = (base: string | undefined, ours: string, theirs: string) => JSON.stringify(merge3(parse(base), parse(ours), parse(theirs)));
+
+const getBase = async (tripId: string) => (await getMeta<Sections>(baseKey(tripId))) ?? {};
+const setBase = (tripId: string, b: Sections) => setMeta(baseKey(tripId), b);
+
+/**
+ * Save sections into the trip on this phone. If the trip was edited here
+ * since `seen` was read, those edits are merged in rather than lost.
+ */
+async function writeLocal(tripId: string, next: Sections, seen: Sections | null) {
+  await db.transaction('rw', db.trips, async () => {
+    const cur = await db.trips.get(tripId);
+    const now = cur ? splitTrip(cur) : {};
+    const out: Sections = { ...now, ...next };
+    if (cur && seen) {
+      for (const k of Object.keys(next)) {
+        if (seen[k] !== undefined && now[k] !== undefined && !same(now[k], seen[k])) out[k] = merged(seen[k], now[k], next[k]);
+      }
+    }
+    await db.trips.put(joinTrip(tripId, out, cur));
+  });
+}
+
+/* ---------- connecting a trip ---------- */
 
 function attach(tripId: string, s: ShareInfo) {
   detach(tripId);
+  setReadOnly(tripId, s.role === 'viewer');
   setLive(tripId, { status: navigator.onLine ? 'connecting' : 'offline', myUid: uid });
-  detachers.set(tripId, s.role === 'owner' ? attachOwner(tripId, s) : attachViewer(tripId, s));
-}
+  let info = s;
 
-function detach(tripId: string) {
-  for (const off of detachers.get(tripId) ?? []) off();
-  detachers.delete(tripId);
-}
+  const ended = (e: FirestoreError) => (e.code === 'permission-denied' && info.role !== 'owner' ? end(tripId) : fail(tripId, e));
+  const offs: (() => void)[] = [];
 
-const membersOf = (d: DocumentData): Member[] =>
-  Object.entries((d.members ?? {}) as Record<string, { name: string; role: Member['role']; at?: number }>)
-    .sort(([, a], [, b]) => (a.role === 'owner' ? -1 : b.role === 'owner' ? 1 : (a.at ?? 0) - (b.at ?? 0)))
-    .map(([id, m]) => ({ uid: id, name: m.name, role: m.role }));
-
-/* ---------- owner: send changes, see who wants to join ---------- */
-
-function attachOwner(tripId: string, s: ShareInfo): (() => void)[] {
-  const offShare = onSnapshot(
-    shareRef(s.shareId),
-    (snap) => {
-      const d = snap.data();
-      if (d) setLive(tripId, { members: membersOf(d), inviteOn: !!d.invite?.on, inviteCode: d.invite?.code ?? '' });
-    },
-    (e) => fail(tripId, e),
-  );
-  const offRequests = onSnapshot(
-    collection(fs, 'shares', s.shareId, 'requests'),
-    (snap) => {
-      const requests: JoinRequest[] = [];
-      snap.forEach((r) => {
-        const d = r.data();
-        if (d.status === 'waiting') requests.push({ uid: r.id, name: String(d.name ?? ''), at: Number(d.at ?? 0) });
-      });
-      setLive(tripId, { requests: requests.sort((a, b) => a.at - b.at) });
-    },
-    (e) => fail(tripId, e),
-  );
-  // Every change saved on this phone is sent shortly after.
-  const sub = liveQuery(() => db.trips.get(tripId)).subscribe({ next: (t) => { if (t) schedule(tripId, s.shareId); } });
-  return [offShare, offRequests, () => sub.unsubscribe()];
-}
-
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
-function schedule(tripId: string, shareId: string) {
-  clearTimeout(timers.get(tripId));
-  timers.set(tripId, setTimeout(() => push(tripId, shareId), 700));
-}
-
-async function nudge(tripId: string) {
-  const s = await getShare(tripId);
-  if (s?.role === 'owner' && !s.ended) schedule(tripId, s.shareId);
-}
-
-const pushing = new Set<string>();
-const again = new Set<string>();
-
-async function push(tripId: string, shareId: string): Promise<void> {
-  if (pushing.has(tripId)) {
-    again.add(tripId);
-    return;
-  }
-  pushing.add(tripId);
-  try {
-    const trip = await db.trips.get(tripId);
-    if (!trip) return;
-    const secs = splitTrip(trip);
-    const sent = (await getMeta<Record<string, string>>(sentKey(tripId))) ?? {};
-    const changed = changedSections(secs, sent);
-    if (!changed.length) {
-      setLive(tripId, { status: 'synced' });
-      return;
-    }
-    setLive(tripId, { status: navigator.onLine ? 'sending' : 'offline' });
-    const batch = writeBatch(fs);
-    for (const k of changed) batch.set(doc(fs, 'shares', shareId, 'sections', k), { json: secs[k], at: Date.now() });
-    // Resolves once the server has it: waits while offline.
-    await batch.commit();
-    const next = { ...sent };
-    for (const k of changed) next[k] = hash(secs[k]);
-    await setMeta(sentKey(tripId), next);
-    setLive(tripId, { status: 'synced' });
-  } catch (e) {
-    fail(tripId, e as FirestoreError);
-  } finally {
-    pushing.delete(tripId);
-    if (again.delete(tripId)) void push(tripId, shareId);
-  }
-}
-
-/* ---------- member: receive changes ---------- */
-
-function attachViewer(tripId: string, s: ShareInfo): (() => void)[] {
-  const ended = (e: FirestoreError) => (e.code === 'permission-denied' ? end(tripId) : fail(tripId, e));
-  const offShare = onSnapshot(
+  offs.push(onSnapshot(
     shareRef(s.shareId),
     async (snap) => {
       const d = snap.data();
       if (!d) return;
       const members = membersOf(d);
-      setLive(tripId, { members });
+      setLive(tripId, { members, inviteOn: !!d.invite?.on, inviteCode: d.invite?.code ?? '' });
+      const role: Role | undefined = d.owner === uid ? 'owner' : d.members?.[uid]?.role;
       const ownerName = members.find((m) => m.role === 'owner')?.name ?? '';
-      if (ownerName && ownerName !== s.ownerName) {
-        s = { ...s, ownerName };
-        await putShare(tripId, s);
+      if (role && (role !== info.role || ownerName !== info.ownerName)) {
+        info = { ...info, role, ownerName };
+        await putShare(tripId, info);
+        setReadOnly(tripId, role === 'viewer');
+        if (role !== 'viewer') schedule(tripId, 0);
       }
     },
     ended,
-  );
-  const offSections = onSnapshot(
+  ));
+
+  offs.push(onSnapshot(
     collection(fs, 'shares', s.shareId, 'sections'),
-    async (snap) => {
-      const secs: Sections = {};
-      snap.forEach((d) => { secs[d.id] = String(d.data().json ?? ''); });
-      if (!secs.core) return; // the owner's first upload hasn't arrived yet
-      try {
-        await applyRemote(tripId, secs);
-        setLive(tripId, { status: 'synced' });
-      } catch (e) {
+    (snap) => {
+      const server: Sections = {};
+      snap.forEach((d) => { server[d.id] = String(d.data().json ?? ''); });
+      void locked(tripId, () => receive(tripId, info, server)).catch((e) => {
         console.warn('Shared trip could not be read', e);
         setLive(tripId, { status: 'error' });
-      }
+      });
     },
     ended,
-  );
-  return [offShare, offSections];
+  ));
+
+  if (s.role === 'owner') {
+    offs.push(onSnapshot(
+      collection(fs, 'shares', s.shareId, 'requests'),
+      (snap) => {
+        const requests: JoinRequest[] = [];
+        snap.forEach((r) => {
+          const d = r.data();
+          if (d.status === 'waiting') requests.push({ uid: r.id, name: String(d.name ?? ''), at: Number(d.at ?? 0) });
+        });
+        setLive(tripId, { requests: requests.sort((a, b) => a.at - b.at) });
+      },
+      (e) => fail(tripId, e),
+    ));
+  }
+
+  // Every change saved on this phone is sent shortly after.
+  const sub = liveQuery(() => db.trips.get(tripId)).subscribe({ next: (t) => { if (t) schedule(tripId); } });
+  offs.push(() => sub.unsubscribe());
+  detachers.set(tripId, offs);
 }
 
-async function applyRemote(tripId: string, secs: Sections) {
-  const prev = await db.trips.get(tripId);
-  const have = new Set((await db.attachments.where('tripId').equals(tripId).primaryKeys()) as string[]);
-  await db.trips.put(keepOwnFiles(joinTrip(tripId, secs, prev), have));
+function detach(tripId: string) {
+  for (const off of detachers.get(tripId) ?? []) off();
+  detachers.delete(tripId);
+  clearTimeout(timers.get(tripId));
 }
 
-/** The owner stopped sharing or removed us: keep the copy as our own. */
+const membersOf = (d: DocumentData): Member[] =>
+  Object.entries((d.members ?? {}) as Record<string, { name: string; role: Role; at?: number }>)
+    .sort(([, a], [, b]) => (a.role === 'owner' ? -1 : b.role === 'owner' ? 1 : (a.at ?? 0) - (b.at ?? 0)))
+    .map(([id, m]) => ({ uid: id, name: m.name, role: m.role }));
+
+/* ---------- receiving ---------- */
+
+async function receive(tripId: string, info: ShareInfo, server: Sections) {
+  if (!server.core) return; // the first upload hasn't arrived yet
+  const base = await getBase(tripId);
+  const trip = await db.trips.get(tripId);
+  const local = trip ? splitTrip(trip) : null;
+  const next: Sections = {};
+  let baseChanged = false;
+
+  for (const [k, theirs] of Object.entries(server)) {
+    if (base[k] !== undefined && same(base[k], theirs)) continue;
+    // No base yet (first connect, or a trip shared before editing existed):
+    // the owner's copy is the reference; anyone else trusts what's online.
+    const b = base[k] ?? (info.role === 'owner' ? theirs : local?.[k] ?? theirs);
+    const ours = local?.[k];
+    const value = ours === undefined || same(ours, b) ? theirs : merged(b, ours, theirs);
+    if (ours === undefined || !same(value, ours)) next[k] = value;
+    base[k] = theirs;
+    baseChanged = true;
+  }
+  if (Object.keys(next).length) await writeLocal(tripId, next, local);
+  if (baseChanged) await setBase(tripId, base);
+  if (info.role !== 'viewer') schedule(tripId, 0);
+  else setLive(tripId, { status: 'synced' });
+}
+
+/* ---------- sending ---------- */
+
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+function schedule(tripId: string, delay = 700) {
+  clearTimeout(timers.get(tripId));
+  timers.set(tripId, setTimeout(() => {
+    void locked(tripId, () => send(tripId)).catch((e) => {
+      fail(tripId, e);
+      // Try again later; going back online also retries.
+      timers.set(tripId, setTimeout(() => schedule(tripId, 0), 20_000));
+    });
+  }, delay));
+}
+
+async function send(tripId: string) {
+  const s = await getShare(tripId);
+  if (!s || s.ended || s.role === 'viewer') return;
+  const trip = await db.trips.get(tripId);
+  if (!trip) return;
+  const local = splitTrip(trip);
+  const base = await getBase(tripId);
+  const changed = Object.keys(local).filter((k) => !same(local[k], base[k]));
+  if (!changed.length) {
+    setLive(tripId, { status: 'synced' });
+    return;
+  }
+  if (!navigator.onLine) {
+    setLive(tripId, { status: 'offline' });
+    return;
+  }
+  setLive(tripId, { status: 'sending' });
+
+  const result = await runTransaction(fs, async (tx) => {
+    const snaps = await Promise.all(changed.map((k) => tx.get(sectionRef(s.shareId, k))));
+    const out: Sections = {};
+    changed.forEach((k, i) => {
+      const theirs = snaps[i].exists() ? String(snaps[i].data()!.json ?? '') : undefined;
+      const b = base[k] ?? theirs;
+      // Someone else saved since we last looked: merge their changes in first.
+      out[k] = theirs !== undefined && b !== undefined && !same(theirs, b) ? merged(b, local[k], theirs) : local[k];
+    });
+    for (const k of changed) tx.set(sectionRef(s.shareId, k), { json: out[k], at: Date.now(), by: uid });
+    return out;
+  });
+
+  await setBase(tripId, { ...(await getBase(tripId)), ...result });
+  const caughtUp: Sections = {};
+  for (const k of changed) if (!same(result[k], local[k])) caughtUp[k] = result[k];
+  if (Object.keys(caughtUp).length) await writeLocal(tripId, caughtUp, local);
+  setLive(tripId, { status: 'synced' });
+}
+
+/** Someone removed this phone, or sharing stopped: keep the copy as our own. */
 async function end(tripId: string) {
   detach(tripId);
   const s = await getShare(tripId);
@@ -194,7 +256,7 @@ function fail(tripId: string, e: unknown) {
 
 /* ---------- owner actions ---------- */
 
-/** Put a trip online and return its invite link. */
+/** Put a trip online. */
 export async function shareTrip(tripId: string, myName: string): Promise<void> {
   const shareId = randomCode(20);
   await setDoc(shareRef(shareId), {
@@ -204,10 +266,10 @@ export async function shareTrip(tripId: string, myName: string): Promise<void> {
     createdAt: Date.now(),
   });
   const info: ShareInfo = { shareId, role: 'owner', ownerName: myName };
-  await setMeta(sentKey(tripId), {});
+  await setBase(tripId, {});
   await putShare(tripId, info);
   attach(tripId, info);
-  await push(tripId, shareId);
+  await locked(tripId, () => send(tripId));
 }
 
 export function linkFor(shareId: string, code: string) {
@@ -225,13 +287,18 @@ export async function newInviteCode(shareId: string) {
 
 export async function approve(shareId: string, r: JoinRequest) {
   const b = writeBatch(fs);
-  b.update(shareRef(shareId), { [`members.${r.uid}`]: { name: r.name.slice(0, 40), role: 'viewer', at: Date.now() } });
+  b.update(shareRef(shareId), { [`members.${r.uid}`]: { name: r.name.slice(0, 40), role: 'editor', at: Date.now() } });
   b.update(doc(fs, 'shares', shareId, 'requests', r.uid), { status: 'approved' });
   await b.commit();
 }
 
 export async function decline(shareId: string, r: JoinRequest) {
   await updateDoc(doc(fs, 'shares', shareId, 'requests', r.uid), { status: 'declined' });
+}
+
+/** Let a member edit, or make them view-only. */
+export async function setRole(shareId: string, memberUid: string, role: 'editor' | 'viewer') {
+  await updateDoc(shareRef(shareId), { [`members.${memberUid}.role`]: role });
 }
 
 /** Delete the online copy. Everyone else keeps theirs as a private copy. */
@@ -248,17 +315,22 @@ export async function stopSharing(tripId: string) {
     b.delete(shareRef(s.shareId));
     await b.commit();
   }
-  await db.meta.bulkDelete([shareKey(tripId), sentKey(tripId)]);
+  await db.meta.bulkDelete(shareMetaKeys(tripId));
   setReadOnly(tripId, false);
   clearLive(tripId);
 }
 
-/** This phone no longer has the trip: stop listening (members stay listed until 7c). */
+/** This phone no longer has the trip: stop listening. */
 export async function forget(tripId: string) {
   detach(tripId);
-  await db.meta.bulkDelete([shareKey(tripId), sentKey(tripId)]);
+  await db.meta.bulkDelete(shareMetaKeys(tripId));
   setReadOnly(tripId, false);
   clearLive(tripId);
+}
+
+/** Send now (after importing changes into a shared trip). */
+export function syncNow(tripId: string) {
+  schedule(tripId, 0);
 }
 
 /* ---------- joining ---------- */
@@ -310,10 +382,11 @@ function watchJoin(w: JoinWait) {
 
 async function finishJoin(shareId: string) {
   const tripId = localTripId(shareId);
-  const info: ShareInfo = { shareId, role: 'viewer', ownerName: '' };
+  // The real role arrives with the trip; until then assume editing is allowed.
+  const info: ShareInfo = { shareId, role: 'editor', ownerName: '' };
+  await setBase(tripId, {});
   await putShare(tripId, info);
   await db.meta.delete('joinWait');
-  setReadOnly(tripId, true);
   attach(tripId, info);
 }
 

@@ -11,7 +11,8 @@ import { moveTrip } from '../../model/factory';
 import { addDays, localToday } from '../../model/util';
 import { fitDayToNow, shiftStops } from '../../logic/stops';
 import { nowMinutes } from '../../logic/today';
-import { beforeRemove, engine, sentKey, shareKey } from '../../sync/state';
+import { beforeRemove, engine, getShare, shareMetaKeys } from '../../sync/state';
+import { findSnapshot, mergeIntoShared, rememberExport } from '../../sync/importMerge';
 
 export const isDemo = (t: Trip) => t.id.startsWith((demo as { id: string }).id);
 
@@ -51,6 +52,7 @@ export async function exportTrip(trip: Trip) {
     : new Blob([tripToJson(trip)], { type: 'application/json' });
   await shareOrDownload(blob, exportFileName(trip, withPhotos ? 'zip' : 'json'));
   await markExported(trip.id);
+  await rememberExport(trip);
   toast('Trip exported');
 }
 
@@ -61,7 +63,41 @@ export async function importTrip() {
     const parsed = await readImportFile(file);
     const existing = await findExisting(parsed.trip);
     let mode: 'new' | 'replace' | 'copy' = 'new';
-    if (existing) {
+    const share = existing ? await getShare(existing.id) : undefined;
+    if (existing && share && !share.ended) {
+      const snapshot = await findSnapshot(existing.id, parsed.trip.updatedAt);
+      const canEdit = share.role !== 'viewer';
+      const r = await ask(
+        'This trip is shared',
+        <>
+          <p>“{existing.name}” is shared with your travel group.</p>
+          {canEdit ? (
+            <p>
+              <b>Update the shared trip</b> adds the file’s changes for everyone.{' '}
+              {snapshot
+                ? 'Changes others made since you exported it are kept.'
+                : 'This file wasn’t exported from this phone, so where it differs from the trip now, the file’s version is used.'}
+            </p>
+          ) : (
+            <p>It’s view-only for you, so the file can only be added as a separate copy.</p>
+          )}
+        </>,
+        [
+          { label: 'Cancel', value: null, kind: 'ghost' },
+          { label: 'Keep both', value: 'copy', kind: 'ghost' },
+          ...(canEdit ? [{ label: 'Update the shared trip', value: 'update', kind: 'primary' as const }] : []),
+        ],
+      );
+      if (!r) return;
+      if (r === 'update') {
+        const t = await saveImport({ ...parsed, trip: mergeIntoShared(existing, parsed.trip, snapshot) }, 'replace');
+        (await engine()).syncNow(t.id);
+        toast(`Updated “${t.name}” for everyone`);
+        go(tripHref(t.id));
+        return;
+      }
+      mode = 'copy';
+    } else if (existing) {
       const r = await ask(
         'This trip is already here',
         <p>
@@ -139,7 +175,7 @@ export async function removeTrip(trip: Trip): Promise<boolean> {
         toast('Couldn’t stop sharing: check your internet and try again.');
         return false;
       }
-      await db.meta.bulkDelete([shareKey(trip.id), sentKey(trip.id)]);
+      await db.meta.bulkDelete(shareMetaKeys(trip.id));
     }
   }
   await deleteTrip(trip.id);
