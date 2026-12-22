@@ -147,3 +147,49 @@ test('a booking with a ticket file shows a paperclip, also in compact view', asy
   await expect(page.locator('article.bk.folded .clip')).toHaveCount(1);
   await errs.check();
 });
+
+/** A one-page PDF with a line of text, small enough to write by hand. */
+function tinyPdf(): Buffer {
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    '', // content stream, filled below
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  const text = 'BT /F1 24 Tf 40 100 Td (Boarding pass) Tj ET';
+  objs[3] = `<< /Length ${text.length} >>\nstream\n${text}\nendstream`;
+  let out = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objs.forEach((o, i) => { offsets.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('')}`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
+test('a PDF ticket opens full-screen in the app, without downloading', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'bookings');
+  let downloads = 0;
+  page.on('download', () => { downloads++; });
+
+  const first = page.locator('article.bk').first();
+  await first.getByRole('button', { name: /^Edit / }).click();
+  await page.locator('form.editor input[type=file]').setInputFiles({ name: 'pass.pdf', mimeType: 'application/pdf', buffer: tinyPdf() });
+  await expect(page.locator('form.editor .filelist li')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('button', { name: 'Show pass.pdf full-screen' }).click();
+  const viewer = page.locator('dialog.viewer');
+  await expect(viewer.getByRole('img', { name: 'pass.pdf, page 1' })).toBeVisible();
+  const w = await viewer.getByRole('img', { name: 'pass.pdf, page 1' }).evaluate((img: HTMLImageElement) => img.naturalWidth);
+  expect(w).toBeGreaterThan(300);
+  await expect(viewer.getByRole('button', { name: 'Save a copy' })).toBeVisible();
+  await viewer.getByRole('button', { name: 'Close' }).click();
+  await expect(viewer).not.toBeVisible();
+  expect(downloads).toBe(0);
+  await expect(page).toHaveURL(/bookings/);
+  await errs.check();
+});

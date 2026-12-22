@@ -1,7 +1,7 @@
 import { useLive } from '../../db/live';
 import { db } from '../../db/db';
 import type { Attachment } from '../../model/schema';
-import { openFile, openViewer } from '../../ui/Viewer';
+import { openViewer } from '../../ui/Viewer';
 import { useAttachmentUrl } from '../../ui/useBlobUrl';
 import { useLiveShare } from '../../sync/state';
 
@@ -26,7 +26,7 @@ function Thumb({ a, onOpen }: { a: AttachmentMeta; onOpen: () => void }) {
   );
 }
 
-/** Ticket or receipt thumbnails. Images open full-screen; PDFs open in the browser. */
+/** Ticket or receipt thumbnails. Photos and PDFs open full-screen in the app, one after another. */
 export function AttachmentStrip({ ids, caption, tripId }: { ids: string[]; caption: string; tripId?: string }) {
   const metas = useAttachmentMeta(ids);
   const live = useLiveShare(tripId ?? '');
@@ -37,15 +37,16 @@ export function AttachmentStrip({ ids, caption, tripId }: { ids: string[]; capti
   const coming = missing.filter((id) => live.files[id]).length;
   const inSharedTrip = !!tripId && !!live.myUid;
   if (!metas.length && !coming) return null;
-  const images = metas.filter(isImage);
+  const items = metas.map((a) => ({ id: a.id, name: a.name, pdf: !isImage(a) }));
+  const open = (a: AttachmentMeta) => openViewer(items, metas.indexOf(a), caption);
   const others = missing.length - coming;
   return (
     <div class="tix">
       {metas.map((a) =>
         isImage(a) ? (
-          <Thumb key={a.id} a={a} onOpen={() => openViewer(images, images.indexOf(a), caption)} />
+          <Thumb key={a.id} a={a} onOpen={() => open(a)} />
         ) : (
-          <button key={a.id} type="button" class="file" onClick={() => openFile(a.id)}>
+          <button key={a.id} type="button" class="file" onClick={() => open(a)} aria-label={`Show ${a.name} full-screen`}>
             📄 {a.name}
           </button>
         ),

@@ -30,3 +30,16 @@ describe('bookings', () => {
     expect(kindIcon('Something')).toBe('📌');
   });
 });
+
+describe('PDF pages in the ticket viewer', () => {
+  it('draws pages sharp for the screen, within memory limits', async () => {
+    const { pageScale } = await import('../src/ui/ticketText');
+    // A4 page (595 pt wide) on a 390 px phone screen at 3x: 1170 px wide.
+    expect(pageScale(595, 390, 3)).toBeCloseTo(1170 / 595);
+    // Never more than 3x, nor wider than 2400 px.
+    expect(pageScale(100, 2000, 3)).toBe(3);
+    expect(pageScale(1200, 2000, 3)).toBe(2);
+    // Old screens report a ratio below 1: treat it as 1.
+    expect(pageScale(600, 600, 0.5)).toBe(1);
+  });
+});
