@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 600" preserveAspectRatio="xMidYMid slice">
+  <!-- Default cover: a calm coast with headland, sun, sea and a palm. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b6cb0"/>
+      <stop offset="0.65" stop-color="#8cc2e6"/>
+      <stop offset="1" stop-color="#f3dcae"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f8fb8"/>
+      <stop offset="1" stop-color="#1d5f86"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="600" fill="url(#sky)"/>
+  <circle cx="1180" cy="260" r="80" fill="#ffe7a8" opacity="0.9"/>
+  <rect y="340" width="1600" height="260" fill="url(#sea)"/>
+  <g stroke="#e8f6ff" stroke-opacity="0.5" stroke-width="3" stroke-linecap="round">
+    <path d="M1080 380h200M1120 410h120M300 430h160M700 460h140M1300 470h180"/>
+  </g>
+  <path d="M0 350 C120 300 240 280 380 300 C480 315 560 345 620 360 L0 360Z" fill="#4f7d5b"/>
+  <path d="M0 520 C300 480 600 470 900 500 C1150 525 1400 520 1600 500 V600 H0Z" fill="#f1d9a6"/>
+  <g fill="none" stroke="#6b4a2f" stroke-width="12" stroke-linecap="round">
+    <path d="M1420 560 C1405 470 1395 400 1410 330"/>
+  </g>
+  <g fill="#2f7a4a">
+    <path d="M1410 330 C1350 300 1300 310 1260 340 C1320 330 1370 335 1410 340Z"/>
+    <path d="M1410 330 C1460 290 1520 295 1560 320 C1500 320 1450 330 1412 342Z"/>
+    <path d="M1410 330 C1390 280 1350 260 1310 262 C1355 285 1385 310 1405 340Z"/>
+    <path d="M1410 330 C1440 280 1480 262 1520 265 C1475 290 1440 315 1414 342Z"/>
+  </g>
+</svg>

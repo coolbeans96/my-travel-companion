@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 600" preserveAspectRatio="xMidYMid slice">
+  <!-- Default cover: a city skyline at dusk with lit windows and a plane overhead. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c2f55"/>
+      <stop offset="0.6" stop-color="#5b5f9a"/>
+      <stop offset="1" stop-color="#e59a7a"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="600" fill="url(#sky)"/>
+  <circle cx="300" cy="200" r="60" fill="#ffd9a0" opacity="0.85"/>
+  <path d="M1080 120 l70 -12 l8 -18 l10 16 l40 -6 l-36 14 l14 16 l-12 0 l-16 -12 l-70 12Z" fill="#f2f4fb" opacity="0.8"/>
+  <g fill="#3a3f6e">
+    <path d="M0 600 V420 h90 v-60 h70 v80 h60 v-120 h80 v140 h70 v-40 h90 v-90 h50 v-40 h20 v40 h50 v170 h80 v-110 h90 v80 h70 v-160 h30 v-50 h20 v50 h30 v200 h90 v-70 h80 v-30 h70 v110 h90 v-140 h80 v170 h120 V600Z"/>
+  </g>
+  <g fill="#23284d">
+    <path d="M0 600 V500 h120 v-40 h100 v60 h140 v-30 h120 v50 h160 v-70 h110 v60 h150 v-40 h130 v50 h140 v-60 h120 v40 h110 v-30 h100 V600Z"/>
+  </g>
+  <g fill="#ffd88a" opacity="0.85">
+    <rect x="250" y="340" width="10" height="14"/><rect x="270" y="370" width="10" height="14"/><rect x="250" y="400" width="10" height="14"/>
+    <rect x="580" y="280" width="10" height="14"/><rect x="600" y="320" width="10" height="14"/><rect x="580" y="360" width="10" height="14"/>
+    <rect x="940" y="250" width="10" height="14"/><rect x="960" y="290" width="10" height="14"/><rect x="940" y="330" width="10" height="14"/>
+    <rect x="1300" y="320" width="10" height="14"/><rect x="1320" y="360" width="10" height="14"/><rect x="1300" y="400" width="10" height="14"/>
+  </g>
+</svg>

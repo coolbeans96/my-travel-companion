@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Trip } from '../../model/schema';
 import { addAttachment, deleteAttachment, isOwnCover, updateTrip } from '../../db/trips';
-import { coverStyle, useCoverUrl } from '../../ui/Cover';
+import { NO_COVER, coverStyle, useCoverUrl } from '../../ui/Cover';
 import { resizeImage } from '../../ui/image';
 import { pickFile } from '../../ui/files';
 import { toast } from '../../ui/dialogs';
@@ -35,14 +35,16 @@ export function CoverPicker({ trip }: { trip: Trip }) {
     }
   };
 
-  const remove = async () => {
+  /** '' = the app's drawing for this trip, NO_COVER = the plain navy header. */
+  const setCover = async (next: string, msg: string) => {
     const old = trip.cover;
     await updateTrip(trip.id, (t) => {
-      t.cover = '';
+      t.cover = next;
     });
     if (isOwnCover(old)) await deleteAttachment(old);
-    toast('Cover photo removed');
+    toast(msg);
   };
+  const own = isOwnCover(trip.cover);
 
   const setPos = (p: Trip['coverPosition']) =>
     updateTrip(trip.id, (t) => {
@@ -53,12 +55,14 @@ export function CoverPicker({ trip }: { trip: Trip }) {
     <div class="field">
       <span class="lbl" id="cv-l">Cover photo</span>
       <div class="cover-preview" style={coverStyle(url, trip.coverPosition)} aria-hidden="true">
-        {!url && <span>No photo: the plain navy header is used</span>}
+        {!url && <span>No picture: the plain navy header is used</span>}
         {url && <b>{trip.name}</b>}
       </div>
       <div class="btnrow" role="group" aria-labelledby="cv-l">
-        <button type="button" class="ghost" onClick={choose} disabled={busy}>{url ? 'Change photo' : 'Choose photo'}</button>
-        {trip.cover && <button type="button" class="ghost" onClick={remove} disabled={busy}>Remove</button>}
+        <button type="button" class="ghost" onClick={choose} disabled={busy}>{own ? 'Change photo' : 'Choose your own photo'}</button>
+        {own && <button type="button" class="ghost" onClick={() => setCover('', 'Photo removed: the app’s drawing is back')} disabled={busy}>Remove photo</button>}
+        {!own && trip.cover !== NO_COVER && <button type="button" class="ghost" onClick={() => setCover(NO_COVER, 'Plain header')} disabled={busy}>Use a plain header</button>}
+        {trip.cover === NO_COVER && <button type="button" class="ghost" onClick={() => setCover('', 'The app’s drawing is back')} disabled={busy}>Use the app’s drawing</button>}
         {url && (
           <label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:600">
             Show
@@ -71,9 +75,11 @@ export function CoverPicker({ trip }: { trip: Trip }) {
         )}
       </div>
       <p class="hint" aria-live="polite">{msg ||
-          (trip.cover.startsWith('builtin:')
-            ? 'This is a drawing included with the app. Choose your own photo to replace it.'
-            : 'Stored on this phone only, and shrunk to save space. Included when you export the trip as a zip.')}</p>
+          (own
+            ? 'Stored on this phone only, and shrunk to save space. Included when you export the trip as a zip.'
+            : trip.cover === NO_COVER
+              ? 'No picture, by your choice.'
+              : 'A drawing included with the app, picked from the trip’s name. Choose your own photo to replace it.')}</p>
     </div>
   );
 }

@@ -54,8 +54,8 @@ export function referencedAttachmentIds(trip: Trip): string[] {
   ];
 }
 
-/** True when the cover is the user's own stored photo (not none or built in). */
-export const isOwnCover = (cover: string) => !!cover && !cover.startsWith('builtin:');
+/** A photo the user added (an attachment id), not a bundled drawing or the plain header ('none'). */
+export const isOwnCover = (cover: string) => !!cover && cover !== 'none' && !cover.startsWith('builtin:');
 
 /** Replace attachment ids throughout a trip using a map old -> new. */
 export function remapAttachmentIds(trip: Trip, map: Map<string, string>): Trip {
