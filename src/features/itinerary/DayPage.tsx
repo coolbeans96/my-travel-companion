@@ -177,9 +177,9 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
             <p class="hint">Tap a time to change it, or ✎ to edit a stop.</p>
           </div>
           <div class="side">
+            <OnTheDay trip={trip} view={view} />
             <NearbyPlaces trip={trip} view={view} />
             <NearbyShopping trip={trip} view={view} />
-            <OnTheDay trip={trip} view={view} />
             {d.infoBoxes.map((b, i) => (
               <div class="box" key={i}>
                 {b.title && <h3>{b.title}</h3>}
