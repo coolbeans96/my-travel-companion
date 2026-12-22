@@ -3,7 +3,7 @@ import type { Stop, Trip } from '../../model/schema';
 import { fmtDate } from '../../model/util';
 import { tripHref } from '../../router';
 import { dirUrl, stopTarget, stopUrl } from '../../logic/itinerary';
-import { bookingsOn, dayProgress, fmtClock, fmtDur, fmtUntil, leaveBy, nowMinutes, tripPhase } from '../../logic/today';
+import { bookingsOn, dayProgress, fmtClock, fmtDur, fmtUntil, legLeaveBy, nowMinutes, tripPhase } from '../../logic/today';
 import { Converter, TodayBooking, TomorrowWeather, WeatherBox } from './Extras';
 import { RunningLate } from './RunningLate';
 import { TimeButton, saveDay } from '../itinerary/QuickStop';
@@ -53,7 +53,7 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
   const nextStop = p.next >= 0 ? d.stops[p.next] : null;
   const nowStop = p.current >= 0 ? d.stops[p.current] : null;
   const leg = p.current >= 0 && nextStop ? d.legs[p.current] : null;
-  const leave = leg && nextStop ? leaveBy(nextStop.time, leg.duration) : null;
+  const leave = leg && nextStop ? legLeaveBy(leg.mode, leg.duration, nextStop.time, nowStop?.time) : null;
 
   return (
     <section aria-labelledby="td-h" class="today">

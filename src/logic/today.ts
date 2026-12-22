@@ -98,26 +98,33 @@ export function stillToBook(trip: Trip): Booking[] {
   return trip.bookings.filter((b) => b.status === 'todo').sort((a, b) => pos(a) - pos(b));
 }
 
+const DURATION = /(\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?\s*(hours?|hrs?|h|minutes?|mins?|m)\b/g;
+
 /**
  * Minutes from a travel duration: "about 10 min", "1 h 20 min", "1.5 hours",
  * "45 mins", "2h". A range ("10–15 min") gives the longer end, so "leave by"
- * errs on the early side. Null when there's no duration in the text.
+ * errs on the early side. Null when there's no duration in the text, or when
+ * it gives several options ("1 h by train, 74–120 min by bus"): there's no
+ * single answer then.
  */
 export function parseDuration(text: string): number | null {
-  const s = text.toLowerCase().replace(/,/g, '.');
-  let total = 0;
-  let found = false;
-  const h = /(\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?\s*(?:h|hr|hrs|hour|hours)\b/.exec(s);
-  if (h) {
-    total += Math.round(+(h[2] ?? h[1]) * 60);
-    found = true;
+  const s = text.toLowerCase().replace(/(\d),(\d)/g, '$1.$2');
+  const parts = [...s.matchAll(DURATION)].map((m) => {
+    const hours = m[3][0] === 'h';
+    const v = +(m[2] ?? m[1]);
+    return { min: hours ? Math.round(v * 60) : v, hours, start: m.index, end: m.index + m[0].length };
+  });
+  const totals: number[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    const q = parts[i + 1];
+    // "1 h 20 min" (or "1 hour and 20 minutes") is one duration.
+    if (p.hours && q && !q.hours && /^\s*(?:and\s*)?$/.test(s.slice(p.end, q.start))) {
+      totals.push(p.min + q.min);
+      i++;
+    } else totals.push(p.min);
   }
-  const m = /(\d+)(?:\s*[–-]\s*(\d+))?\s*(?:m|min|mins|minute|minutes)\b/.exec(s);
-  if (m) {
-    total += +(m[2] ?? m[1]);
-    found = true;
-  }
-  return found && total > 0 ? total : null;
+  return totals.length === 1 && totals[0] > 0 ? totals[0] : null;
 }
 
 /** "09:05" from minutes after midnight (wraps past midnight). */
@@ -136,6 +143,24 @@ export function leaveBy(stopTime: string, duration: string): number | null {
   const t = parseTime(stopTime);
   const d = parseDuration(duration);
   return t !== null && d !== null ? t - d : null;
+}
+
+const FLIGHT = /\b(?:flight|flights|fly|flying|plane)\b/i;
+const CLOCK = /\d{1,2}[:.]\d{2}/g;
+
+/**
+ * "Leave by" for the leg from one stop to the next, or null when there's no
+ * single clear answer: flights (the ticket's departure time is what counts),
+ * a next stop with a time range ("17:00–18:30"), a duration with several
+ * options, or a time earlier than the stop you'd be leaving from.
+ */
+export function legLeaveBy(mode: string, duration: string, toTime: string, fromTime = ''): number | null {
+  if (FLIGHT.test(mode)) return null;
+  if ((toTime.match(CLOCK) ?? []).length > 1) return null;
+  const t = leaveBy(toTime, duration);
+  if (t === null) return null;
+  const from = parseTime(fromTime);
+  return from !== null && t < from ? null : t;
 }
 
 const TIME_TOKEN = /(\d{1,2})(?:([:.h])(\d{2}))?(\s*)(am|pm|a\.m\.|p\.m\.)?/gi;

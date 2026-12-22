@@ -2,7 +2,7 @@ import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { StopForm, TimeButton, saveDay } from './QuickStop';
 import { WeatherBox } from '../today/Extras';
-import { fmtClock, fmtDur, leaveBy } from '../../logic/today';
+import { fmtClock, fmtDur, legLeaveBy } from '../../logic/today';
 import { TripMap } from '../../ui/map/TripMap';
 import { directionsTo, type MapPoint } from '../../ui/map/types';
 import { placePoint } from '../places/Places';
@@ -94,7 +94,7 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                 const href = stopUrl(s);
                 const next = d.stops[k + 1];
                 const l = d.legs[k];
-                const leave = next && l ? leaveBy(next.time, l.duration) : null;
+                const leave = next && l ? legLeaveBy(l.mode, l.duration, next.time, s.time) : null;
                 return (
                   <Fragment key={s.id}>
                     <li class={`stop${s.done ? ' done' : ''}`}>

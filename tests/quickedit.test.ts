@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtClock, fmtDur, leaveBy, parseDuration, shiftTimeText } from '../src/logic/today';
+import { fmtClock, fmtDur, leaveBy, legLeaveBy, parseDuration, parseTime, shiftTimeText } from '../src/logic/today';
 import { addStop, fitDayToNow, removeStop, reorderStop, shiftStops, sortOrderByTime, updateStop } from '../src/logic/stops';
 import { moveTrip, shiftDateText } from '../src/model/factory';
 import { normalizeTrip } from '../src/model/validate';
@@ -35,6 +35,43 @@ describe('travel durations and leaving time', () => {
     expect(leaveBy('', '10 min')).toBeNull();
     expect(leaveBy('11:00', 'walk')).toBeNull();
     expect(fmtClock(-30)).toBe('23:30');
+  });
+  it('reads one duration, not several options added together', () => {
+    expect(parseDuration('1 hour and 20 minutes')).toBe(80);
+    expect(parseDuration('1,5 hours')).toBe(90);
+    expect(parseDuration('about 1 h by train, 74–120 min by bus')).toBeNull();
+    expect(parseDuration('10 min walk or 25 min by bus')).toBeNull();
+  });
+  it('only shows "leave by" when there is one clear answer', () => {
+    expect(legLeaveBy('Walk', 'about 10 min', '11:00', '10:00')).toBe(650);
+    // Flights: the ticket's departure time counts, not landing minus flight time.
+    expect(legLeaveBy('Flight', 'about 1 h 30 min', '15:30', '12:00')).toBeNull();
+    expect(legLeaveBy('Fly to Osaka', '1 h', '15:30', '')).toBeNull();
+    // Several ways to get there, or a time range for the next stop.
+    expect(legLeaveBy('Bus or train', 'about 1 h by train, 74–120 min by bus', '18:00', '15:00')).toBeNull();
+    expect(legLeaveBy('Train', '40 min', '~17:00–18:30', '15:00')).toBeNull();
+    // Never earlier than the stop you leave from; the same minute is fine.
+    expect(legLeaveBy('Bus', '90 min', '10:00', '09:00')).toBeNull();
+    expect(legLeaveBy('Shuttle', '40–50 min', '09:00', '08:10')).toBe(490);
+    expect(legLeaveBy('Train', '40 min', '10:00', '~09:00–09:15')).toBe(560);
+    expect(legLeaveBy('Walk', '10 min', '10:00', 'Morning')).toBe(590);
+  });
+  it('never shows "leave by" on a flight or before the previous stop, on any day of the demo trip', () => {
+    const trip = normalizeTrip(structuredClone(demo));
+    let shown = 0;
+    for (const d of trip.days)
+      d.legs.forEach((l, k) => {
+        const from = d.stops[k];
+        const to = d.stops[k + 1];
+        if (!from || !to) return;
+        const t = legLeaveBy(l.mode, l.duration, to.time, from.time);
+        if (t === null) return;
+        shown++;
+        expect(/flight/i.test(l.mode)).toBe(false);
+        const f = parseTime(from.time);
+        if (f !== null) expect(t).toBeGreaterThanOrEqual(f);
+      });
+    expect(shown).toBeGreaterThan(0);
   });
 });
 
