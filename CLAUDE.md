@@ -15,6 +15,12 @@ no app store, no accounts. Live at https://coolbeans96.github.io/my-travel-compa
 - **Don't deploy until the owner says so** ("put it live").
 - Check changes in the browser with text (page text, measurements), not
   screenshots, unless asked.
+- **Feature freeze from 29 December 2026** until the trip ends (11 January
+  2027): bug fixes only. Note new feature ideas for after the trip instead
+  of building them, and say so if the owner asks for one.
+- **One chat at a time changes the app.** Before editing app code, check
+  that no other chat is changing it (`git status`, and ask the owner if
+  unsure). Editing trip data through the app is fine alongside.
 
 ## Privacy rules (the repository is public)
 
