@@ -128,7 +128,7 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
   const files = useAttachmentMeta(b.attachmentIds)?.length ?? 0;
   const badge = (
     <>
-      {b.pinned && <span class="pin" role="img" aria-label="Pinned" title="Pinned">📌</span>}
+      {folded && b.pinned && <span class="pin" role="img" aria-label="Pinned" title="Pinned">📌</span>}
       <span class={`badge ${b.status === 'todo' ? 'todo' : 'ok'}`}>{b.status === 'todo' ? 'TO BOOK' : 'BOOKED'}</span>
       {files > 0 && <span class="clip" role="img" aria-label={`${files} file${files === 1 ? '' : 's'} attached`} title="Ticket file attached">📎</span>}
     </>
@@ -159,10 +159,16 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
         <div class="bk-top">{top}</div>
       )}
       <div class="bk-main">
-        <h3 id={'bkt-' + b.id}>
-          {b.title}
-          {badge}
-        </h3>
+        <div class="bk-head">
+          <h3 id={'bkt-' + b.id}>
+            {b.title}
+            {badge}
+          </h3>
+          <span class="bk-acts">
+            <button type="button" class="roundbtn pin" aria-pressed={!!b.pinned} aria-label={`${b.pinned ? 'Unpin' : 'Pin'} ${b.title}`} title={b.pinned ? 'Pinned to the top' : 'Pin to the top'} onClick={() => updateTrip(trip.id, (t) => pinBooking(t, b.id, !b.pinned))}>📌</button>
+            <button type="button" class="roundbtn" aria-label={`Edit ${b.title}`} title="Edit" onClick={onEdit}>✎</button>
+          </span>
+        </div>
         {b.details && <p>{b.details}</p>}
         {b.seat && <p class="more">Seat, room or terminal: <b>{b.seat}</b></p>}
         {b.notes && <p class="more">{b.notes}</p>}
@@ -180,8 +186,6 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
         <div class="links">
           {b.mapQuery && <a href={bookingMapHref(b.mapQuery, mapUrl)} target="_blank" rel="noopener">Open in Google Maps</a>}
           <BookingMap trip={trip} b={b} />
-          <button type="button" class="btn" aria-pressed={!!b.pinned} onClick={() => updateTrip(trip.id, (t) => pinBooking(t, b.id, !b.pinned))}>{b.pinned ? 'Unpin' : 'Pin'}</button>
-          <button type="button" class="btn" onClick={onEdit} aria-label={`Edit ${b.title}`}>Edit</button>
         </div>
       </div>
     </article>
