@@ -5,7 +5,7 @@ import { updateTrip } from '../../db/trips';
 import { bookingSummary, kindIcon, sortBookings } from '../../logic/bookings';
 import { mapUrl } from '../../logic/itinerary';
 import { toast } from '../../ui/dialogs';
-import { AttachmentStrip } from './Attachments';
+import { AttachmentStrip, useAttachmentMeta } from './Attachments';
 import { BookingEditor } from './BookingEditor';
 import { BookingMap, bookingMapHref } from './BookingMap';
 
@@ -119,7 +119,14 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
   };
   const dayNums = b.dayIds.map((id) => trip.days.findIndex((d) => d.id === id) + 1).filter((n) => n > 0);
   const when = [b.kind, b.dateLine].filter(Boolean).join(' · ') || (dayNums.length ? `Day ${dayNums.join(', ')}` : 'Whole trip');
-  const badge = <span class={`badge ${b.status === 'todo' ? 'todo' : 'ok'}`}>{b.status === 'todo' ? 'TO BOOK' : 'BOOKED'}</span>;
+  // A paperclip when a ticket file for this booking is on this phone.
+  const files = useAttachmentMeta(b.attachmentIds)?.length ?? 0;
+  const badge = (
+    <>
+      <span class={`badge ${b.status === 'todo' ? 'todo' : 'ok'}`}>{b.status === 'todo' ? 'TO BOOK' : 'BOOKED'}</span>
+      {files > 0 && <span class="clip" role="img" aria-label={`${files} file${files === 1 ? '' : 's'} attached`} title="Ticket file attached">📎</span>}
+    </>
+  );
   const top = (
     <>
       <span aria-hidden="true">{kindIcon(b.kind || b.title)}</span>

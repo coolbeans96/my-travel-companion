@@ -105,6 +105,7 @@ test('bookings fold into a compact list and open one at a time', async ({ page }
   await addDemo(page);
   await page.goto('./' + T + 'bookings');
   const cards = page.locator('article.bk');
+  await expect(cards.first()).toBeVisible();
   const total = await cards.count();
   expect(total).toBeGreaterThan(1);
 
@@ -124,5 +125,25 @@ test('bookings fold into a compact list and open one at a time', async ({ page }
   await page.getByRole('button', { name: 'Show details' }).click();
   await expect(page.locator('article.bk.folded')).toHaveCount(0);
   await noSideScroll(page);
+  await errs.check();
+});
+
+test('a booking with a ticket file shows a paperclip, also in compact view', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'bookings');
+  await expect(page.locator('.clip')).toHaveCount(0);
+
+  const first = page.locator('article.bk').first();
+  await first.getByRole('button', { name: /^Edit / }).click();
+  await page.locator('form.editor input[type=file]').setInputFiles({
+    name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
+  });
+  await expect(page.locator('form.editor .filelist li')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  await expect(page.getByRole('img', { name: '1 file attached' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Compact' }).click();
+  await expect(page.locator('article.bk.folded .clip')).toHaveCount(1);
   await errs.check();
 });
