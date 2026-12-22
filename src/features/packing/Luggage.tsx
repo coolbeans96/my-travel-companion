@@ -22,7 +22,7 @@ export function Luggage({ trip, who }: { trip: Trip; who: string }) {
   const bags = trip.packing.bags.filter((b) => people.some((p) => p.id === b.travellerId));
 
   return (
-    <details class="pk-cat pk-luggage" open>
+    <details class="pk-cat pk-luggage">
       <summary>
         🧳 Luggage
         <span class={`n${problems ? ' over' : bags.length ? ' full' : ''}`}>

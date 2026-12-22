@@ -5,7 +5,7 @@ import type { PackingItem, Trip } from '../src/model/schema';
 import { SHOP_LIST, autoAreas, newShoppingItem, placeShop, rulesFor, shopLookups, shopUrl, syncShopping } from '../src/logic/shopping';
 import { readMapText } from '../src/logic/places';
 import { allowanceFor, checkBags, parseAllowance, roomLeft } from '../src/logic/luggage';
-import { addCategory, fullyPacked, isPacked, newPackingItem, packProgress, removeCategory, renameCategory, setPacked } from '../src/logic/packing';
+import { addCategory, fullyPacked, isPacked, newPackingItem, packProgress, removeCategory, renameCategory, setPacked, sharedPacker, splitNames } from '../src/logic/packing';
 
 const trip = (): Trip => normalizeTrip(structuredClone(demo));
 
@@ -201,6 +201,17 @@ describe('packing', () => {
     expect(packProgress(t, 'ana')).toEqual({ done: 1, total: 2 });
     expect(packProgress(t, 'ben')).toEqual({ done: 0, total: 3 });
     expect(packProgress(t)).toEqual({ done: 1, total: 4 });
+  });
+
+  it('a shared item remembers who packed it for everyone', () => {
+    expect(sharedPacker(item({ shared: true }))).toBe('');
+    expect(sharedPacker(setPacked(item({ shared: true }), 'ben', true))).toBe('ben');
+    expect(sharedPacker(item({ packedBy: ['ana'] }))).toBe('');
+  });
+
+  it('adds several items typed with commas', () => {
+    expect(splitNames(' socks,  hat ,, Socks,wool   gloves ')).toEqual(['socks', 'hat', 'wool gloves']);
+    expect(splitNames(' , ')).toEqual([]);
   });
 
   it('new items are for everyone unless someone is named', () => {

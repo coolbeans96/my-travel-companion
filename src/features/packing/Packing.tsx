@@ -5,7 +5,7 @@ import { Luggage } from './Luggage';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import {
   addCategory, categorySuggestions, forgetCategory, fullyPacked, isPacked, needs, newPackingItem,
-  packProgress, rememberCategory, removeCategory, renameCategory, setPacked,
+  packProgress, rememberCategory, removeCategory, renameCategory, setPacked, sharedPacker, splitNames,
 } from '../../logic/packing';
 
 const whoKey = (tripId: string) => 'tc.packwho.' + tripId;
@@ -30,32 +30,27 @@ export function Packing({ trip }: { trip: Trip }) {
   const all = packProgress(trip);
   const shown = (k: PackingItem) => !who || needs(k, who);
   const person = people.find((p) => p.id === who);
+  const addMany = (names: string[], cat: string) => {
+    if (!names.length) return;
+    void save((t) => { for (const n of names) t.packing.items.push(newPackingItem(t, n, cat, who ? [who] : undefined)); });
+    if (names.length > 1) toast(`Added ${names.length} items`);
+  };
 
   return (
     <section aria-labelledby="pk-h">
-      <div class="dayhead">
-        <div>
-          <h2 class="sec" id="pk-h" style="margin:0">Packing</h2>
-          <p class="bsub">Each person ticks their own. Shared items (✦) only need packing once.</p>
-        </div>
-      </div>
+      <h2 class="sec" id="pk-h">Packing</h2>
 
       {people.length > 1 && (
-        <div class="pk-who" role="group" aria-label="Whose list">
-          <WhoButton label="Everyone" p={all} on={who === ''} onClick={() => pick('')} />
-          {people.map((p) => (
-            <WhoButton key={p.id} label={p.name} p={packProgress(trip, p.id)} on={who === p.id} onClick={() => pick(p.id)} />
-          ))}
+        <div class="seg pk-who" role="group" aria-label="Whose list">
+          <button type="button" aria-pressed={who === ''} onClick={() => pick('')}>Everyone <small>{all.done}/{all.total}</small></button>
+          {people.map((p) => {
+            const pp = packProgress(trip, p.id);
+            return <button key={p.id} type="button" aria-pressed={who === p.id} onClick={() => pick(p.id)}>{p.name} <small>{pp.done}/{pp.total}</small></button>;
+          })}
         </div>
       )}
-      {people.length > 1 && (
-        <p class="pk-showing" role="status">
-          {person
-            ? <>Showing <b>{person.name}’s</b> list: tick what {person.name} has packed.</>
-            : <>Showing <b>everyone’s</b> list: each person ticks their own name.</>}
-        </p>
-      )}
-      {people.length === 1 && <p class="hint">{all.done} of {all.total} packed.</p>}
+      <Progress label={person ? person.name : people.length > 1 ? 'Everyone' : 'Packed'} p={person ? packProgress(trip, person.id) : all} />
+      {people.length > 1 && !person && <p class="hint pk-tip">Tick each person’s name once they’ve packed theirs.</p>}
 
       <Luggage trip={trip} who={who} />
 
@@ -68,7 +63,7 @@ export function Packing({ trip }: { trip: Trip }) {
           <details class="pk-cat" key={cat} open>
             <summary>
               {cat}
-              <span class={`n${list.length && done === list.length ? ' full' : ''}`}>{list.length ? `${done}/${list.length}` : 'empty'}</span>
+              <span class={`n${list.length && done === list.length ? ' full' : ''}`}>{list.length ? `${done} of ${list.length} done` : 'empty'}</span>
             </summary>
             {list.length > 0 && (
               <ul class="pklist">
@@ -83,14 +78,17 @@ export function Packing({ trip }: { trip: Trip }) {
             )}
             <AddItem
               label={person ? `Add for ${person.name}` : people.length > 1 ? 'Add for everyone' : 'Add an item'}
-              onAdd={(name) => save((t) => { t.packing.items.push(newPackingItem(t, name, cat, who ? [who] : undefined)); })}
+              onAdd={(names) => addMany(names, cat)}
             />
             {ideas.length > 0 && (
-              <div class="pk-ideas" aria-label={`Ideas for ${cat}`}>
-                {ideas.map((n) => (
-                  <button key={n} type="button" class="btn" onClick={() => save((t) => { t.packing.items.push(newPackingItem(t, n, cat)); })}>+ {n}</button>
-                ))}
-              </div>
+              <details class="pk-more">
+                <summary>Ideas ({ideas.length})</summary>
+                <div class="pk-ideas" aria-label={`Ideas for ${cat}`}>
+                  {ideas.map((n) => (
+                    <button key={n} type="button" class="btn" onClick={() => save((t) => { t.packing.items.push(newPackingItem(t, n, cat)); })}>+ {n}</button>
+                  ))}
+                </div>
+              </details>
             )}
           </details>
         );
@@ -101,61 +99,82 @@ export function Packing({ trip }: { trip: Trip }) {
   );
 }
 
-function WhoButton({ label, p, on, onClick }: { label: string; p: { done: number; total: number }; on: boolean; onClick: () => void }) {
+/** One bar for whoever's list is showing; green with "All packed" at the end. */
+function Progress({ label, p }: { label: string; p: { done: number; total: number } }) {
+  const full = p.total > 0 && p.done === p.total;
   const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
   return (
-    <button type="button" aria-pressed={on} onClick={onClick}>
-      <b>{on ? '✓ ' : ''}{label}</b>
-      <small>{p.done}/{p.total} packed</small>
-      <span class={`pk-bar${p.total && p.done === p.total ? ' full' : ''}`} aria-hidden="true"><i style={`width:${pct}%`} /></span>
-    </button>
+    <div class={`pk-progress${full ? ' full' : ''}`} role="status">
+      <span>{label}</span>
+      <b>{full ? '✓ All packed' : p.total ? `${p.done} of ${p.total} packed` : 'Nothing on the list yet'}</b>
+      <span class={`pk-bar${full ? ' full' : ''}`} aria-hidden="true"><i style={`width:${pct}%`} /></span>
+    </div>
   );
 }
 
 function Row({ trip, k, who, onToggle, onEdit }: { trip: Trip; k: PackingItem; who: string; onToggle: (k: PackingItem, tid: string, on: boolean) => void; onEdit: () => void }) {
-  const packer = k.shared && k.packedBy[0] ? trip.travellers.find((t) => t.id === k.packedBy[0])?.name : '';
+  const nameOf = (id: string) => trip.travellers.find((t) => t.id === id)?.name ?? '';
+  const packerId = sharedPacker(k);
+  const packer = packerId ? nameOf(packerId) : '';
   const forSome = k.travellerIds.length < trip.travellers.length;
-  const names = k.travellerIds.map((id) => trip.travellers.find((t) => t.id === id)?.name).filter(Boolean).join(', ');
+  const names = k.travellerIds.map(nameOf).filter(Boolean).join(', ');
   // One person (or a one-person trip): a single tick. Everyone: a tick per person who needs it.
   const solo = who || (trip.travellers.length === 1 ? trip.travellers[0].id : '');
   const done = solo ? isPacked(k, solo) : fullyPacked(k);
   const each = k.travellerIds.map((id) => trip.travellers.find((t) => t.id === id)).filter((t) => !!t);
+  // Someone else packed this shared item: shown as done, but only they can untick it.
+  const byOther = !!solo && !!packerId && packerId !== solo;
+  const boxId = `pk-${k.id}`;
+  // On everyone's list the packer's name is on the tick itself, so the note just says Shared.
+  const sharedNote = k.shared && <small class="shared">{!packer ? 'Shared · one person packs it for everyone' : solo ? `Shared · ${packer} has it` : 'Shared'}</small>;
   return (
     <li class={done ? 'done' : ''}>
       {solo ? (
-        <label class="tick">
-          <input type="checkbox" checked={isPacked(k, solo)} aria-label={`${k.name}: packed`} onChange={(e) => onToggle(k, solo, e.currentTarget.checked)} />
+        <span class="tick">
+          <input id={boxId} type="checkbox" checked={done} disabled={byOther} aria-label={`${k.name}: packed`} onChange={(e) => onToggle(k, solo, e.currentTarget.checked)} />
+        </span>
+      ) : (
+        <span class="tick" aria-hidden="true">{done ? '✅' : ''}</span>
+      )}
+      {solo ? (
+        <label class="t" for={boxId}>
+          <b>{k.name}</b>
+          {sharedNote}
+          {forSome && !who && <small>For {names}</small>}
         </label>
       ) : (
-        <span class="tick pk-count" aria-hidden="true">
-          {done ? '✅' : k.shared ? '' : `${k.packedBy.length}/${k.travellerIds.length}`}
-        </span>
-      )}
-      <div class="t">
-        <b>{k.name}</b>
-        {k.shared && <small class="shared">✦ Shared: one of you packs it{packer ? ` · ${packer} has` : ''}</small>}
-        {solo && forSome && !who && <small>For {names}</small>}
-        {!solo && (
-          <div class="pk-ticks" role="group" aria-label={`Who has packed ${k.name}`}>
-            {each.map((t) => (
-              <label key={t.id} class={`pk-tick${k.packedBy.includes(t.id) ? ' on' : ''}`}>
-                <input type="checkbox" checked={k.packedBy.includes(t.id)} onChange={(e) => onToggle(k, t.id, e.currentTarget.checked)} />
-                {t.name}
+        <div class="t">
+          <b>{k.name}</b>
+          {sharedNote}
+          {k.shared && packerId ? (
+            <div class="pk-ticks">
+              <label class="pk-tick on">
+                <input type="checkbox" checked onChange={() => onToggle(k, packerId, false)} />
+                {packer} has it
               </label>
-            ))}
-          </div>
-        )}
-      </div>
+            </div>
+          ) : (
+            <div class="pk-ticks" role="group" aria-label={k.shared ? `Who packs ${k.name} for everyone` : `Who has packed ${k.name}`}>
+              {each.map((t) => (
+                <label key={t.id} class={`pk-tick${k.packedBy.includes(t.id) ? ' on' : ''}`}>
+                  <input type="checkbox" checked={k.packedBy.includes(t.id)} onChange={(e) => onToggle(k, t.id, e.currentTarget.checked)} />
+                  {t.name}
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <button type="button" class="btn iconish" aria-label={`Edit ${k.name}`} onClick={onEdit}>✎</button>
     </li>
   );
 }
 
-function AddItem({ label, onAdd }: { label: string; onAdd: (name: string) => void }) {
+function AddItem({ label, onAdd }: { label: string; onAdd: (names: string[]) => void }) {
   const [text, setText] = useState('');
   return (
-    <form class="pk-add" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onAdd(text); setText(''); } }}>
-      <input type="text" value={text} placeholder={label} aria-label={label} onInput={(e) => setText(e.currentTarget.value)} />
+    <form class="pk-add" onSubmit={(e) => { e.preventDefault(); const names = splitNames(text); if (names.length) { onAdd(names); setText(''); } }}>
+      <input type="text" value={text} placeholder={`${label} (hat, gloves…)`} aria-label={`${label}. Use commas to add several.`} onInput={(e) => setText(e.currentTarget.value)} />
       <button class="ghost" type="submit">Add</button>
     </form>
   );
@@ -215,7 +234,7 @@ function ItemEditor({ trip, item, onDone }: { trip: Trip; item: PackingItem; onD
           </div>
           <label class="inline">
             <input type="checkbox" checked={shared} disabled={whoIds.length < 2} onChange={(e) => setShared(e.currentTarget.checked)} />
-            Shared: one of them packing it is enough
+            One person packs it for everyone
           </label>
         </fieldset>
       )}

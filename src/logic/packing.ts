@@ -41,6 +41,23 @@ export function setPacked(k: PackingItem, tid: string, on: boolean): PackingItem
   return { ...k, packedBy: k.travellerIds.filter((t) => set.has(t)) };
 }
 
+/** Who packed a shared item for everyone ('' while nobody has). */
+export const sharedPacker = (k: PackingItem) => (k.shared ? (k.packedBy[0] ?? '') : '');
+
+/** "socks, hat, gloves" → three names; blanks and repeats dropped. */
+export function splitNames(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of text.split(/[,\n]/)) {
+    const n = raw.trim().replace(/\s+/g, ' ');
+    if (n && !seen.has(n.toLowerCase())) {
+      seen.add(n.toLowerCase());
+      out.push(n);
+    }
+  }
+  return out;
+}
+
 export function newPackingItem(trip: Trip, name: string, category: string, who?: string[]): PackingItem {
   return {
     id: newId('k'),
