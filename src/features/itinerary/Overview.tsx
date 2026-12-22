@@ -155,7 +155,7 @@ function ToConfirm({ trip, views }: { trip: Trip; views: DayView[] }) {
           const s = q.dayId ? slotOf(q.dayId) : -1;
           return (
             <li key={q.id} class={q.done ? 'done' : ''}>
-              <input type="checkbox" checked={q.done} aria-label={`Mark “${q.title}” as confirmed`} onChange={(e) => toggle(q.id, e.currentTarget.checked)} />
+              <label class="hit"><input type="checkbox" checked={q.done} aria-label={`Mark “${q.title}” as confirmed`} onChange={(e) => toggle(q.id, e.currentTarget.checked)} /></label>
               <div>
                 <b>{q.title}</b> <span class={`st ${q.status}`}>{STATUS[q.status]}</span>{' '}
                 {s >= 0 && <a class="tag" href={tripHref(trip.id, 'itinerary', String(s + 1))}>Day {s + 1}</a>}

@@ -164,3 +164,6 @@ dialog .btnrow { justify-content: flex-end; margin-top: 16px; }
   background: light-dark(#1d2633, #2d3b50); color: #f4f7fb; border: 1px solid light-dark(transparent, #4a5d78);
   box-shadow: 0 6px 24px #00000040; padding: 10px 16px; border-radius: 14px; font-weight: 700; line-height: 1.35;
 }
+/* A 44px tap area round a small tick box. */
+.hit { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin: -9px -8px; cursor: pointer; }
+.hit input { margin: 0; }

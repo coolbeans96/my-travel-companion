@@ -56,6 +56,10 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
   const [dirty, setDirty] = useState(false);
 
   const allAreas = [...trip.areas, ...newAreas];
+  // The stops are what you edit most: the other sections start folded,
+  // except "About the day" on a day that has no title yet.
+  const [openAbout] = useState(() => !day.title.trim());
+  const tipCount = f.tips.split('\n').filter((x) => x.trim()).length;
   const field = (k: keyof typeof f) => ({
     value: f[k],
     onInput: (e: Event) => { setF({ ...f, [k]: (e.currentTarget as HTMLInputElement).value }); setDirty(true); },
@@ -187,8 +191,8 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
         </div>
       </div>
 
-      <fieldset>
-        <legend>About the day</legend>
+      <details class="de-sec" open={openAbout}>
+        <summary>About the day {f.title && <small>{f.title}</small>}</summary>
         <div class="field"><label for="de-title">Title</label><input id="de-title" type="text" placeholder="e.g. Sintra day trip" {...field('title')} /></div>
         <div class="row2">
           <div class="field"><label for="de-base">Base (city)</label><input id="de-base" type="text" placeholder="e.g. Lisbon" {...field('base')} /></div>
@@ -222,7 +226,7 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
           </div>
           <p class="hint">Saved places and shopping in these areas show up on this day.</p>
         </div>
-      </fieldset>
+      </details>
 
       <fieldset>
         <legend>Stops</legend>
@@ -330,17 +334,17 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
         </datalist>
       </fieldset>
 
-      <fieldset>
-        <legend>Tips</legend>
+      <details class="de-sec">
+        <summary>Tips {tipCount > 0 && <small>{tipCount}</small>}</summary>
         <div class="field">
           <label for="de-tips">Good to know</label>
           <textarea id="de-tips" rows={4} {...field('tips')} />
           <p class="hint">One tip per line.</p>
         </div>
-      </fieldset>
+      </details>
 
-      <fieldset>
-        <legend>Check on the day</legend>
+      <details class="de-sec">
+        <summary>Links to check on the day {links.length > 0 && <small>{links.length}</small>}</summary>
         {links.map((l, i) => (
           <div class="linkrow" key={i}>
             <div><label for={`lk-l-${i}`}>Label</label><input id={`lk-l-${i}`} type="text" placeholder="Weather" value={l.label} onInput={(e) => { setLinks(links.map((x, k) => (k === i ? { ...x, label: e.currentTarget.value } : x))); setDirty(true); }} /></div>
@@ -356,10 +360,10 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
             </button>
           )}
         </div>
-      </fieldset>
+      </details>
 
-      <fieldset>
-        <legend>Extra boxes</legend>
+      <details class="de-sec">
+        <summary>Extra boxes {boxes.length > 0 && <small>{boxes.length}</small>}</summary>
         <p class="hint" style="margin-top:0">For anything else: bus timetables, backup plans, opening hours.</p>
         {boxes.map((b, i) => (
           <div class="ed-stop" key={i}>
@@ -369,7 +373,7 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
           </div>
         ))}
         <button type="button" class="ghost" style="margin-bottom:12px" onClick={() => setBoxes([...boxes, { title: '', body: '' }])}>Add box</button>
-      </fieldset>
+      </details>
 
       <div class="sticky-save">
         <p class="err" role="alert" style="flex-basis:100%;margin:0">{err}</p>

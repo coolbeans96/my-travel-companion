@@ -107,14 +107,14 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                       ) : compact || s.done ? (
                         // Folded: a done stop, or the compact view.
                         <div class="st-row">
-                          {onTheDay && <input type="checkbox" class="st-tick" checked={!!s.done} onChange={(e) => tick(s.id, e.currentTarget.checked)} aria-label={`Done: ${s.name}`} />}
+                          {onTheDay && <label class="hit"><input type="checkbox" class="st-tick" checked={!!s.done} onChange={(e) => tick(s.id, e.currentTarget.checked)} aria-label={`Done: ${s.name}`} /></label>}
                           <h3><a href={href} {...ext}>{s.name}</a></h3>
                           <button type="button" class="btn iconish" onClick={() => setQedit(s.id)} aria-label={`Edit ${s.name}`}>✎</button>
                         </div>
                       ) : (
                         <div>
                           <div class="st-row">
-                            {onTheDay && <input type="checkbox" class="st-tick" checked={false} onChange={(e) => tick(s.id, e.currentTarget.checked)} aria-label={`Done: ${s.name}`} />}
+                            {onTheDay && <label class="hit"><input type="checkbox" class="st-tick" checked={false} onChange={(e) => tick(s.id, e.currentTarget.checked)} aria-label={`Done: ${s.name}`} /></label>}
                             <h3><a href={href} {...ext}>{s.name}</a></h3>
                           </div>
                           {s.notes && <p>{s.notes}</p>}

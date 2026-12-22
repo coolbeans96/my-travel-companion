@@ -244,7 +244,7 @@ function PlaceRow({ trip, p, today, onEdit }: { trip: Trip; p: Place; today: boo
     });
   return (
     <li class={`pl-row${p.visited ? ' done' : ''}`}>
-      <input type="checkbox" checked={p.visited} onChange={(e) => toggle(e.currentTarget.checked)} aria-label={`Visited ${p.name}`} />
+      <label class="hit"><input type="checkbox" checked={p.visited} onChange={(e) => toggle(e.currentTarget.checked)} aria-label={`Visited ${p.name}`} /></label>
       <div class="pl-main">
         <a href={placeUrl(trip, p)} target="_blank" rel="noopener">{p.name}</a>
         {today && <span class="pl-near">Near today</span>}

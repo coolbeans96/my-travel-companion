@@ -120,7 +120,8 @@ th { font-size: 14px; color: var(--mute); font-weight: 700; }
 .tc li:first-child { border-top: 0; padding-top: 0; }
 .tc li.done > div { opacity: 0.6; }
 .tc p { margin: 4px 0; }
-.tc input { width: 22px; height: 22px; margin: 4px 11px; accent-color: var(--red); }
+.tc input { width: 22px; height: 22px; accent-color: var(--red); }
+.tc .hit { margin: -7px 0 0; }
 .st { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 9px; vertical-align: 1px; }
 .st.ok { background: #d8f0dd; color: #14532d; }
 .st.part { background: #fff1c7; color: #713f12; }
@@ -145,3 +146,10 @@ th { font-size: 14px; color: var(--mute); font-weight: 700; }
 .sticky-save { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0 calc(12px + var(--safe-bottom)); border-top: 1px solid var(--line); display: flex; gap: 8px; flex-wrap: wrap; z-index: 4; }
 .iconbtn { min-width: 40px; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 16px; }
 .iconbtn:disabled { opacity: 0.4; }
+.editor .de-sec { border: 1px solid var(--line); border-radius: 14px; padding: 0 14px; margin: 0 0 16px; }
+.editor .de-sec > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; font-weight: 900; cursor: pointer; list-style: none; }
+.editor .de-sec > summary::-webkit-details-marker { display: none; }
+.editor .de-sec > summary small { font-weight: 600; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.editor .de-sec > summary::after { content: '▾'; margin-left: auto; color: var(--mute); }
+.editor .de-sec:not([open]) > summary::after { content: '▸'; }
+.editor .de-sec[open] { padding-bottom: 4px; }
