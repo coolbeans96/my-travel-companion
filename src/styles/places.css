@@ -1,7 +1,7 @@
 /* Places */
 .imp-msg { background: var(--ok-bg); color: var(--ok-ink); border-radius: 12px; padding: 10px 14px; font-weight: 600; }
 .howto { border: 1px solid var(--line); border-radius: 14px; padding: 10px 16px; margin: 0 0 16px; background: var(--card); }
-.howto summary { font-weight: 800; cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.howto summary { font-weight: 800; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .howto ul { padding-left: 20px; }
 .howto li { margin: 6px 0; }
 .pl-cats { margin-bottom: 10px; }
@@ -13,7 +13,7 @@
 .pl-filters input[type='search'] { flex: 1 1 160px; }
 .pl-filters .seg { margin: 0; }
 .pl-group { border-top: 1px solid var(--line); margin-top: 8px; }
-.pl-cat { display: flex; align-items: center; gap: 8px; min-height: 48px; font-size: 19px; font-weight: 900; margin: 6px 0; cursor: pointer; list-style: none; }
+.pl-cat { display: flex; align-items: center; gap: 8px; min-height: 48px; font-size: 18px; font-weight: 900; margin: 6px 0; cursor: pointer; list-style: none; }
 .pl-cat::-webkit-details-marker { display: none; }
 .pl-cat::after { content: '▾'; margin-left: auto; color: var(--mute); font-size: 16px; }
 .pl-group:not([open]) > .pl-cat::after { content: '▸'; }

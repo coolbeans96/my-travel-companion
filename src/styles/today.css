@@ -42,7 +42,7 @@
 .tpick:has(.tclear)::after { content: none; }
 .tpick.empty { color: var(--mute); font-weight: 500; }
 .tpick:focus-within { outline: 2px solid var(--blue2); outline-offset: 1px; }
-.tpick .tclear { position: relative; z-index: 1; margin-left: auto; min-width: 36px; min-height: 36px; border: 0; background: none; color: var(--mute); font-size: 20px; cursor: pointer; }
+.tpick .tclear { position: relative; z-index: 1; margin-left: auto; min-width: 44px; min-height: 42px; border: 0; background: none; color: var(--mute); font-size: 20px; cursor: pointer; }
 .tf-switch { display: inline-block; margin-top: 4px; font-size: 13px; }
 .td-when .tshow { font-size: 18px; color: var(--ink); }
 .tbtn-in { width: 100%; min-height: 40px; padding: 4px 6px; font-size: 15px; font-weight: 800; }
@@ -78,7 +78,7 @@
 
 /* Running late */
 .late { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 14px; color: var(--mute); }
-.late .btn { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.late .btn { min-height: 40px; padding: 4px 12px; font-size: 14px; }
 .td-leave { margin: 0 0 6px; font-weight: 800; color: var(--red); }
 
 /* Compact multi-night booking */
@@ -86,7 +86,7 @@
 .bk-mini .t { flex: 1 1 180px; min-width: 0; }
 .bk-mini .t b { display: block; }
 .bk-mini .t small { color: var(--mute); }
-.bk-mini .btn { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.bk-mini .btn { min-height: 40px; padding: 4px 12px; font-size: 14px; }
 
 /* Converter and weather */
 .conv-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

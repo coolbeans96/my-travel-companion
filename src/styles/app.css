@@ -94,6 +94,8 @@ h2.sec { font-size: clamp(24px, 4vw, 32px); margin: 4px 0 12px; line-height: 1.1
 h3.sub { margin: 28px 0 8px; font-size: 19px; }
 .empty { color: var(--mute); margin: 0; }
 .note { font-size: 14px; color: var(--mute); margin-top: 12px; }
+/* Plain small notes: one readable size (class rules can still set their own). */
+small { font-size: 14px; }
 
 /* Boxes and cards */
 .box { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--card); }
