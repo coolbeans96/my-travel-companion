@@ -1,0 +1,89 @@
+# My Travel Companion: guide for Claude
+
+An offline travel app (PWA) for phones: itinerary, maps, bookings, expenses,
+shopping, packing, phrases. Installed from the website to the home screen,
+no app store, no accounts. Live at https://coolbeans96.github.io/my-travel-companion/
+
+## Working with the owner
+
+- The owner has **no coding experience**. Explain in plain words, no jargon.
+- **Push back** on ideas that add bloat, duplicate an existing feature or are
+  more complicated than needed. Recommend one path, offer the lighter version
+  first, then build what they decide.
+- Advise on process too: plan before building, one feature per session,
+  test on the phone before going live.
+- **Don't deploy until the owner says so** ("put it live").
+- Check changes in the browser with text (page text, measurements), not
+  screenshots, unless asked.
+
+## Privacy rules (the repository is public)
+
+- The repo holds **only the fictional demo trip** (`src/model/demo-trip.json`,
+  Lisbon and Porto). Real trips live on the owner's devices and travel as
+  `.trip.json` / `.trip.zip` files.
+- `reference/` holds real trip data and is gitignored. **Never commit anything
+  from it**, and never copy real trip names, places, hotels, dates or map
+  positions into code, tests, examples or commit messages. Use neutral
+  examples (Tokyo: Shibuya, Nara, Lisbon).
+- Before every commit, search the changes for the real trip's place names
+  (the owner's private notes list them) and check `git status`.
+- The Firebase settings in `src/sync/config.ts` are public by design; access is
+  enforced by `firestore.rules`. GitHub's "secret detected" alert for that key
+  is a false positive.
+
+## How it's built
+
+Preact + TypeScript + Vite. Data on the phone in IndexedDB via Dexie.
+Maps: Leaflet with OpenStreetMap (place lookups via Nominatim). Weather: Open-Meteo.
+Sharing: Firebase Firestore (free Spark plan) with anonymous sign-in per phone.
+
+- `src/model/`: the trip format (`schema.ts`), checking imported files
+  (`validate.ts`), new trips (`factory.ts`), the demo trip.
+- `src/db/`: the database on the phone (`db.ts`, schema upgrades by version),
+  saving trips and attachments (`trips.ts`), export and import (`files.ts`).
+- `src/logic/`: plain functions with no screens (stops, today, expenses,
+  places and areas, shopping, packing, day swaps). Most tests cover these.
+- `src/features/<area>/`: the screens (itinerary, today, bookings, expenses,
+  places, shopping, packing, phrases, share, trips, trip).
+- `src/sync/`: live sharing. `merge.ts` merges edits item by item (three-way),
+  `engine.ts` talks to Firestore. Viewers get `ReadOnlyError` on edits.
+- `src/ui/`: shared pieces (dialogs and toasts, `Fold` boxes, maps, covers).
+- `sw/sw.js`: the hand-written service worker for offline use; a Vite plugin
+  fills in the list of files to save and a version, so phones get updates.
+- `firestore.rules`: who may read and change shared trips. The owner pastes
+  changes into the Firebase console by hand, so say so when they change.
+
+Saved trip fields that are off or empty are left out rather than stored as
+`false` (for example a stop's `done`), and `validate.ts` drops bad values.
+Ticket files and photos stay on the phone; they are not shared.
+
+## Commands
+
+```
+npm run dev        # dev server on port 5173
+npm test           # unit tests (Vitest, tests/)
+npm run typecheck  # TypeScript
+npm run build      # typecheck + production build in dist/
+npm run e2e        # build, then browser tests (Playwright, e2e/, phone size)
+```
+
+Run `npm test` and `npm run e2e` before committing. The browser tests start
+from an empty browser each time, which opens with the demo trip.
+
+## Deploying
+
+Pushing `main` to GitHub runs `.github/workflows/deploy.yml`: unit tests,
+build, browser tests, then publish to GitHub Pages. A failing test stops the
+publish. Only push when the owner asks.
+
+- Push from the owner's Terminal panel (`git push origin main`); Claude's own
+  shell has no GitHub sign-in. Never push the local branch `local-history`.
+- Confirm a deploy by checking the latest Actions run for the commit, then
+  that the live `assets/*.js` file contains a new piece of text.
+- Commit author: coolbeans96 (already set in git config).
+
+## Not built yet
+
+- **Shared ticket files and photos (milestone 7d)**: agreed design is
+  Firestore chunks on the free plan, encrypted on the phone before upload,
+  opt-in per file. Needs a plan agreed with the owner first.
