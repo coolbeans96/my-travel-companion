@@ -3,6 +3,7 @@ import { db } from '../../db/db';
 import type { Attachment } from '../../model/schema';
 import { openFile, openViewer } from '../../ui/Viewer';
 import { useAttachmentUrl } from '../../ui/useBlobUrl';
+import { useLiveShare } from '../../sync/state';
 
 export type AttachmentMeta = Pick<Attachment, 'id' | 'name' | 'type' | 'size'>;
 
@@ -26,10 +27,18 @@ function Thumb({ a, onOpen }: { a: AttachmentMeta; onOpen: () => void }) {
 }
 
 /** Ticket or receipt thumbnails. Images open full-screen; PDFs open in the browser. */
-export function AttachmentStrip({ ids, caption }: { ids: string[]; caption: string }) {
+export function AttachmentStrip({ ids, caption, tripId }: { ids: string[]; caption: string; tripId?: string }) {
   const metas = useAttachmentMeta(ids);
-  if (!metas?.length) return null;
+  const live = useLiveShare(tripId ?? '');
+  if (!metas) return null;
+  const have = new Set(metas.map((a) => a.id));
+  const missing = ids.filter((id) => !have.has(id));
+  // Files shared by someone else that haven't reached this phone yet.
+  const coming = missing.filter((id) => live.files[id]).length;
+  const inSharedTrip = !!tripId && !!live.myUid;
+  if (!metas.length && !coming) return null;
   const images = metas.filter(isImage);
+  const others = missing.length - coming;
   return (
     <div class="tix">
       {metas.map((a) =>
@@ -41,7 +50,18 @@ export function AttachmentStrip({ ids, caption }: { ids: string[]; caption: stri
           </button>
         ),
       )}
-      {metas.length < ids.length && <span class="note">{ids.length - metas.length} file(s) missing: import the zip export to restore them.</span>}
+      {coming > 0 && (
+        <span class="note" aria-live="polite">
+          {coming} shared file{coming === 1 ? '' : 's'} {navigator.onLine ? 'downloading…' : 'will download when you’re online.'}
+        </span>
+      )}
+      {others > 0 && (
+        <span class="note">
+          {inSharedTrip
+            ? `${others} file(s) not shared: they stay on the phone that added them.`
+            : `${others} file(s) missing: import the zip export to restore them.`}
+        </span>
+      )}
     </div>
   );
 }

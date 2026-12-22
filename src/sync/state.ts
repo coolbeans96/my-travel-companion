@@ -31,8 +31,24 @@ export interface JoinRequest { uid: string; name: string; at: number }
 
 export type Status = 'connecting' | 'synced' | 'sending' | 'offline' | 'error' | 'ended';
 
+/** A ticket file shared with the group (see files.ts). */
+export interface SharedFile {
+  /** Who shared it. */
+  by: string;
+  size: number;
+  parts: number;
+}
+
 export interface Live {
   status: Status;
+  /** Shared ticket files online, by attachment id. */
+  files: Record<string, SharedFile>;
+  /** Waiting to be sent ('up') or taken down ('del') from this phone. */
+  filesOut: Record<string, 'up' | 'del'>;
+  /** Being downloaded to this phone right now. */
+  filesDown: string[];
+  /** A problem with one file, shown next to it. */
+  fileNotes: Record<string, string>;
   members: Member[];
   requests: JoinRequest[];
   inviteOn: boolean;
@@ -40,7 +56,7 @@ export interface Live {
   myUid: string;
 }
 
-const EMPTY: Live = { status: 'connecting', members: [], requests: [], inviteOn: false, inviteCode: '', myUid: '' };
+const EMPTY: Live = { status: 'connecting', files: {}, filesOut: {}, filesDown: [], fileNotes: {}, members: [], requests: [], inviteOn: false, inviteCode: '', myUid: '' };
 
 export const shareKey = (tripId: string) => `share:${tripId}`;
 /** Stage 7a's record of what was sent; replaced by the base below. */
@@ -49,7 +65,9 @@ export const sentKey = (tripId: string) => `shareSent:${tripId}`;
 export const baseKey = (tripId: string) => `shareBase:${tripId}`;
 /** Snapshots taken when a shared trip is exported, for merging the file back in. */
 export const snapKey = (tripId: string) => `exportSnap:${tripId}`;
-export const shareMetaKeys = (tripId: string) => [shareKey(tripId), sentKey(tripId), baseKey(tripId), snapKey(tripId)];
+/** Ticket files waiting to be shared or taken down (attachment id -> 'up' | 'del'). */
+export const filesOutKey = (tripId: string) => `shareFilesOut:${tripId}`;
+export const shareMetaKeys = (tripId: string) => [shareKey(tripId), sentKey(tripId), baseKey(tripId), snapKey(tripId), filesOutKey(tripId)];
 
 /* ---------- live status, per trip ---------- */
 
@@ -146,4 +164,16 @@ export async function beforeRemove(tripId: string): Promise<'stop' | 'leave' | '
   if (!s) return 'none';
   if (s.ended) return 'forget';
   return s.role === 'owner' ? 'stop' : 'leave';
+}
+
+/**
+ * Take ticket files offline before they are removed from a booking (or the
+ * booking is deleted). Does nothing for files that were never shared.
+ */
+export async function unshareFiles(tripId: string, ids: string[]) {
+  const l = getLive(tripId);
+  const shared = ids.filter((id) => l.files[id] || l.filesOut[id]);
+  if (!shared.length) return;
+  const e = await engine();
+  for (const id of shared) await e.unshareFile(tripId, id);
 }

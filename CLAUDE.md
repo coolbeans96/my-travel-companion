@@ -55,7 +55,12 @@ Sharing: Firebase Firestore (free Spark plan) with anonymous sign-in per phone.
 
 Saved trip fields that are off or empty are left out rather than stored as
 `false` (for example a stop's `done`), and `validate.ts` drops bad values.
-Ticket files and photos stay on the phone; they are not shared.
+Photos and files stay on the phone, except booking ticket files a member
+ticks "Share with the group" for (milestone 7d, `src/sync/files.ts`): locked
+with the trip's key on the phone, stored in Firestore in parts under
+`shares/{id}/files`, up to 5 MB each and 50 MB per trip. Which files are
+shared lives only in Firestore, not in the trip data, so older app versions
+can't undo it.
 
 ## Commands
 
@@ -84,6 +89,5 @@ publish. Only push when the owner asks.
 
 ## Not built yet
 
-- **Shared ticket files and photos (milestone 7d)**: agreed design is
-  Firestore chunks on the free plan, encrypted on the phone before upload,
-  opt-in per file. Needs a plan agreed with the owner first.
+- Sharing receipts, cover photos or luggage photos: left out on purpose
+  (milestone 7d covers booking ticket files only).

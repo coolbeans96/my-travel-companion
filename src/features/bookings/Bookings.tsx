@@ -119,7 +119,7 @@ export function BookingCard({ trip, b, onEdit }: { trip: Trip; b: Booking; onEdi
         ) : b.status === 'booked' && !/insur/i.test(b.kind) ? (
           <p class="more">No reference saved yet.</p>
         ) : null}
-        <AttachmentStrip ids={b.attachmentIds} caption={b.title + (b.ref ? ` · Ref ${b.ref}` : '')} />
+        <AttachmentStrip ids={b.attachmentIds} caption={b.title + (b.ref ? ` · Ref ${b.ref}` : '')} tripId={trip.id} />
         <div class="links">
           {b.mapQuery && <a href={bookingMapHref(b.mapQuery, mapUrl)} target="_blank" rel="noopener">Open in Google Maps</a>}
           <BookingMap trip={trip} b={b} />

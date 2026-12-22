@@ -6,6 +6,8 @@ rules_version = '2';
 // shares/{id}                 who owns the trip, who may see it, the invite code
 // shares/{id}/sections/{name} the trip itself, in parts (JSON text)
 // shares/{id}/requests/{uid}  "please let me join", waiting for the owner
+// shares/{id}/files/{fileId}  a shared ticket file (locked), in parts under /parts
+// shares/{id}/secret/key      the key that unlocks shared files
 //
 // Only members can read a trip. The owner and members allowed to edit can
 // change it. Only the owner can approve people, change who may edit, or turn
@@ -69,6 +71,43 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['json', 'at', 'by'])
           && request.resource.data.json is string
           && request.resource.data.json.size() < 900000;
+      }
+
+      // Shared ticket files, locked (encrypted) on the phone before upload.
+      // Members can read them; the owner and editors can share and remove them.
+      match /files/{fileId} {
+        allow read: if isMember(id);
+        allow delete: if canEdit(id);
+        allow create, update: if canEdit(id)
+          && request.resource.data.keys().hasOnly(['meta', 'parts', 'size', 'by', 'at'])
+          && request.resource.data.meta is bytes
+          && request.resource.data.meta.size() <= 2000
+          && request.resource.data.parts is int
+          && request.resource.data.parts >= 1 && request.resource.data.parts <= 8
+          && request.resource.data.size is int
+          && request.resource.data.size <= 5000000
+          && request.resource.data.by == request.auth.uid;
+
+        match /parts/{n} {
+          allow read: if isMember(id);
+          allow delete: if canEdit(id);
+          allow create, update: if canEdit(id)
+            && n in ['0', '1', '2', '3', '4', '5', '6', '7']
+            && request.resource.data.keys().hasOnly(['b'])
+            && request.resource.data.b is bytes
+            && request.resource.data.b.size() <= 750000;
+        }
+      }
+
+      // The trip's key for shared files: made once by an editor, readable by members.
+      match /secret/{which} {
+        allow read: if isMember(id);
+        allow create: if canEdit(id)
+          && which == 'key'
+          && request.resource.data.keys().hasOnly(['key'])
+          && request.resource.data.key is string
+          && request.resource.data.key.size() == 44;
+        allow delete: if isOwner(id);
       }
 
       match /requests/{uid} {

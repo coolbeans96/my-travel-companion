@@ -57,9 +57,10 @@ export function joinTrip(localId: string, sections: Sections, previous?: Trip): 
 }
 
 /*
- * Photos and ticket files aren't shared: each phone keeps its own. Their ids
- * stay in the shared trip (so nobody's references are lost when merging);
- * screens simply don't show a file this phone doesn't have.
+ * Photos and files stay on each phone, except booking ticket files someone
+ * chose to share (see files.ts). Their ids stay in the shared trip (so
+ * nobody's references are lost when merging); screens show a file only once
+ * this phone has it.
  */
 
 /* ---------- invite links ---------- */

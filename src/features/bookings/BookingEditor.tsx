@@ -7,6 +7,8 @@ import { confirmDialog, toast } from '../../ui/dialogs';
 import { LinkPinNote, askForPin, type LatLng } from '../../ui/pins';
 import { coordsFromText, readMapText } from '../../logic/places';
 import { AttachmentStrip, fmtSize, useAttachmentMeta } from './Attachments';
+import { ShareFile, useActiveShare } from './ShareFile';
+import { unshareFiles } from '../../sync/state';
 
 const MAX_FILE = 25 * 1024 * 1024;
 
@@ -65,6 +67,7 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
       await updateTrip(trip.id, (t) => {
         t.bookings = t.bookings.filter((b) => b.id !== booking.id);
       });
+      await unshareFiles(trip.id, booking.attachmentIds).catch(() => {});
       for (const id of booking.attachmentIds) await deleteAttachment(id);
     }
     onDone();
@@ -81,6 +84,7 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
     await updateTrip(trip.id, (t) => {
       t.bookings = t.bookings.filter((b) => b.id !== booking.id);
     });
+    await unshareFiles(trip.id, booking.attachmentIds).catch(() => {});
     for (const id of booking.attachmentIds) await deleteAttachment(id);
     toast('Booking deleted');
     onDone();
@@ -114,8 +118,10 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
       const b = t.bookings.find((y) => y.id === booking.id);
       if (b) b.attachmentIds = b.attachmentIds.filter((x) => x !== id);
     });
+    await unshareFiles(trip.id, [id]).catch(() => {});
     await deleteAttachment(id);
   };
+  const shared = useActiveShare(trip.id);
 
   return (
     <form class="bk editing editor" id={'bk-' + booking.id} onSubmit={save} noValidate aria-label={`Edit ${booking.title}`}>
@@ -179,13 +185,19 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
           <label for={`${p}-file`}>Tickets and QR codes</label>
           <input id={`${p}-file`} type="file" accept="image/*,application/pdf" multiple onChange={upload} />
           <p class="hint" aria-live="polite">{upMsg || 'Photos, screenshots or PDFs. Kept at full quality so QR codes scan.'}</p>
+          {shared && shared.role !== 'viewer' && (
+            <p class="hint">Files stay on this phone unless you tick “Share with the group”. Shared files are locked so only people on this trip can open them. Up to 5 MB each; big photos are shrunk.</p>
+          )}
           {files && files.length > 0 && (
             <>
-              <AttachmentStrip ids={booking.attachmentIds} caption={f.title || booking.title} />
+              <AttachmentStrip ids={booking.attachmentIds} caption={f.title || booking.title} tripId={trip.id} />
               <ul class="filelist">
                 {files.map((a) => (
                   <li key={a.id}>
-                    <span>{a.name} <small>{fmtSize(a.size)}</small></span>
+                    <span class="file-info">
+                      <span>{a.name} <small>{fmtSize(a.size)}</small></span>
+                      <ShareFile tripId={trip.id} a={a} />
+                    </span>
                     <button type="button" class="x" aria-label={`Remove ${a.name}`} onClick={() => detach(a.id)}>×</button>
                   </li>
                 ))}

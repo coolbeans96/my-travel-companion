@@ -8,23 +8,28 @@
  * the meantime, their version is merged in first, so nothing is overwritten.
  *
  * Changes made offline simply stay on the phone (it differs from its base)
- * and are sent when it's back online. Photos and ticket files stay on each phone.
+ * and are sent when it's back online. Photos and receipts stay on each phone;
+ * booking ticket files can be shared one by one (see "shared ticket files").
  */
 import { liveQuery } from 'dexie';
 import { initializeApp } from 'firebase/app';
 import { indexedDBLocalPersistence, initializeAuth, signInAnonymously, type Auth } from 'firebase/auth';
 import {
-  collection, deleteDoc, deleteField, doc, getDoc, getDocs, initializeFirestore, memoryLocalCache, onSnapshot, runTransaction, setDoc, updateDoc, writeBatch,
-  type DocumentData, type Firestore, type FirestoreError,
+  Bytes, collection, deleteDoc, deleteField, doc, getDoc, getDocs, initializeFirestore, memoryLocalCache, onSnapshot, runTransaction, setDoc, updateDoc, writeBatch,
+  type DocumentData, type DocumentReference, type Firestore, type FirestoreError,
 } from 'firebase/firestore';
 import { db, getMeta, setMeta } from '../db/db';
 import { firebaseConfig } from './config';
 import { toast } from '../ui/dialogs';
+import { resizeImage } from '../ui/image';
 import { merge3, deepEqual } from './merge';
 import { inviteLink, joinTrip, localTripId, randomCode, splitTrip, type Sections } from './model';
 import {
-  allShares, baseKey, clearLive, getShare, putShare, setLive, setReadOnly, shareMetaKeys,
-  type JoinRequest, type JoinWait, type Member, type Role, type ShareInfo,
+  MAX_PARTS, importKey, joinParts, lock, lockMeta, newKeyText, shareProblem, shouldShrink, splitParts, unlock, unlockMeta,
+} from './files';
+import {
+  allShares, baseKey, clearLive, filesOutKey, getLive, getShare, putShare, setLive, setReadOnly, shareMetaKeys,
+  type JoinRequest, type JoinWait, type Member, type Role, type ShareInfo, type SharedFile,
 } from './state';
 
 let fs: Firestore;
@@ -46,7 +51,12 @@ export async function start() {
   for (const [tripId, s] of await allShares()) if (!s.ended) attach(tripId, s);
   const w = await getMeta<JoinWait>('joinWait');
   if (w?.status === 'waiting') watchJoin(w);
-  addEventListener('online', () => { for (const id of detachers.keys()) schedule(id, 0); });
+  addEventListener('online', () => {
+    for (const id of detachers.keys()) {
+      schedule(id, 0);
+      syncFiles(id);
+    }
+  });
 }
 
 const shareRef = (shareId: string) => doc(fs, 'shares', shareId);
@@ -138,6 +148,22 @@ function attach(tripId: string, s: ShareInfo) {
     ended,
   ));
 
+  offs.push(onSnapshot(
+    collection(fs, 'shares', s.shareId, 'files'),
+    (snap) => {
+      const files: Record<string, SharedFile> = {};
+      snap.forEach((d) => {
+        const x = d.data();
+        files[d.id] = { by: String(x.by ?? ''), size: Number(x.size ?? 0), parts: Number(x.parts ?? 0) };
+      });
+      setLive(tripId, { files });
+      syncFiles(tripId);
+    },
+    // Rules not yet updated in the console, or this phone was removed (handled above).
+    (e) => console.warn('Shared files could not be read', e),
+  ));
+  void getMeta<Record<string, 'up' | 'del'>>(filesOutKey(tripId)).then((out) => setLive(tripId, { filesOut: out ?? {} }));
+
   if (s.role === 'owner') {
     offs.push(onSnapshot(
       collection(fs, 'shares', s.shareId, 'requests'),
@@ -191,7 +217,11 @@ async function receive(tripId: string, info: ShareInfo, server: Sections) {
     base[k] = theirs;
     baseChanged = true;
   }
-  if (Object.keys(next).length) await writeLocal(tripId, next, local);
+  if (Object.keys(next).length) {
+    await writeLocal(tripId, next, local);
+    // A booking may have arrived with a file that is shared online.
+    syncFiles(tripId);
+  }
   if (baseChanged) await setBase(tripId, base);
   if (info.role !== 'viewer') schedule(tripId, 0);
   else setLive(tripId, { status: 'synced' });
@@ -268,6 +298,222 @@ async function end(tripId: string) {
 function fail(tripId: string, e: unknown) {
   console.warn('Sharing problem', e);
   setLive(tripId, { status: navigator.onLine ? 'error' : 'offline' });
+}
+
+/* ---------- shared ticket files ---------- */
+
+const fileRef = (shareId: string, id: string) => doc(fs, 'shares', shareId, 'files', id);
+const partRef = (shareId: string, id: string, n: number) => doc(fs, 'shares', shareId, 'files', id, 'parts', String(n));
+const secretRef = (shareId: string) => doc(fs, 'shares', shareId, 'secret', 'key');
+
+/** A reason a file can't be shared that trying again won't fix. */
+class FileProblem extends Error {}
+
+type Out = Record<string, 'up' | 'del'>;
+const getOut = async (tripId: string) => (await getMeta<Out>(filesOutKey(tripId))) ?? {};
+async function setOut(tripId: string, out: Out) {
+  await setMeta(filesOutKey(tripId), out);
+  setLive(tripId, { filesOut: { ...out } });
+}
+function setNote(tripId: string, id: string, note: string) {
+  const notes = { ...getLive(tripId).fileNotes };
+  if (note) notes[id] = note;
+  else delete notes[id];
+  setLive(tripId, { fileNotes: notes });
+}
+
+const keys = new Map<string, CryptoKey>();
+/** The trip's key. The first phone to share a file makes it. */
+async function tripKey(shareId: string, create: boolean): Promise<CryptoKey> {
+  const known = keys.get(shareId);
+  if (known) return known;
+  let text: string | undefined;
+  const snap = await getDoc(secretRef(shareId));
+  if (snap.exists()) text = String(snap.data().key ?? '');
+  else if (create) {
+    text = await runTransaction(fs, async (tx) => {
+      const s = await tx.get(secretRef(shareId));
+      if (s.exists()) return String(s.data()!.key ?? '');
+      const k = newKeyText();
+      tx.set(secretRef(shareId), { key: k });
+      return k;
+    });
+  }
+  if (!text) throw new Error('This trip has no key for shared files yet');
+  const key = await importKey(text);
+  keys.set(shareId, key);
+  return key;
+}
+
+/** Share a booking's ticket file with the group. Sent now, or when back online. */
+export async function shareFile(tripId: string, id: string) {
+  const s = await getShare(tripId);
+  if (!s || s.ended || s.role === 'viewer') return;
+  setNote(tripId, id, '');
+  await setOut(tripId, { ...(await getOut(tripId)), [id]: 'up' });
+  syncFiles(tripId);
+}
+
+/** Take a shared file offline. Phones that already have it keep their copy. */
+export async function unshareFile(tripId: string, id: string) {
+  const s = await getShare(tripId);
+  if (!s || s.ended || s.role === 'viewer') return;
+  setNote(tripId, id, '');
+  await setOut(tripId, { ...(await getOut(tripId)), [id]: 'del' });
+  syncFiles(tripId);
+}
+
+const filesRunning = new Set<string>();
+const filesAgain = new Set<string>();
+const filesRetry = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Send waiting files, take down removed ones, fetch new ones. One run at a time per trip. */
+function syncFiles(tripId: string) {
+  if (filesRunning.has(tripId)) {
+    filesAgain.add(tripId);
+    return;
+  }
+  filesRunning.add(tripId);
+  clearTimeout(filesRetry.get(tripId));
+  void runFiles(tripId)
+    .then((failed) => {
+      // Try again later; going back online also retries.
+      if (failed) filesRetry.set(tripId, setTimeout(() => syncFiles(tripId), 30_000));
+    })
+    .finally(() => {
+      filesRunning.delete(tripId);
+      if (filesAgain.delete(tripId)) syncFiles(tripId);
+    });
+}
+
+async function runFiles(tripId: string): Promise<boolean> {
+  const s = await getShare(tripId);
+  if (!s || s.ended || !detachers.has(tripId) || !navigator.onLine) return false;
+  let failed = false;
+
+  const out = await getOut(tripId);
+  for (const [id, op] of Object.entries(out)) {
+    try {
+      if (op === 'up' && s.role !== 'viewer') await upload(tripId, s.shareId, id);
+      else if (op === 'del' && s.role !== 'viewer') await takeDown(s.shareId, id);
+      const now = await getOut(tripId);
+      // Unless the choice changed while this was running.
+      if (now[id] === op) {
+        delete now[id];
+        await setOut(tripId, now);
+      }
+    } catch (e) {
+      if (e instanceof FileProblem) {
+        setNote(tripId, id, e.message);
+        const now = await getOut(tripId);
+        delete now[id];
+        await setOut(tripId, now);
+      } else {
+        console.warn('Shared file could not be sent', e);
+        setNote(tripId, id, op === 'up' ? 'Not sent yet: will try again.' : 'Not removed yet: will try again.');
+        failed = true;
+      }
+    }
+  }
+
+  // Fetch files shared by others that a booking here refers to.
+  const trip = await db.trips.get(tripId);
+  if (!trip) return failed;
+  const wanted = new Set(trip.bookings.flatMap((b) => b.attachmentIds));
+  const pending = await getOut(tripId);
+  for (const [id, f] of Object.entries(getLive(tripId).files)) {
+    if (!wanted.has(id) || pending[id] === 'del' || (await db.attachments.get(id))) continue;
+    setLive(tripId, { filesDown: [...getLive(tripId).filesDown, id] });
+    try {
+      await download(tripId, s.shareId, id, f);
+      setNote(tripId, id, '');
+    } catch (e) {
+      console.warn('Shared file could not be downloaded', e);
+      setNote(tripId, id, 'Couldn’t download yet: will try again.');
+      failed = true;
+    } finally {
+      setLive(tripId, { filesDown: getLive(tripId).filesDown.filter((x) => x !== id) });
+    }
+  }
+  return failed;
+}
+
+async function upload(tripId: string, shareId: string, id: string) {
+  const a = await db.attachments.get(id);
+  if (!a) return; // removed from this phone meanwhile
+  const blob = shouldShrink(a.type, a.size) ? await resizeImage(a.blob, 2400, 0.9) : a.blob;
+  const live = getLive(tripId);
+  const others = Object.entries(live.files).reduce((n, [fid, f]) => (fid === id ? n : n + f.size), 0);
+  const problem = shareProblem(blob.size, others);
+  if (problem) throw new FileProblem(problem);
+
+  const key = await tripKey(shareId, true);
+  const parts = splitParts(await lock(key, new Uint8Array(await blob.arrayBuffer())));
+  if (parts.length > MAX_PARTS) throw new FileProblem('Too big to share (over 5 MB). It stays on this phone.');
+  for (let n = 0; n < parts.length; n++) await setDoc(partRef(shareId, id, n), { b: Bytes.fromUint8Array(parts[n]) });
+  // The file's entry goes last, so others only see it once every part is there.
+  await setDoc(fileRef(shareId, id), {
+    meta: Bytes.fromUint8Array(await lockMeta(key, { name: a.name, type: blob.type || a.type })),
+    parts: parts.length,
+    size: blob.size,
+    by: uid,
+    at: Date.now(),
+  });
+}
+
+async function takeDown(shareId: string, id: string) {
+  const snap = await getDoc(fileRef(shareId, id));
+  const n = snap.exists() ? Math.min(MAX_PARTS, Number(snap.data().parts) || MAX_PARTS) : MAX_PARTS;
+  if (snap.exists()) await deleteDoc(fileRef(shareId, id));
+  await deleteRefs(Array.from({ length: n }, (_, i) => partRef(shareId, id, i)));
+}
+
+async function download(tripId: string, shareId: string, id: string, f: SharedFile) {
+  const key = await tripKey(shareId, false);
+  const snap = await getDoc(fileRef(shareId, id));
+  if (!snap.exists()) return; // taken down meanwhile
+  const d = snap.data();
+  const count = Math.min(MAX_PARTS, Number(d.parts) || f.parts);
+  const parts = await Promise.all(
+    Array.from({ length: count }, async (_, n) => {
+      const p = await getDoc(partRef(shareId, id, n));
+      const b = p.data()?.b;
+      if (!(b instanceof Bytes)) throw new Error('A part of the file is missing');
+      return b.toUint8Array();
+    }),
+  );
+  const plain = await unlock(key, joinParts(parts));
+  const meta = await unlockMeta(key, (d.meta as Bytes).toUint8Array());
+  await db.transaction('rw', db.attachments, async () => {
+    if (await db.attachments.get(id)) return;
+    await db.attachments.put({
+      id, tripId, name: meta.name, type: meta.type, size: plain.length,
+      blob: new Blob([plain as BlobPart], { type: meta.type }), createdAt: Date.now(),
+    });
+  });
+}
+
+/** Delete documents in batches (Firestore allows 500 per batch). */
+async function deleteRefs(refs: DocumentReference[]) {
+  for (let i = 0; i < refs.length; i += 400) {
+    const b = writeBatch(fs);
+    for (const r of refs.slice(i, i + 400)) b.delete(r);
+    await b.commit();
+  }
+}
+
+/** Every shared file and the key (when the owner stops sharing the trip). */
+async function deleteAllFiles(shareId: string) {
+  const all = await getDocs(collection(fs, 'shares', shareId, 'files'));
+  const refs: DocumentReference[] = [];
+  all.forEach((d) => {
+    const n = Math.min(MAX_PARTS, Number(d.data().parts) || MAX_PARTS);
+    for (let i = 0; i < n; i++) refs.push(partRef(shareId, d.id, i));
+    refs.push(d.ref);
+  });
+  refs.push(secretRef(shareId));
+  await deleteRefs(refs);
+  keys.delete(shareId);
 }
 
 /* ---------- owner actions ---------- */
@@ -376,6 +622,8 @@ export async function stopSharing(tripId: string) {
   if (!s) return;
   detach(tripId);
   if (s.role === 'owner' && !s.ended) {
+    // Shared files first, while this phone is still the owner in the rules.
+    await deleteAllFiles(s.shareId);
     const b = writeBatch(fs);
     for (const sub of ['sections', 'requests']) {
       const all = await getDocs(collection(fs, 'shares', s.shareId, sub));
