@@ -10,7 +10,7 @@ import { locateDay, needsLookup, offerStopPins, pinStop } from './locate';
 import { AddPinButton } from '../../ui/pins';
 import type { Leg, PlaceCategory, Trip } from '../../model/schema';
 import { LegPicker, LegSummary } from './LegPicker';
-import { KINDS } from '../../logic/transport';
+import { KINDS, legKind } from '../../logic/transport';
 import { blankLeg, setStopDone } from '../../logic/stops';
 import { fmtDate, localToday } from '../../model/util';
 import { updateTrip } from '../../db/trips';
@@ -152,16 +152,16 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                       <li class="leg" aria-label={`Travel to ${next.name}`}>
                         {(compact || (s.done && next.done)) && legOpen !== k ? (
                           // Folded: one short line, or nothing if no way has been chosen.
-                          l && (l.choice || l.mode || l.duration) ? (
+                          l && (legKind(l) || l.mode || l.duration) ? (
                             <span class="leg-mini">
-                              {l.choice && <span aria-hidden="true">{KINDS[l.choice].icon}</span>} {l.mode} {l.duration && fmtDur(l.duration)}
+                              {legKind(l) && <span aria-hidden="true">{KINDS[legKind(l) || 'walk'].icon}</span>} {l.mode} {l.duration && fmtDur(l.duration)}
                             </span>
                           ) : null
                         ) : legOpen === k ? (
                           <LegPicker from={s} to={next} leg={l ?? blankLeg()} onChange={(x) => saveLeg(k, x)} onClose={() => setLegOpen(null)} />
                         ) : l && (l.mode || l.duration || l.how.length || l.travelMode) ? (
                           <>
-                            {l.choice && <span aria-hidden="true">{KINDS[l.choice].icon}</span>}
+                            {legKind(l) && <span aria-hidden="true">{KINDS[legKind(l) || 'walk'].icon}</span>}
                             {l.mode && <b>{l.mode}</b>}
                             {l.duration && <span>{fmtDur(l.duration)}</span>}
                             {leave !== null && <span class="leave">Leave by {fmtClock(leave)}</span>}

@@ -8,7 +8,7 @@ import { locateAndOffer, needsLookup, pinFromText, stopQuery } from './locate';
 import { LinkPinNote, askForPin, linkWithoutPin } from '../../ui/pins';
 import { blankLeg, dayEnds, endsAtHotel, hotelStop, sortOrderByTime } from '../../logic/stops';
 import { LegPicker, LegSummary } from './LegPicker';
-import { KINDS } from '../../logic/transport';
+import { KINDS, kindFromText, legKind } from '../../logic/transport';
 import { TimeField, placesByType } from './QuickStop';
 import { CAT_EMOJI } from '../places/Places';
 import { CATEGORY_LABEL } from '../../logic/itinerary';
@@ -289,7 +289,7 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
                     <button type="button" class="lp-open" onClick={() => setLegOpen(r.stop.id)} aria-label={`Ways to get to ${rows[i + 1].stop.name}`}>
                       {r.leg.choice ? (
                         <>
-                          <span aria-hidden="true">{KINDS[r.leg.choice].icon}</span>
+                          <span aria-hidden="true">{KINDS[legKind(r.leg) || r.leg.choice].icon}</span>
                           <b>{r.leg.mode || KINDS[r.leg.choice].label}</b>
                           {r.leg.duration && <span>{r.leg.duration}</span>}
                           <span class="lp-label">· Change</span>
@@ -304,7 +304,7 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
                 <details open={!!(r.howText || ((r.leg.mode || r.leg.duration) && !r.leg.choice))}>
                 <summary>Type the details yourself</summary>
                 <div class="row2">
-                  <div class="field"><label for={`lg-m-${i}`}>How</label><input id={`lg-m-${i}`} type="text" placeholder="Walk, Train, Bus…" value={r.leg.mode} onInput={(e) => setLeg(i, { mode: e.currentTarget.value })} /></div>
+                  <div class="field"><label for={`lg-m-${i}`}>How</label><input id={`lg-m-${i}`} type="text" placeholder="Walk, Train, Bus…" value={r.leg.mode} onInput={(e) => { const v = e.currentTarget.value; const k = kindFromText(v); setLeg(i, k ? { mode: v, choice: k } : { mode: v }); }} /></div>
                   <div class="field"><label for={`lg-d-${i}`}>How long</label><input id={`lg-d-${i}`} type="text" placeholder="~10 min" value={r.leg.duration} onInput={(e) => setLeg(i, { duration: e.currentTarget.value })} /></div>
                 </div>
                 <div class="field">

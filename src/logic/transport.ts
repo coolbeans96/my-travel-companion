@@ -99,3 +99,22 @@ export function toggleShortlist(leg: Leg, kind: TransportKind): Leg {
   const list = leg.shortlist ?? [];
   return { ...leg, shortlist: list.includes(kind) ? list.filter((k) => k !== kind) : [...list, kind] };
 }
+
+const NAMED: [RegExp, TransportKind][] = [
+  [/\b(walk|walking|on foot)\b/i, 'walk'],
+  [/\b(taxi|cab|uber|grab|ride-?hail)\b/i, 'taxi'],
+  [/\b(cycle|cycling|bike|bicycle)\b/i, 'cycle'],
+  [/\b(drive|driving|car|rental car|hire car)\b/i, 'drive'],
+  [/\b(bus|shuttle|coach|train|rail|jr|subway|metro|tram|streetcar|ferry|monorail|transit|limited express|rapid)\b/i, 'transit'],
+];
+
+/** The way a leg's "How" text names (Walk, Bus, Taxi…), or '' when it names none or several. */
+export function kindFromText(text: string): TransportKind | '' {
+  const found = new Set(NAMED.filter(([re]) => re.test(text)).map(([, k]) => k));
+  return found.size === 1 ? [...found][0] : '';
+}
+
+/** A leg's icon kind: what its "How" text says, or else the way picked for it. */
+export function legKind(l: Pick<Leg, 'mode' | 'choice'>): TransportKind | '' {
+  return kindFromText(l.mode) || l.choice;
+}
