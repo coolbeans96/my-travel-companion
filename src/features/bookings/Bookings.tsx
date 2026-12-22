@@ -15,6 +15,20 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const [editing, setEditing] = useState<string | null>(opened);
   const [fresh, setFresh] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'todo'>('all');
+  // Compact: one line per booking, tap one to open it. Remembered on this phone.
+  const [compact, setCompact] = useState(() => localStorage.getItem('tc.compactBookings') === 'on');
+  const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
+  const toggleCompact = () => {
+    setCompact(!compact);
+    setUnfolded(new Set());
+    try { localStorage.setItem('tc.compactBookings', compact ? 'off' : 'on'); } catch { /* fine */ }
+  };
+  const toggleOne = (id: string) => {
+    const next = new Set(unfolded);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setUnfolded(next);
+  };
   const sum = bookingSummary(trip);
   const list = sortBookings(trip).filter((b) => filter === 'all' || b.status === 'todo');
 
@@ -49,6 +63,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
           <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>{sum.booked} booked</button>
           {sum.todo > 0 && <button type="button" class="r" aria-pressed={filter === 'todo'} onClick={() => setFilter(filter === 'todo' ? 'all' : 'todo')}>{sum.todo} still to book</button>}
           {sum.missingRef > 0 && <span>{sum.missingRef} missing a reference</span>}
+          <button type="button" class="btn compact-btn" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>
         </div>
       )}
       {!trip.bookings.length ? (
@@ -57,7 +72,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
           <button type="button" class="primary" onClick={add}>Add your first booking</button>
         </div>
       ) : (
-        <div class="bgrid">
+        <div class={`bgrid${compact ? ' compact' : ''}`}>
           {list.map((b) =>
             editing === b.id ? (
               <BookingEditor
@@ -75,7 +90,14 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
                 }}
               />
             ) : (
-              <BookingCard key={b.id} trip={trip} b={b} onEdit={() => setEditing(b.id)} />
+              <BookingCard
+                key={b.id}
+                trip={trip}
+                b={b}
+                onEdit={() => setEditing(b.id)}
+                folded={compact && !unfolded.has(b.id)}
+                onToggle={compact ? () => toggleOne(b.id) : undefined}
+              />
             ),
           )}
         </div>
@@ -85,7 +107,8 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   );
 }
 
-export function BookingCard({ trip, b, onEdit }: { trip: Trip; b: Booking; onEdit: () => void }) {
+/** With `onToggle`, tapping the coloured top line folds the card again; `folded` shows only that line and the name. */
+export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { trip: Trip; b: Booking; onEdit: () => void; folded?: boolean; onToggle?: () => void }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(b.ref);
@@ -95,16 +118,37 @@ export function BookingCard({ trip, b, onEdit }: { trip: Trip; b: Booking; onEdi
     }
   };
   const dayNums = b.dayIds.map((id) => trip.days.findIndex((d) => d.id === id) + 1).filter((n) => n > 0);
+  const when = [b.kind, b.dateLine].filter(Boolean).join(' · ') || (dayNums.length ? `Day ${dayNums.join(', ')}` : 'Whole trip');
+  const badge = <span class={`badge ${b.status === 'todo' ? 'todo' : 'ok'}`}>{b.status === 'todo' ? 'TO BOOK' : 'BOOKED'}</span>;
+  const top = (
+    <>
+      <span aria-hidden="true">{kindIcon(b.kind || b.title)}</span>
+      <span>{when}</span>
+    </>
+  );
+  if (folded)
+    return (
+      <article class={`bk ${b.status} folded`} id={'bk-' + b.id}>
+        <button type="button" class="bk-fold" aria-expanded="false" onClick={onToggle}>
+          <span class="bk-top">{top}</span>
+          <span class="bk-name">{b.title}{badge}</span>
+        </button>
+      </article>
+    );
   return (
     <article class={`bk ${b.status}`} id={'bk-' + b.id} aria-labelledby={'bkt-' + b.id}>
-      <div class="bk-top">
-        <span aria-hidden="true">{kindIcon(b.kind || b.title)}</span>
-        <span>{[b.kind, b.dateLine].filter(Boolean).join(' · ') || (dayNums.length ? `Day ${dayNums.join(', ')}` : 'Whole trip')}</span>
-      </div>
+      {onToggle ? (
+        <button type="button" class="bk-top bk-toggle" aria-expanded="true" aria-label={`Fold ${b.title}`} onClick={onToggle}>
+          {top}
+          <span class="fold-mark" aria-hidden="true">▴</span>
+        </button>
+      ) : (
+        <div class="bk-top">{top}</div>
+      )}
       <div class="bk-main">
         <h3 id={'bkt-' + b.id}>
           {b.title}
-          <span class={`badge ${b.status === 'todo' ? 'todo' : 'ok'}`}>{b.status === 'todo' ? 'TO BOOK' : 'BOOKED'}</span>
+          {badge}
         </h3>
         {b.details && <p>{b.details}</p>}
         {b.seat && <p class="more">Seat, room or terminal: <b>{b.seat}</b></p>}

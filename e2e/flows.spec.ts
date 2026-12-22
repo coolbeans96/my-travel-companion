@@ -99,3 +99,30 @@ test('works offline after the first visit', async ({ page, context }) => {
   await page.goto('./' + T + 'itinerary/1');
   await expect(page.locator('li.stop').first()).toBeVisible();
 });
+
+test('bookings fold into a compact list and open one at a time', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'bookings');
+  const cards = page.locator('article.bk');
+  const total = await cards.count();
+  expect(total).toBeGreaterThan(1);
+
+  await page.getByRole('button', { name: 'Compact' }).click();
+  await expect(page.locator('article.bk.folded')).toHaveCount(total);
+  await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0);
+
+  await page.locator('.bk-fold').first().click();
+  await expect(page.locator('article.bk.folded')).toHaveCount(total - 1);
+  await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(1);
+  await page.getByRole('button', { name: /^Fold / }).click();
+  await expect(page.locator('article.bk.folded')).toHaveCount(total);
+
+  // Remembered on this phone.
+  await page.reload();
+  await expect(page.locator('article.bk.folded')).toHaveCount(total);
+  await page.getByRole('button', { name: 'Show details' }).click();
+  await expect(page.locator('article.bk.folded')).toHaveCount(0);
+  await noSideScroll(page);
+  await errs.check();
+});

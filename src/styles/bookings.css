@@ -51,3 +51,11 @@ dialog.viewer .ghost { background: #fff; color: #111; border-color: #ccc; min-wi
 .filelist .file-info { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; min-width: 0; }
 .share-file { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .share-file .chip { min-height: 36px; }
+
+/* Compact: one line per booking; tap to open it, tap the top line to fold it again */
+.summary .compact-btn { margin-left: auto; background: transparent; border-color: var(--line); }
+.bgrid.compact { gap: 8px; }
+.bk-fold { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.bk-name { display: block; padding: 10px 16px; font-size: 17px; font-weight: 800; line-height: 1.3; }
+.bk-toggle { width: 100%; border: 0; font: inherit; font-size: 13px; text-align: left; cursor: pointer; min-height: 40px; }
+.bk-toggle .fold-mark { margin-left: auto; font-size: 14px; }
