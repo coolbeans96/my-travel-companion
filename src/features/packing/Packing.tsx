@@ -6,6 +6,7 @@ import { confirmDialog, toast } from '../../ui/dialogs';
 import {
   addCategory, categorySuggestions, forgetCategory, fullyPacked, isPacked, needs, newPackingItem,
   packProgress, rememberCategory, removeCategory, renameCategory, setPacked, sharedPacker, splitNames,
+  bagName, bagOf, setBag, tidyBags,
 } from '../../logic/packing';
 
 const whoKey = (tripId: string) => 'tc.packwho.' + tripId;
@@ -125,6 +126,15 @@ function Row({ trip, k, who, onToggle, onEdit }: { trip: Trip; k: PackingItem; w
   // Someone else packed this shared item: shown as done, but only they can untick it.
   const byOther = !!solo && !!packerId && packerId !== solo;
   const boxId = `pk-${k.id}`;
+  const hasBags = trip.packing.bags.length > 0;
+  // Everyone's list, own items: each person picks a bag on their own list; here it's just shown.
+  const inBags = each
+    .map((t) => {
+      const b = trip.packing.bags.find((x) => x.id === bagOf(k, t.id));
+      return b ? (each.length > 1 ? `${t.name}: ${bagName(trip, b)}` : bagName(trip, b)) : '';
+    })
+    .filter(Boolean)
+    .join(' · ');
   // On everyone's list the packer's name is on the tick itself, so the note just says Shared.
   const sharedNote = k.shared && <small class="shared">{!packer ? 'Shared · one person packs it for everyone' : solo ? `Shared · ${packer} has it` : 'Shared'}</small>;
   return (
@@ -137,15 +147,19 @@ function Row({ trip, k, who, onToggle, onEdit }: { trip: Trip; k: PackingItem; w
         <span class="tick" aria-hidden="true">{done ? '✅' : ''}</span>
       )}
       {solo ? (
-        <label class="t" for={boxId}>
-          <b>{k.name}</b>
-          {sharedNote}
-          {forSome && !who && <small>For {names}</small>}
-        </label>
+        <div class="t">
+          <label for={boxId}>
+            <b>{k.name}</b>
+            {sharedNote}
+            {forSome && !who && <small>For {names}</small>}
+          </label>
+          {hasBags && <BagPick trip={trip} k={k} tid={solo} />}
+        </div>
       ) : (
         <div class="t">
           <b>{k.name}</b>
           {sharedNote}
+          {hasBags && (k.shared ? <BagPick trip={trip} k={k} tid="" /> : inBags && <small class="pk-inbags">🧳 {inBags}</small>)}
           {k.shared && packerId ? (
             <div class="pk-ticks">
               <label class="pk-tick on">
@@ -167,6 +181,23 @@ function Row({ trip, k, who, onToggle, onEdit }: { trip: Trip; k: PackingItem; w
       )}
       <button type="button" class="btn iconish" aria-label={`Edit ${k.name}`} onClick={onEdit}>✎</button>
     </li>
+  );
+}
+
+/** Which bag an item goes in: a small picker that looks like a tag. */
+function BagPick({ trip, k, tid }: { trip: Trip; k: PackingItem; tid: string }) {
+  const cur = bagOf(k, tid);
+  const many = trip.travellers.length > 1;
+  const owners = trip.travellers.filter((p) => trip.packing.bags.some((b) => b.travellerId === p.id));
+  const pick = (bagId: string) =>
+    updateTrip(trip.id, (t) => { t.packing.items = t.packing.items.map((x) => (x.id === k.id ? setBag(x, tid, bagId) : x)); });
+  const opts = (ownerId: string) =>
+    trip.packing.bags.filter((b) => b.travellerId === ownerId).map((b) => <option key={b.id} value={b.id}>{bagName(trip, b)}</option>);
+  return (
+    <select class={`pk-bag${cur ? ' set' : ''}`} aria-label={`Which bag ${k.name} goes in`} value={cur} onChange={(e) => void pick(e.currentTarget.value)}>
+      <option value="">{cur ? 'No bag yet' : '+ Bag'}</option>
+      {many ? owners.map((p) => <optgroup key={p.id} label={`${p.name}’s bags`}>{opts(p.id)}</optgroup>) : owners.flatMap((p) => opts(p.id))}
+    </select>
   );
 }
 
@@ -199,6 +230,10 @@ function ItemEditor({ trip, item, onDone }: { trip: Trip; item: PackingItem; onD
       k.shared = shared && k.travellerIds.length > 1;
       k.packedBy = k.packedBy.filter((id) => k.travellerIds.includes(id));
       if (k.shared) k.packedBy = k.packedBy.slice(0, 1);
+      // Bag choices follow who needs it, and a shared item keeps one bag.
+      const tidy = tidyBags({ ...k }, null);
+      if (tidy.bagIds) k.bagIds = tidy.bagIds;
+      else delete k.bagIds;
     });
     toast('Saved');
     onDone();

@@ -372,6 +372,8 @@ export function normalizeTrip(input: unknown): Trip {
           travellerIds: who,
           shared: bool(k.shared),
           packedBy: strs(k.packedBy).filter((t) => who.includes(t)),
+          // Checked against the bags below, once they are read.
+          ...(isObj(k.bagIds) ? { bagIds: k.bagIds as Record<string, string> } : {}),
         };
       }),
       'k',
@@ -411,6 +413,15 @@ export function normalizeTrip(input: unknown): Trip {
     ),
   };
   for (const k of packing.items) if (!packing.categories.includes(k.category)) packing.categories.push(k.category);
+  // Which bag each item goes in: only people who need it ('' for a shared item), only bags that exist.
+  const bagIds = new Set(packing.bags.map((b) => b.id));
+  for (const k of packing.items) {
+    const src = k.bagIds ?? {};
+    delete k.bagIds;
+    const keys = k.shared ? [''] : k.travellerIds;
+    const kept = Object.fromEntries(keys.flatMap((t) => (typeof src[t] === 'string' && bagIds.has(src[t]) ? [[t, src[t]]] : [])));
+    if (Object.keys(kept).length) k.bagIds = kept;
+  }
 
   const expenseCategories = Array.isArray(raw.expenseCategories)
     ? dedupeIds(

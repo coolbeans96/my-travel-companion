@@ -1,5 +1,6 @@
-import type { PackingItem, Trip } from '../model/schema';
+import type { Bag, PackingItem, Trip } from '../model/schema';
 import { DEFAULT_PACKING_CATEGORIES } from '../model/factory';
+import { BAG_LABEL } from './luggage';
 import { newId } from '../model/util';
 
 /*
@@ -43,6 +44,64 @@ export function setPacked(k: PackingItem, tid: string, on: boolean): PackingItem
 
 /** Who packed a shared item for everyone ('' while nobody has). */
 export const sharedPacker = (k: PackingItem) => (k.shared ? (k.packedBy[0] ?? '') : '');
+
+/*
+ * Which bag an item goes in. Each person who needs it can pick their own bag;
+ * a shared item has one bag for everyone, kept under the key ''.
+ */
+export const bagKey = (k: PackingItem, tid: string) => (k.shared ? '' : tid);
+export const bagOf = (k: PackingItem, tid: string) => k.bagIds?.[bagKey(k, tid)] ?? '';
+
+/** Set (or clear, with '') the bag for one person, or for everyone on a shared item. */
+export function setBag(k: PackingItem, tid: string, bagId: string): PackingItem {
+  const next = { ...k.bagIds };
+  if (bagId) next[bagKey(k, tid)] = bagId;
+  else delete next[bagKey(k, tid)];
+  return tidyBags({ ...k, bagIds: next }, null);
+}
+
+/**
+ * Keep bag choices in step with the item: only people who need it, one bag
+ * for a shared item, only bags that still exist. Left out when empty.
+ * Pass bagIds = null to skip the "still exists" check.
+ */
+export function tidyBags(k: PackingItem, bagIds: Set<string> | null): PackingItem {
+  const src = k.bagIds ?? {};
+  const out: Record<string, string> = {};
+  const ok = (b: unknown): b is string => typeof b === 'string' && !!b && (!bagIds || bagIds.has(b));
+  if (k.shared) {
+    // Turning an item into a shared one keeps the first bag anyone picked.
+    const first = [src[''], ...k.travellerIds.map((t) => src[t])].find(ok);
+    if (first) out[''] = first;
+  } else {
+    for (const t of k.travellerIds) if (ok(src[t])) out[t] = src[t];
+  }
+  const { bagIds: _drop, ...rest } = k;
+  return Object.keys(out).length ? { ...rest, bagIds: out } : rest;
+}
+
+/** A bag's name for lists and pickers: its own name, or "Ana’s cabin bag". */
+export function bagName(trip: Trip, b: Bag): string {
+  if (b.name) return b.name;
+  const kind = BAG_LABEL[b.kind];
+  const owner = trip.travellers.find((t) => t.id === b.travellerId)?.name;
+  const same = trip.packing.bags.filter((x) => x.travellerId === b.travellerId && x.kind === b.kind && !x.name);
+  const n = same.length > 1 ? ` ${same.indexOf(b) + 1}` : '';
+  return trip.travellers.length > 1 && owner ? `${owner}’s ${kind.toLowerCase()}${n}` : `${kind}${n}`;
+}
+
+/** What's packed in a bag: item names, with whose it is when it isn't the bag owner's. */
+export function bagContents(trip: Trip, b: Bag): { id: string; name: string }[] {
+  const out: { id: string; name: string }[] = [];
+  for (const k of trip.packing.items) {
+    for (const [key, bid] of Object.entries(k.bagIds ?? {})) {
+      if (bid !== b.id) continue;
+      const whose = key && key !== b.travellerId ? trip.travellers.find((t) => t.id === key)?.name : '';
+      out.push({ id: `${k.id}-${key}`, name: whose ? `${k.name} (${whose}’s)` : k.name });
+    }
+  }
+  return out;
+}
 
 /** "socks, hat, gloves" → three names; blanks and repeats dropped. */
 export function splitNames(text: string): string[] {

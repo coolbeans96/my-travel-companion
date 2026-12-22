@@ -11,6 +11,7 @@ import { openViewer } from '../../ui/Viewer';
 import {
   BAG_KINDS, BAG_LABEL, bookingText, checkBags, describeAllowance, isFlight, parseAllowance, roomLeft, type FoundAllowance,
 } from '../../logic/luggage';
+import { bagContents, tidyBags } from '../../logic/packing';
 
 const save = (tripId: string, fn: (t: Trip) => void) => updateTrip(tripId, (t) => { fn(t); });
 
@@ -76,6 +77,7 @@ function BagRow({ trip, b }: { trip: Trip; b: Bag }) {
   };
   const label = b.name || BAG_LABEL[b.kind];
   const photoUrl = useAttachmentUrl(b.photoId || null);
+  const inside = bagContents(trip, b);
 
   const addPhoto = async () => {
     const f = await pickFile('image/*');
@@ -97,7 +99,12 @@ function BagRow({ trip, b }: { trip: Trip; b: Bag }) {
   };
   const removeBag = async () => {
     if (!(await confirmDialog(`Remove ${label}?`, <p>Its weight{b.photoId ? ' and photo' : ''} will be removed too.</p>, 'Remove', true))) return;
-    await save(trip.id, (t) => { t.packing.bags = t.packing.bags.filter((x) => x.id !== b.id); });
+    await save(trip.id, (t) => {
+      t.packing.bags = t.packing.bags.filter((x) => x.id !== b.id);
+      // Items that were in it go back to "no bag yet".
+      const left = new Set(t.packing.bags.map((x) => x.id));
+      t.packing.items = t.packing.items.map((k) => tidyBags(k, left));
+    });
     if (b.photoId) await deleteAttachment(b.photoId);
   };
 
@@ -136,6 +143,12 @@ function BagRow({ trip, b }: { trip: Trip; b: Bag }) {
         )}
         <button type="button" class="link danger-link" onClick={removeBag}>Remove bag</button>
       </div>
+      {inside.length > 0 && (
+        <details class="lg-inside">
+          <summary>Inside: {inside.length} item{inside.length === 1 ? '' : 's'}</summary>
+          <ul>{inside.map((x) => <li key={x.id}>{x.name}</li>)}</ul>
+        </details>
+      )}
     </li>
   );
 }

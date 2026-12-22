@@ -203,6 +203,12 @@ export interface PackingItem {
   shared: boolean;
   /** Travellers who have packed it. */
   packedBy: Id[];
+  /**
+   * Which bag it goes in, per person who needs it (traveller id → bag id).
+   * A shared item has one bag for everyone, under the key ''. Any bag on
+   * the trip may be used, so Ana can pack Ben's jacket. Left out when empty.
+   */
+  bagIds?: Record<Id, Id>;
 }
 
 export type BagKind = 'checked' | 'cabin' | 'personal';
