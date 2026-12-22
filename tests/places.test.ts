@@ -23,9 +23,9 @@ describe('coordinates from links', () => {
     expect(
       coordsFromText('https://www.google.com/maps/place/X/@38.70,-9.10,15z/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d38.7139!4d-9.1335'),
     ).toEqual({ lat: 38.7139, lng: -9.1335 });
-    expect(coordsFromText('https://maps.google.com/?q=43.0687,141.3508')).toEqual({ lat: 43.0687, lng: 141.3508 });
-    expect(coordsFromText('https://www.google.com/maps/search/43.0687,+141.3508')).toEqual({ lat: 43.0687, lng: 141.3508 });
-    expect(coordsFromText(' 43.0687, 141.3508 ')).toEqual({ lat: 43.0687, lng: 141.3508 });
+    expect(coordsFromText('https://maps.google.com/?q=38.7139,-9.1394')).toEqual({ lat: 38.7139, lng: -9.1394 });
+    expect(coordsFromText('https://www.google.com/maps/search/38.7139,+-9.1394')).toEqual({ lat: 38.7139, lng: -9.1394 });
+    expect(coordsFromText(' 38.7139, -9.1394 ')).toEqual({ lat: 38.7139, lng: -9.1394 });
   });
 
   it('returns null for short links and nonsense', () => {

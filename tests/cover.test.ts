@@ -4,7 +4,7 @@ import { isOwnCover } from '../src/db/trips';
 
 describe('default cover drawings', () => {
   it('picks a drawing from the trip name', () => {
-    expect(defaultCover({ name: 'Hokkaido in the snow', subtitle: '' })).toBe('mountains');
+    expect(defaultCover({ name: 'A week in the snow', subtitle: '' })).toBe('mountains');
     expect(defaultCover({ name: 'Swiss Alps', subtitle: '' })).toBe('mountains');
     expect(defaultCover({ name: 'Bali', subtitle: 'beaches and temples' })).toBe('coast');
     expect(defaultCover({ name: 'Tokyo, Kyoto, Osaka', subtitle: '' })).toBe('city');
