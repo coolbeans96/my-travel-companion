@@ -8,6 +8,8 @@
   --blue2: light-dark(#1d4e89, #8fb7e8);
   --red: light-dark(#c8302a, #ff6d61);
   --red-solid: light-dark(#c8302a, #cc3b32);
+  /* Main buttons (Save, Add…). Red is kept for Delete and other actions that remove things. */
+  --action: light-dark(#1d4e89, #2f6db3);
   --snow: light-dark(#eef3f8, #16202b);
   --line: light-dark(#d9e2ec, #263343);
   --card: light-dark(#ffffff, #121b25);
@@ -126,9 +128,9 @@ textarea { resize: vertical; min-height: 64px; }
 .ok-msg { color: var(--ok-ink); font-weight: 700; }
 
 /* Buttons */
-.primary { min-height: 44px; padding: 10px 18px; border-radius: 10px; border: 0; background: var(--red-solid); color: #fff; font-weight: 700; white-space: nowrap; }
+.primary { min-height: 44px; padding: 10px 18px; border-radius: 10px; border: 0; background: var(--action); color: #fff; font-weight: 700; white-space: nowrap; }
 .ghost { min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-weight: 600; }
-.danger { min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--red); background: var(--card); color: var(--red); font-weight: 700; }
+.danger { min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--red-solid); color: #fff; font-weight: 700; }
 .btn, .links a { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--snow); text-decoration: none; color: var(--ink); font-size: 15px; font-weight: 600; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .x { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--mute); font-size: 22px; line-height: 1; }
