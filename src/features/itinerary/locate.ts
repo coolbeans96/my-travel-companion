@@ -2,6 +2,8 @@ import type { Day, GeoPin, Stop, Trip } from '../../model/schema';
 import { getTrip, updateTrip } from '../../db/trips';
 import { coordsFromText, readMapText } from '../../logic/places';
 import { geocode, type Near } from '../../ui/geocode';
+import { offerPins, type LatLng } from '../../ui/pins';
+import { toast } from '../../ui/dialogs';
 
 /** What a stop is looked up by: a pasted link's place name, the search text, or the stop's name. */
 export function stopQuery(s: Stop): string {
@@ -34,17 +36,18 @@ const running = new Set<string>();
  * Look up every stop of a day that needs it, one a second, saving each
  * result as it comes. Returns how many were found and how many weren't.
  */
-export async function locateDay(tripId: string, dayId: string): Promise<{ found: number; missed: string[] }> {
+export async function locateDay(tripId: string, dayId: string): Promise<{ found: number; missed: string[]; missedIds: string[] }> {
   const key = tripId + dayId;
-  if (running.has(key)) return { found: 0, missed: [] };
+  if (running.has(key)) return { found: 0, missed: [], missedIds: [] };
   running.add(key);
   try {
     const trip = await getTrip(tripId);
     const day = trip?.days.find((d) => d.id === dayId);
-    if (!trip || !day) return { found: 0, missed: [] };
+    if (!trip || !day) return { found: 0, missed: [], missedIds: [] };
     const near = dayCentre(trip, day);
     let found = 0;
     const missed: string[] = [];
+    const missedIds: string[] = [];
     for (const s of day.stops.filter(needsLookup)) {
       const q = stopQuery(s);
       // Add the base city when the name alone is vague ("Central Station").
@@ -53,6 +56,7 @@ export async function locateDay(tripId: string, dayId: string): Promise<{ found:
       if (!hit && withBase !== q) hit = await geocode(q, near);
       if (!hit) {
         missed.push(s.name);
+        missedIds.push(s.id);
         continue;
       }
       found++;
@@ -62,8 +66,40 @@ export async function locateDay(tripId: string, dayId: string): Promise<{ found:
         if (st && stopQuery(st) === q && !st.geo?.manual) st.geo = { lat: +hit!.lat.toFixed(6), lng: +hit!.lng.toFixed(6), query: q, manual: false };
       });
     }
-    return { found, missed };
+    return { found, missed, missedIds };
   } finally {
     running.delete(key);
   }
+}
+
+/** Pin a stop by hand. Its link and name stay as they are. */
+export async function pinStop(tripId: string, dayId: string, stopId: string, c: LatLng) {
+  await updateTrip(tripId, (t) => {
+    const s = t.days.find((d) => d.id === dayId)?.stops.find((x) => x.id === stopId);
+    if (s) s.geo = { lat: c.lat, lng: c.lng, query: stopQuery(s), manual: true };
+  });
+}
+
+/** Search text for Google Maps: the stop's name, with the day's base city when that helps. */
+const stopSearch = (s: Stop, day: Day | undefined) =>
+  day?.base && !s.name.toLowerCase().includes(day.base.toLowerCase()) ? `${s.name}, ${day.base}` : s.name;
+
+/** After stops weren't found by name: say so, and offer to pin them by hand. */
+export async function offerStopPins(tripId: string, dayId: string, stopIds: string[]) {
+  const trip = await getTrip(tripId);
+  const day = trip?.days.find((d) => d.id === dayId);
+  const stops = (day?.stops ?? []).filter((s) => stopIds.includes(s.id) && !s.geo);
+  const added = await offerPins(stops.map((s) => ({ name: s.name, search: stopSearch(s, day), save: (c) => pinStop(tripId, dayId, s.id, c) })));
+  if (added) toast(added === 1 ? 'Pin added' : `${added} pins added`);
+}
+
+/** Look up a day's new stops in the background, then prompt for any not found. */
+export function locateAndOffer(tripId: string, dayId: string) {
+  if (!navigator.onLine) return;
+  locateDay(tripId, dayId)
+    .then(({ found, missedIds }) => {
+      if (missedIds.length) return offerStopPins(tripId, dayId, missedIds);
+      if (found) toast(found === 1 ? 'Added to the map' : `${found} stops added to the map`);
+    })
+    .catch(() => toast('Couldn’t reach OpenStreetMap to place stops on the map.'));
 }

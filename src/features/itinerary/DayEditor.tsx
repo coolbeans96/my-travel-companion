@@ -4,16 +4,20 @@ import { fmtDate, newId, safeUrl } from '../../model/util';
 import { updateTrip } from '../../db/trips';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { coordsFromText } from '../../logic/places';
-import { locateDay, needsLookup, pinFromText } from './locate';
-import { blankLeg, sortOrderByTime } from '../../logic/stops';
+import { locateAndOffer, needsLookup, pinFromText, stopQuery } from './locate';
+import { LinkPinNote, askForPin, linkWithoutPin } from '../../ui/pins';
+import { blankLeg, dayEnds, endsAtHotel, hotelStop, sortOrderByTime } from '../../logic/stops';
 import { LegPicker } from './LegPicker';
+import { TimeField } from './QuickStop';
 
-function StopPinNote({ stop }: { stop: Stop }) {
-  if (coordsFromText(stop.mapQuery)) return <>📍 Location read from the link.</>;
-  if (!stop.geo) return <>Paste a full Google Maps link to pin it exactly; otherwise it’s looked up by name when you save.</>;
-  if (stop.geo.manual) return <>📍 Pinned by you.</>;
-  if (needsLookup(stop)) return <>Name changed: it’ll be looked up again when you save.</>;
-  return <>📍 On the map (found by name). Wrong spot? Drag the pin on the day’s map, or paste a link.</>;
+function StopPinNote({ stop, onAdd }: { stop: Stop; onAdd: () => void }) {
+  if (coordsFromText(stop.mapQuery)) return <p class="hint">📍 Location read from the link.</p>;
+  if (stop.geo?.manual) return <p class="hint">📍 Pinned by you.</p>;
+  if (linkWithoutPin(stop.mapQuery)) return <LinkPinNote text={stop.mapQuery} onAdd={onAdd} />;
+  const add = <button type="button" class="link" onClick={onAdd}>Add the pin yourself</button>;
+  if (!stop.geo) return <p class="hint">It’s looked up by name when you save. To pin it exactly, {add}.</p>;
+  if (needsLookup(stop)) return <p class="hint">Name changed: it’ll be looked up again when you save.</p>;
+  return <p class="hint">📍 On the map (found by name). Wrong spot? {add}.</p>;
 }
 
 const blankStop = (): Stop => ({ id: newId('s'), time: '', name: '', mapQuery: '', notes: '', geo: null });
@@ -77,6 +81,24 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
     reorder(r, x.stop.id);
   };
   const move = (i: number, dir: -1 | 1) => moveTo(i, i + dir);
+  // A day starts at last night's hotel and ends at tonight's, so the first
+  // stop brings them along, and later stops go before the last one.
+  const ends = dayEnds(trip, day.id, f.stay);
+  const addRow = () => {
+    const row = (stop: Stop): Row => ({ stop, leg: blankLeg(), howText: '' });
+    const fresh = row(blankStop());
+    if (!rows.length) {
+      setRows([...(ends.start ? [row(hotelStop(trip, ends.start))] : []), fresh, ...(ends.end ? [row(hotelStop(trip, ends.end))] : [])]);
+      setDirty(true);
+    } else if (endsAtHotel(rows.map((r) => r.stop), f.stay)) {
+      reorder([...rows.slice(0, -1), fresh, rows[rows.length - 1]], fresh.stop.id);
+      return;
+    } else {
+      setRows([...rows, fresh]);
+      setDirty(true);
+    }
+    setTimeout(() => document.getElementById('ed-' + fresh.stop.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+  };
   const timedOrder = sortOrderByTime(rows, (r) => r.stop.time);
   const canSort = timedOrder.some((r, k) => r !== rows[k]);
 
@@ -129,14 +151,7 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
     toast('Day saved');
     onDone();
     // Put new or renamed stops on the map in the background.
-    if (next.stops.some(needsLookup) && navigator.onLine) {
-      locateDay(trip.id, day.id)
-        .then(({ found, missed }) => {
-          if (missed.length) toast(`Couldn’t find ${missed.join(', ')} on the map. Paste a Google Maps link for ${missed.length === 1 ? 'it' : 'them'}.`);
-          else if (found) toast(`${found} stop${found === 1 ? '' : 's'} added to the map`);
-        })
-        .catch(() => toast('Couldn’t reach OpenStreetMap to place stops on the map.'));
-    }
+    if (next.stops.some(needsLookup)) locateAndOffer(trip.id, day.id);
   };
 
   const cancel = async () => {
@@ -183,7 +198,7 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
             ))}
           </div>
           <div class="addrow">
-            <input type="text" value={areaText} placeholder="New area, e.g. Sintra" aria-label="New area name" onInput={(e) => setAreaText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addArea(); } }} />
+            <input type="text" value={areaText} placeholder="e.g. Tokyo: Shibuya, or Nara" aria-label="New area name" onInput={(e) => setAreaText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addArea(); } }} />
             <button type="button" class="ghost" onClick={addArea}>Add area</button>
           </div>
           <p class="hint">Saved places and shopping in these areas show up on this day.</p>
@@ -219,25 +234,29 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
                 </div>
               </div>
               <div class="grid3">
-                <div class="field"><label for={`st-t-${i}`}>Time</label><input id={`st-t-${i}`} type="text" inputMode="text" placeholder="09:30" value={r.stop.time} onInput={(e) => setStop(i, { time: e.currentTarget.value })} /></div>
+                <div class="field"><label for={`st-t-${i}`}>Time</label><TimeField id={`st-t-${i}`} value={r.stop.time} onChange={(v) => setStop(i, { time: v })} /></div>
                 <div class="field"><label for={`st-n-${i}`}>Place</label><input id={`st-n-${i}`} type="text" placeholder="e.g. Sankaku Market" value={r.stop.name} onInput={(e) => setStop(i, { name: e.currentTarget.value })} /></div>
               </div>
               <div class="field">
                 <label for={`st-q-${i}`}>Google Maps search or link (optional)</label>
                 <input id={`st-q-${i}`} type="text" placeholder="Leave empty to search for the place name" value={r.stop.mapQuery} onInput={(e) => setStop(i, { mapQuery: e.currentTarget.value })} aria-describedby={`st-g-${i}`} />
-                <p class="hint" id={`st-g-${i}`}>
-                  <StopPinNote stop={r.stop} />
+                <div id={`st-g-${i}`}>
+                  <StopPinNote
+                    stop={r.stop}
+                    onAdd={async () => {
+                      const name = r.stop.name.trim() || 'this stop';
+                      const c = await askForPin(name, f.base && !name.toLowerCase().includes(f.base.toLowerCase()) ? `${name}, ${f.base}` : name);
+                      if (c) setStop(i, { geo: { ...c, query: stopQuery(r.stop), manual: true } });
+                    }}
+                  />
                   {r.stop.geo && (
-                    <>
-                      {' '}
-                      <button type="button" class="link" onClick={() => setStop(i, { geo: null })}>Look it up again</button>
-                    </>
+                    <button type="button" class="link" onClick={() => setStop(i, { geo: null })}>Remove the pin and look it up again</button>
                   )}
-                </p>
+                </div>
               </div>
               <div class="field"><label for={`st-x-${i}`}>Notes</label><textarea id={`st-x-${i}`} rows={2} value={r.stop.notes} onInput={(e) => setStop(i, { notes: e.currentTarget.value })} /></div>
             </div>
-            {i < rows.length - 1 && (
+            {i < rows.length - 1 && ((r.stop.name.trim() && rows[i + 1].stop.name.trim()) || r.leg.mode || r.leg.duration || r.howText || r.leg.travelMode || r.leg.choice || r.leg.shortlist?.length) && (
               <details class="ed-leg" open={!!(r.leg.mode || r.leg.duration || r.howText || r.leg.shortlist?.length)}>
                 <summary>Getting to stop {i + 2}{r.leg.mode ? `: ${r.leg.mode}` : r.leg.shortlist?.length ? `: ${r.leg.shortlist.length} options shortlisted` : ''}</summary>
                 {rows[i + 1].stop.name.trim() && r.stop.name.trim() && (
@@ -262,7 +281,10 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
             )}
           </div>
         ))}
-        <button type="button" class="ghost" style="margin-bottom:12px" onClick={() => { setRows([...rows, { stop: blankStop(), leg: blankLeg(), howText: '' }]); setDirty(true); }}>
+        {!rows.length && (ends.start || ends.end) && (
+          <p class="hint">Your first stop adds {[ends.start && `last night’s hotel (${ends.start}) as the start`, ends.end && `tonight’s hotel (${ends.end}) as the end`].filter(Boolean).join(' and ')}. Remove them with × if you don’t need them.</p>
+        )}
+        <button type="button" class="ghost" style="margin-bottom:12px" onClick={addRow}>
           Add stop
         </button>
       </fieldset>

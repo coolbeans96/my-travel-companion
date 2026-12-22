@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks';
 import type { Trip } from '../../model/schema';
 import { updateTrip } from '../../db/trips';
-import { coordsFromText, daysForArea, rematchAreas } from '../../logic/places';
+import { coordsFromText, daysForArea, rematchAreas, renameArea } from '../../logic/places';
 import { geocode } from '../../ui/geocode';
-import { toast } from '../../ui/dialogs';
+import { confirmDialog, promptText, toast } from '../../ui/dialogs';
 
 const RADII = [0.5, 1, 2, 3, 5, 10, 20, 40];
 
@@ -67,6 +67,18 @@ export function AreasPanel({ trip }: { trip: Trip }) {
     setPaste({ ...paste, [id]: '' });
   };
 
+  const rename = async (id: string, old: string) => {
+    const name = (await promptText('Rename area', 'Name', old))?.trim();
+    if (!name || name === old) return;
+    const into = trip.areas.find((x) => x.id !== id && x.name.trim().toLowerCase() === name.toLowerCase());
+    if (into && !(await confirmDialog(`Merge into “${into.name}”?`, <p>There’s already an area called “{into.name}”. “{old}” will be merged into it: its days, places and shopping move there.</p>, 'Merge'))) return;
+    let r = '';
+    await updateTrip(trip.id, (t) => {
+      r = renameArea(t, id, name);
+    });
+    toast(r === 'merged' ? `Merged into ${into?.name}` : 'Area renamed');
+  };
+
   const rematch = async () => {
     let n = 0;
     await updateTrip(trip.id, (t) => {
@@ -79,7 +91,7 @@ export function AreasPanel({ trip }: { trip: Trip }) {
     return (
       <details class="howto areas">
         <summary>Areas</summary>
-        <p class="hint">Areas (like “Lisbon: Alfama”) link places to days. Add them when you edit a day, under “Areas you’ll be in”.</p>
+        <p class="hint">Areas (like “Tokyo: Shibuya”, or just “Nara” for a small town) link places to days. Add them when you edit a day, under “Areas you’ll be in”.</p>
       </details>
     );
   }
@@ -88,8 +100,8 @@ export function AreasPanel({ trip }: { trip: Trip }) {
     <details class="howto areas" open={startOpen}>
       <summary>Areas ({trip.areas.length}){missing.length > 0 && ` · ${missing.length} without a location`}</summary>
       <p class="hint">
-        A place joins an area when it’s inside the area’s circle; the smallest circle wins. Areas come from your days (Edit day → Areas you’ll be in).
-        “Find” looks the name up on OpenStreetMap.
+        Keep areas broad: one per ward in a big city (“Tokyo: Shibuya”), one per town elsewhere (“Nara”). To merge two areas, rename one to the
+        other’s name. A place joins an area when it’s inside the area’s circle; the smallest circle wins.
       </p>
       {missing.length > 0 && (
         <div class="btnrow">
@@ -106,6 +118,7 @@ export function AreasPanel({ trip }: { trip: Trip }) {
               <div class="area-top">
                 <b>{a.name}</b>
                 <small>{days.length ? `Day ${days.join(', ')}` : 'no days'} · {n} place{n === 1 ? '' : 's'}</small>
+                <button type="button" class="link" onClick={() => rename(a.id, a.name)} aria-label={`Rename or merge ${a.name}`}>Rename</button>
               </div>
               {a.lat !== undefined ? (
                 <div class="area-row">

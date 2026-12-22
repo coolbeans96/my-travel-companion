@@ -14,6 +14,9 @@
   --hot-bg: light-dark(#fff5f4, #2a1514);
   --ok-bg: light-dark(#dcf3e5, #143524);
   --ok-ink: light-dark(#17703f, #6fdc9c);
+  --warn-bg: light-dark(#fff4d6, #2e2510);
+  --warn-ink: light-dark(#7a4b00, #f2c46b);
+  --warn-line: light-dark(#e0a422, #8a6417);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -106,6 +109,15 @@ input[type='text'], input[type='search'], input[type='number'], input[type='date
 textarea { resize: vertical; min-height: 64px; }
 .field { margin-bottom: 14px; }
 .field .hint { font-size: 14px; color: var(--mute); margin-top: 4px; }
+
+/* No pin on the map: warning under link fields, Add pin buttons, the pin dialog */
+.pinwarn { margin: 6px 0 0; padding: 8px 12px; border: 1px solid var(--warn-line); border-left-width: 4px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); font-size: 14px; line-height: 1.45; }
+.pinwarn b { color: inherit; }
+.pinwarn button.link { color: inherit; padding: 2px 0; min-height: 32px; font-weight: 800; }
+.btn.addpin { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); font-weight: 700; }
+.pinask ol { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 6px; }
+.pinask input { font-variant-numeric: tabular-nums; }
+.pinlist { margin: 4px 0 10px; padding-left: 22px; }
 .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 @media (max-width: 520px) { .row2 { grid-template-columns: minmax(0, 1fr); } }
 .err { color: var(--red); font-weight: 700; min-height: 1.5em; }
@@ -145,4 +157,10 @@ dialog .btnrow { justify-content: flex-end; margin-top: 16px; }
 
 .placeholder { border: 2px dashed var(--line); border-radius: 16px; padding: 28px 20px; text-align: center; color: var(--mute); }
 
-.toast { position: fixed; left: 50%; bottom: calc(18px + var(--safe-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 999px; font-weight: 700; z-index: 50; max-width: 92vw; }
+/* A bar, not a pill: long messages wrap into a few lines across the screen rather than a ball in the middle. */
+.toast {
+  position: fixed; left: 50%; bottom: calc(18px + var(--safe-bottom)); transform: translateX(-50%); z-index: 50;
+  width: max-content; max-width: min(92vw, 520px); box-sizing: border-box;
+  background: light-dark(#1d2633, #2d3b50); color: #f4f7fb; border: 1px solid light-dark(transparent, #4a5d78);
+  box-shadow: 0 6px 24px #00000040; padding: 10px 16px; border-radius: 14px; font-weight: 700; line-height: 1.35;
+}

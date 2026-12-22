@@ -1,5 +1,7 @@
-import type { Day, Leg, Stop } from '../model/schema';
+import type { Day, Leg, Stop, Trip } from '../model/schema';
+import { newId } from '../model/util';
 import { coordsFromText } from './places';
+import { currentOrder } from './dayswap';
 import { parseTime, shiftTimeText } from './today';
 
 /*
@@ -34,6 +36,35 @@ export function updateStop(day: Day, stopId: string, patch: StopPatch): Day {
       return next;
     }),
   };
+}
+
+const HOTEL = /hotel|stay|apartment|hostel|ryokan|lodging|accommodation|airbnb/i;
+const same = (a: string, b: string) => !!a.trim() && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** A stop for a hotel by name, with its map link and pin taken from its booking, saved place or another stop. */
+export function hotelStop(trip: Trip, name: string): Stop {
+  const b = trip.bookings.find((x) => HOTEL.test(x.kind) && same(x.title, name));
+  const p = trip.places.find((x) => same(x.name, name) && x.lat !== null);
+  const s = trip.days.flatMap((d) => d.stops).find((x) => same(x.name, name) && x.geo);
+  const geo = b?.geo ?? (p && p.lat !== null && p.lng !== null ? { lat: p.lat, lng: p.lng, query: name, manual: true } : null) ?? s?.geo ?? null;
+  return { id: newId('s'), time: '', name: name.trim(), mapQuery: b?.mapQuery ?? p?.url ?? s?.mapQuery ?? '', notes: '', geo };
+}
+
+/**
+ * Where a day starts and ends by default: last night's hotel (only once
+ * you've checked in, so not on the first day) and tonight's.
+ */
+export function dayEnds(trip: Trip, dayId: string, stay?: string): { start: string; end: string } {
+  // Follow the order the plans are shown in, so swapped days use the plan shown the day before.
+  const order = currentOrder(trip);
+  const i = order.indexOf(dayId);
+  const byId = (id: string | undefined) => trip.days.find((d) => d.id === id);
+  return { start: i > 0 ? (byId(order[i - 1])?.stay ?? '').trim() : '', end: (stay ?? byId(dayId)?.stay ?? '').trim() };
+}
+
+/** True when the day's last stop is tonight's hotel, so new stops go before it. */
+export function endsAtHotel(stops: Pick<Stop, 'name'>[], stay: string): boolean {
+  return stops.length > 1 && same(stops[stops.length - 1].name, stay);
 }
 
 export function addStop(day: Day, stop: Stop): Day {

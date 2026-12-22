@@ -4,6 +4,7 @@ import { newId } from '../../model/util';
 import { updateTrip } from '../../db/trips';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { findPlace } from '../../ui/findPlace';
+import { LinkPinNote, linkWithoutPin, offerPins } from '../../ui/pins';
 import { daysForArea, readMapText } from '../../logic/places';
 import { areaName } from '../../logic/itinerary';
 import { newShoppingItem, placeShop, rulesFor, shopLookups, shopUrl, syncShopping } from '../../logic/shopping';
@@ -31,9 +32,19 @@ export async function saveShopping(tripId: string, fn: (t: Trip) => void) {
       missed.push(q);
     }
   }
-  if (missed.length) toast(`Added to Places, but ${missed.join(', ')} wasn’t found on the map. Try the shop’s name as Google shows it.`);
+  // Offer to pin the shops not found, once per shop in this session (saving again shouldn't nag).
+  const ask = todo.filter((x) => missed.includes(x.q) && !askedShops.has(x.placeId));
+  for (const x of ask) askedShops.add(x.placeId);
+  if (ask.length) {
+    if (found) toast(found === 1 ? 'Shop added to Places, on the map' : `${found} shops added to Places, on the map`);
+    const added = await offerPins(ask.map((x) => ({ name: x.q, save: async (c) => { await updateTrip(tripId, (d) => placeShop(d, x.placeId, c.lat, c.lng)); } })));
+    if (added) toast(added === 1 ? 'Pin added' : `${added} pins added`);
+  } else if (missed.length) toast(`${missed.join(', ')} isn’t on the map yet: add the pin in Places.`);
   else if (found) toast(found === 1 ? 'Shop added to Places, on the map' : `${found} shops added to Places, on the map`);
 }
+
+/** Shops already offered a pin this session. */
+const askedShops = new Set<string>();
 
 type View = 'area' | 'all';
 
@@ -289,7 +300,11 @@ function ItemEditor({ trip, item, onDone }: { trip: Trip; item: ShoppingItem; on
             <div class="field">
               <label for={`ss-n-${s.id}`}>Shop name</label>
               <input id={`ss-n-${s.id}`} type="text" placeholder="Filled in from what you paste, if it says" value={s.name} onInput={(e) => setShop(i, { name: e.currentTarget.value })} />
-              <p class="hint"><MapHint text={s.mapQuery} shopName={s.name} /></p>
+              {linkWithoutPin(s.mapQuery) && !readMapText(s.mapQuery).address ? (
+                <LinkPinNote text={s.mapQuery} />
+              ) : (
+                <p class="hint"><MapHint text={s.mapQuery} shopName={s.name} /></p>
+              )}
             </div>
             <button type="button" class="link danger-link" onClick={() => setShops(shops.filter((_, k) => k !== i))}>Remove this shop</button>
           </div>

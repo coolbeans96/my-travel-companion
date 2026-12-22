@@ -391,6 +391,42 @@ export function rematchAreas(trip: Trip, keepManual: Set<string> = new Set()): n
   return changed;
 }
 
+/**
+ * Rename an area. Renaming it to the name of another area merges the two:
+ * days, places and shopping move to the other one, and its circle grows to
+ * cover both.
+ */
+export function renameArea(trip: Trip, id: string, name: string): 'renamed' | 'merged' | 'none' {
+  const a = trip.areas.find((x) => x.id === id);
+  name = name.trim().slice(0, 80);
+  if (!a || !name) return 'none';
+  const into = trip.areas.find((x) => x.id !== id && x.name.trim().toLowerCase() === name.toLowerCase());
+  if (!into) {
+    a.name = name;
+    return 'renamed';
+  }
+  const swap = (ids: string[]) => [...new Set(ids.map((x) => (x === id ? into.id : x)))];
+  for (const d of trip.days) d.areaIds = swap(d.areaIds);
+  for (const p of trip.places) if (p.areaId === id) p.areaId = into.id;
+  for (const it of trip.shopping.items) it.areaIds = swap(it.areaIds);
+  for (const r of trip.shopping.rules) r.areaIds = swap(r.areaIds);
+  for (const i of trip.shopping.ideas) i.areaIds = swap(i.areaIds);
+  into.keywords = [...new Set([...into.keywords, ...a.keywords, a.name.toLowerCase()])];
+  into.shopHint ||= a.shopHint;
+  if (a.lat !== undefined && a.lng !== undefined) {
+    if (into.lat === undefined || into.lng === undefined) {
+      into.lat = a.lat;
+      into.lng = a.lng;
+      into.radiusKm = a.radiusKm;
+    } else {
+      const reach = km(into.lat, into.lng, a.lat, a.lng) + (a.radiusKm || DEFAULT_RADIUS_KM);
+      into.radiusKm = Math.min(40, Math.max(into.radiusKm || DEFAULT_RADIUS_KM, Math.ceil(reach * 10) / 10));
+    }
+  }
+  trip.areas = trip.areas.filter((x) => x.id !== id);
+  return 'merged';
+}
+
 /** Trip days (1-based) whose areas include this area. */
 export function daysForArea(trip: Trip, areaId: string): number[] {
   if (!areaId) return [];

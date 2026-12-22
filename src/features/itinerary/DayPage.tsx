@@ -6,7 +6,8 @@ import { fmtClock, fmtDur, leaveBy } from '../../logic/today';
 import { TripMap } from '../../ui/map/TripMap';
 import { directionsTo, type MapPoint } from '../../ui/map/types';
 import { placePoint } from '../places/Places';
-import { locateDay, needsLookup } from './locate';
+import { locateDay, needsLookup, offerStopPins, pinStop } from './locate';
+import { AddPinButton } from '../../ui/pins';
 import type { Leg, PlaceCategory, Trip } from '../../model/schema';
 import { LegPicker, LegSummary } from './LegPicker';
 import { KINDS } from '../../logic/transport';
@@ -96,6 +97,15 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                           <div class="links">
                             <a href={href} {...ext}>Google Maps</a>
                             {s.geo && <a href={directionsTo(s.geo.lat, s.geo.lng)} {...ext}>Directions</a>}
+                            {!s.geo && (
+                              <AddPinButton
+                                name={s.name}
+                                onPin={async (c) => {
+                                  await pinStop(trip.id, d.id, s.id, c);
+                                  toast('Pin added');
+                                }}
+                              />
+                            )}
                             <button type="button" class="btn iconish" onClick={() => setQedit(s.id)} aria-label={`Edit ${s.name}`}>✎</button>
                           </div>
                         </div>
@@ -274,8 +284,9 @@ export function DayMap({ trip, view, onEdit }: { trip: Trip; view: DayView; onEd
     if (!navigator.onLine) return toast('Finding stops needs internet.');
     setBusy(true);
     try {
-      const { found, missed } = await locateDay(trip.id, view.content.id);
-      toast(missed.length ? `Found ${found}. Not found: ${missed.join(', ')}. Tap ✎ on a stop and paste a Google Maps link.` : `Found ${found} on the map`);
+      const { found, missedIds } = await locateDay(trip.id, view.content.id);
+      if (missedIds.length) await offerStopPins(trip.id, view.content.id, missedIds);
+      else toast(`Found ${found} on the map`);
     } catch {
       toast('Couldn’t reach OpenStreetMap.');
     } finally {

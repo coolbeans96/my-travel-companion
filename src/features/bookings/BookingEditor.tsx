@@ -4,6 +4,8 @@ import { fmtDate } from '../../model/util';
 import { addAttachment, deleteAttachment, updateTrip } from '../../db/trips';
 import { BOOKING_KINDS } from '../../logic/bookings';
 import { confirmDialog, toast } from '../../ui/dialogs';
+import { LinkPinNote, askForPin, type LatLng } from '../../ui/pins';
+import { coordsFromText, readMapText } from '../../logic/places';
 import { AttachmentStrip, fmtSize, useAttachmentMeta } from './Attachments';
 
 const MAX_FILE = 25 * 1024 * 1024;
@@ -22,6 +24,12 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
   });
   const [days, setDays] = useState(booking.dayIds);
   const [err, setErr] = useState('');
+  /** A pin added by hand in this form. */
+  const [pin, setPin] = useState<LatLng | null>(null);
+  const addPin = async () => {
+    const c = await askForPin(f.title.trim() || 'this booking', readMapText(f.mapQuery).name || f.title.trim());
+    if (c) setPin(c);
+  };
   const [upMsg, setUpMsg] = useState('');
   const files = useAttachmentMeta(booking.attachmentIds);
   const p = 'be-' + booking.id;
@@ -46,6 +54,7 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
         // Keep days in trip order.
         dayIds: t.days.map((d) => d.id).filter((id) => days.includes(id)),
       });
+      if (pin) b.geo = { ...pin, query: f.mapQuery.trim(), manual: true };
     });
     toast('Booking saved');
     onDone();
@@ -156,6 +165,13 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
         <div class="field">
           <label for={`${p}-mapQuery`}>Google Maps search or link</label>
           <input type="text" placeholder="e.g. Lisbon Airport Terminal 1" {...bind('mapQuery')} />
+          {pin ? (
+            <p class="hint">📍 Pin added by you. <button type="button" class="link" onClick={() => setPin(null)}>Remove</button></p>
+          ) : booking.geo?.manual && !coordsFromText(f.mapQuery) ? (
+            <p class="hint">📍 Pinned by you. <button type="button" class="link" onClick={addPin}>Move the pin</button></p>
+          ) : (
+            <LinkPinNote text={f.mapQuery} onAdd={addPin} />
+          )}
         </div>
       </div>
       <div class="bk-stub">

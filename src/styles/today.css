@@ -33,6 +33,17 @@
 .twrap.empty .tshow { color: var(--mute); font-weight: 700; font-size: 13px; }
 .twrap:focus-within .tshow { outline: 2px solid var(--blue2); outline-offset: 2px; border-radius: 4px; }
 .tfield { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; margin: 0; cursor: pointer; font-size: 16px; }
+/* Time field in forms: looks like a text box, opens the phone's time picker. */
+.tpick {
+  position: relative; display: flex; align-items: center; min-height: 44px; padding: 0 0 0 12px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 16px; font-weight: 700;
+}
+.tpick::after { content: '▾'; margin-left: auto; padding-right: 12px; color: var(--mute); font-size: 13px; }
+.tpick:has(.tclear)::after { content: none; }
+.tpick.empty { color: var(--mute); font-weight: 500; }
+.tpick:focus-within { outline: 2px solid var(--blue2); outline-offset: 1px; }
+.tpick .tclear { position: relative; z-index: 1; margin-left: auto; min-width: 36px; min-height: 36px; border: 0; background: none; color: var(--mute); font-size: 20px; cursor: pointer; }
+.tf-switch { display: inline-block; margin-top: 4px; font-size: 13px; }
 .td-when .tshow { font-size: 18px; color: var(--ink); }
 .tbtn-in { width: 100%; min-height: 40px; padding: 4px 6px; font-size: 15px; font-weight: 800; }
 .qstop { border: 1px solid var(--blue2); border-radius: 14px; padding: 12px; background: var(--card); }
@@ -55,7 +66,7 @@
 .ed-stop .head .btnrow { flex-wrap: nowrap; gap: 6px; }
 
 .toast.withaction { display: flex; align-items: center; gap: 12px; padding: 4px 6px 4px 18px; }
-.toast.withaction button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--bg); color: var(--ink); font-weight: 900; cursor: pointer; }
+.toast.withaction button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: #f4f7fb; color: #1d2633; font-weight: 900; cursor: pointer; flex: none; }
 
 /* Trip currency chips (settings) */
 .curchips { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }

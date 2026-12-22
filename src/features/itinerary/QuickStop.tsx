@@ -5,11 +5,12 @@ import { CATEGORY_LABEL, areaName } from '../../logic/itinerary';
 import { SHOP_LIST } from '../../logic/shopping';
 import { CAT_EMOJI } from '../places/Places';
 import { updateTrip } from '../../db/trips';
-import { addStop, removeStop, reorderStop, updateStop, type StopPatch } from '../../logic/stops';
-import { coordsFromText } from '../../logic/places';
+import { addStop, dayEnds, endsAtHotel, hotelStop, removeStop, reorderStop, updateStop, type StopPatch } from '../../logic/stops';
+import { coordsFromText, readMapText } from '../../logic/places';
 import { fmtClock, parseTime } from '../../logic/today';
 import { confirmDialog, toast } from '../../ui/dialogs';
-import { locateDay, needsLookup } from './locate';
+import { locateAndOffer, needsLookup, stopQuery } from './locate';
+import { LinkPinNote, askForPin, type LatLng } from '../../ui/pins';
 
 /** Save a change to one day's plan, then place any new or renamed stops on the map. */
 export async function saveDay(tripId: string, dayId: string, fn: (d: Day) => Day) {
@@ -17,14 +18,7 @@ export async function saveDay(tripId: string, dayId: string, fn: (d: Day) => Day
   await updateTrip(tripId, (t) => {
     t.days = t.days.map((d) => (d.id === dayId ? (after = fn(d)) : d));
   });
-  if (after?.stops.some(needsLookup) && navigator.onLine) {
-    locateDay(tripId, dayId)
-      .then(({ found, missed }) => {
-        if (missed.length) toast(`Couldn’t find ${missed.join(', ')} on the map. Paste a Google Maps link for it.`);
-        else if (found) toast('Added to the map');
-      })
-      .catch(() => undefined);
-  }
+  if (after?.stops.some(needsLookup)) locateAndOffer(tripId, dayId);
 }
 
 /**
@@ -117,6 +111,48 @@ export function TimeButton({ trip, dayId, stop }: { trip: Trip; dayId: string; s
   );
 }
 
+/**
+ * A stop's time in a form. A tap opens the phone's own time picker; "Type it"
+ * switches to a text box for rough times and ranges ("~11:55", "17:00–18:30").
+ */
+export function TimeField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const t = parseTime(value);
+  const clock = t !== null ? fmtClock(t) : '';
+  // Plain clock times ("9:30", "21.00") use the picker; anything else ("~9:30", ranges, words) stays as typed.
+  const [typing, setTyping] = useState(() => !!value.trim() && !(t !== null && /^\d{1,2}[:.]\d{2}$/.test(value.trim())));
+  if (typing) {
+    return (
+      <>
+        <input id={id} type="text" placeholder="e.g. ~11:30 or Morning" value={value} onInput={(e) => onChange(e.currentTarget.value)} />
+        <button type="button" class="link tf-switch" onClick={() => { setTyping(false); onChange(clock); }}>Pick a time</button>
+      </>
+    );
+  }
+  return (
+    <>
+      <span class={`tpick${clock ? '' : ' empty'}`}>
+        <span aria-hidden="true">{clock || 'Pick a time'}</span>
+        <input
+          id={id}
+          type="time"
+          class="tfield"
+          value={clock}
+          onClick={(e) => {
+            try {
+              e.currentTarget.showPicker?.();
+            } catch {
+              // Some browsers open it themselves or don't allow this.
+            }
+          }}
+          onChange={(e) => onChange(e.currentTarget.value)}
+        />
+        {clock && <button type="button" class="tclear" aria-label="Clear the time" onClick={() => onChange('')}>×</button>}
+      </span>
+      <button type="button" class="link tf-switch" onClick={() => setTyping(true)}>Type it instead</button>
+    </>
+  );
+}
+
 const CAT_ORDER: PlaceCategory[] = ['sight', 'food', 'shop', 'stay'];
 
 /** Pick one of the trip's saved places: those in the day's areas first, then the rest by category. */
@@ -156,9 +192,26 @@ export function StopForm({ trip, dayId, stop, onDone }: { trip: Trip; dayId: str
   const id = stop?.id ?? 'new';
   const day = trip.days.find((d) => d.id === dayId);
   const others = (day?.stops ?? []).filter((s) => s.id !== stop?.id);
-  const startPos = stop ? Math.max(0, day?.stops.findIndex((s) => s.id === stop.id) ?? 0) : others.length;
+  // New stops go before tonight's hotel when the day ends there.
+  const startPos = stop ? Math.max(0, day?.stops.findIndex((s) => s.id === stop.id) ?? 0) : others.length - (day && endsAtHotel(others, day.stay) ? 1 : 0);
   const [pos, setPos] = useState(startPos);
+  const [posTouched, setPosTouched] = useState(false);
+  /** Where a new stop at this time fits: before the first later stop, else at the end (before tonight's hotel if it has no time). */
+  const posForTime = (time: string) => {
+    const t = parseTime(time);
+    if (t === null) return startPos;
+    const k = others.findIndex((s) => (parseTime(s.time) ?? -1) > t);
+    if (k >= 0) return k;
+    const last = others[others.length - 1];
+    return last && parseTime(last.time) === null ? startPos : others.length;
+  };
   const [picked, setPicked] = useState<Place | null>(null);
+  /** A pin added by hand in this form. */
+  const [pin, setPin] = useState<LatLng | null>(null);
+  const addPin = async () => {
+    const c = await askForPin(f.name.trim() || 'this stop', f.name.trim() || readMapText(f.mapQuery).name);
+    if (c) setPin(c);
+  };
   const pickPlace = (pid: string) => {
     const p = trip.places.find((x) => x.id === pid) ?? null;
     setPicked(p);
@@ -179,18 +232,35 @@ export function StopForm({ trip, dayId, stop, onDone }: { trip: Trip; dayId: str
     e.preventDefault();
     if (!f.name.trim()) return setErr('Give the stop a name.');
     const sid = stop?.id ?? newId('s');
-    const moved = pos !== (stop ? startPos : others.length);
+    const moved = pos !== startPos;
     let before: Day | null = null;
+    let withHotels = false;
     await saveDay(trip.id, dayId, (d) => {
       before = structuredClone(d);
       // A saved place brings its pin along, as long as its name wasn't changed to something else.
-      const pin = picked && picked.lat !== null && picked.lng !== null && f.name.trim() === picked.name
+      const fromPlace = picked && picked.lat !== null && picked.lng !== null && f.name.trim() === picked.name
         ? { lat: picked.lat, lng: picked.lng, query: f.mapQuery.trim() || f.name.trim(), manual: true }
         : null;
-      let n = stop ? updateStop(d, sid, f) : addStop(d, { id: sid, ...f, geo: pin });
-      if (moved) n = reorderStop(n, sid, pos);
+      let n = stop ? updateStop(d, sid, f) : addStop(d, { id: sid, ...f, geo: fromPlace });
+      // A pin added by hand here wins over a lookup by name.
+      if (pin) n = { ...n, stops: n.stops.map((s) => (s.id === sid ? { ...s, geo: { ...pin, query: stopQuery(s), manual: true } } : s)) };
+      if (stop ? moved : pos !== others.length) n = reorderStop(n, sid, pos);
+      // The first stop of a day brings last night's and tonight's hotel along as its start and end.
+      if (!stop && !d.stops.length) {
+        const e = dayEnds(trip, dayId);
+        if (e.end) n = addStop(n, hotelStop(trip, e.end));
+        if (e.start) {
+          const h = hotelStop(trip, e.start);
+          n = reorderStop(addStop(n, h), h.id, 0);
+        }
+        withHotels = !!(e.start || e.end);
+      }
       return n;
     });
+    if (withHotels) {
+      toast('Stop added, with your hotel as the start and end of the day');
+      return onDone();
+    }
     const undo = () => {
       const b = before;
       if (b) void saveDay(trip.id, dayId, () => b).then(() => toast('Put back'));
@@ -223,7 +293,14 @@ export function StopForm({ trip, dayId, stop, onDone }: { trip: Trip; dayId: str
       <div class="grid3">
         <div class="field">
           <label for={`qs-time-${id}`}>Time</label>
-          <input type="text" inputMode="text" placeholder="09:30" {...bind('time')} />
+          <TimeField
+            id={`qs-time-${id}`}
+            value={f.time}
+            onChange={(v) => {
+              setF((old) => ({ ...old, time: v }));
+              if (!stop && !posTouched) setPos(posForTime(v));
+            }}
+          />
         </div>
         <div class="field">
           <label for={`qs-name-${id}`}>Place</label>
@@ -233,7 +310,13 @@ export function StopForm({ trip, dayId, stop, onDone }: { trip: Trip; dayId: str
       <div class="field">
         <label for={`qs-mapQuery-${id}`}>Google Maps search or link (optional)</label>
         <input type="text" placeholder="Leave empty to search for the place name" {...bind('mapQuery')} />
-        {coordsFromText(f.mapQuery) && <p class="hint">📍 Location read from the link.</p>}
+        {coordsFromText(f.mapQuery) ? (
+          <p class="hint">📍 Location read from the link.</p>
+        ) : pin ? (
+          <p class="hint">📍 Pin added by you. <button type="button" class="link" onClick={() => setPin(null)}>Remove</button></p>
+        ) : (
+          <LinkPinNote text={f.mapQuery} pinned={!!stop?.geo?.manual} onAdd={addPin} />
+        )}
       </div>
       <div class="field">
         <label for={`qs-notes-${id}`}>Notes</label>
@@ -242,7 +325,7 @@ export function StopForm({ trip, dayId, stop, onDone }: { trip: Trip; dayId: str
       {others.length > 0 && (
         <div class="field">
           <label for={`qs-pos-${id}`}>Position in the day</label>
-          <select id={`qs-pos-${id}`} value={pos} onChange={(e) => setPos(Number(e.currentTarget.value))}>
+          <select id={`qs-pos-${id}`} value={pos} onChange={(e) => { setPos(Number(e.currentTarget.value)); setPosTouched(true); }}>
             {others.map((s, k) => (
               <option key={s.id} value={k}>{k === 0 ? 'First' : `${k + 1}`} — before {s.time ? `${s.time} ` : ''}{s.name}</option>
             ))}

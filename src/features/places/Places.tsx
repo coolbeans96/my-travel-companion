@@ -5,6 +5,7 @@ import { updateTrip } from '../../db/trips';
 import { CATEGORY_LABEL, areaName, placeUrl, todayIndex } from '../../logic/itinerary';
 import { PlacesFileError, coordsFromText, daysForArea, matchArea, readMapText } from '../../logic/places';
 import { findPlace } from '../../ui/findPlace';
+import { AddPinButton, LinkPinNote, askForPin, linkWithoutPin, offerPins, type LatLng } from '../../ui/pins';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { pickFile } from '../../ui/files';
 import { TripMap } from '../../ui/map/TripMap';
@@ -250,13 +251,29 @@ function PlaceRow({ trip, p, today, onEdit }: { trip: Trip; p: Place; today: boo
         {p.note && <small>{p.note}</small>}
         <small class="pl-meta">
           {p.list && <span>{p.list}</span>}
-          {p.lat === null && <span>no location</span>}
           {p.areaGuessed && <span>area guessed</span>}
         </small>
       </div>
+      {p.lat === null && <AddPinButton name={p.name} onPin={(c) => pinPlace(trip.id, p.id, c)} />}
       <button type="button" class="btn" onClick={onEdit} aria-label={`Edit ${p.name}`}>Edit</button>
     </li>
   );
+}
+
+/** Pin a saved place by hand. A guessed area is worked out again from the pin. */
+export async function pinPlace(tripId: string, placeId: string, c: LatLng) {
+  await updateTrip(tripId, (t) => {
+    const p = t.places.find((x) => x.id === placeId);
+    if (!p) return;
+    p.lat = c.lat;
+    p.lng = c.lng;
+    if (p.areaGuessed || !p.areaId) {
+      const m = matchArea(t.areas, { name: p.name, address: '', lat: p.lat, lng: p.lng });
+      p.areaId = m.areaId;
+      p.areaGuessed = m.guessed;
+    }
+  });
+  toast('Pin added');
 }
 
 export function PlaceEditor({ trip, place, onDone }: { trip: Trip; place: Place | null; onDone: () => void }) {
@@ -266,6 +283,12 @@ export function PlaceEditor({ trip, place, onDone }: { trip: Trip; place: Place 
   const [note, setNote] = useState(place?.note ?? '');
   const [link, setLink] = useState(place?.url ?? '');
   const [err, setErr] = useState('');
+  /** A pin added by hand in this form. */
+  const [pin, setPin] = useState<LatLng | null>(null);
+  const addPin = async () => {
+    const c = await askForPin(name.trim() || readMapText(link).name || 'this place');
+    if (c) setPin(c);
+  };
   const pid = place?.id ?? 'new';
   // Fill in the name from a pasted share or link, unless it was typed by hand.
   const changeLink = (v: string) => {
@@ -280,8 +303,8 @@ export function PlaceEditor({ trip, place, onDone }: { trip: Trip; place: Place 
     if (!name.trim()) return setErr('Give the place a name.');
     const mt = readMapText(link);
     const url = mt.url ? safeUrl(mt.url) : '';
-    const typed = mt.coords;
-    if (link.trim() && !url && !typed) return setErr('Paste a link starting with https://, or leave it empty.');
+    const typed = mt.coords ?? pin;
+    if (link.trim() && !url && !mt.coords) return setErr('Paste a link starting with https://, or leave it empty.');
     let savedId = place?.id ?? '';
     const t2 = await updateTrip(trip.id, (t) => {
       let p = t.places.find((x) => x.id === place?.id);
@@ -318,7 +341,10 @@ export function PlaceEditor({ trip, place, onDone }: { trip: Trip; place: Place 
     const saved = t2.places.find((x) => x.id === savedId);
     if (saved && saved.lat === null && navigator.onLine) {
       const hit = await findPlace(t2, mt.name || saved.name, mt.address).catch(() => null);
-      if (!hit) return toast(`“${saved.name}” wasn’t found on the map`);
+      if (!hit) {
+        await offerPins([{ name: saved.name, save: (c) => pinPlace(trip.id, savedId, c) }]);
+        return;
+      }
       await updateTrip(trip.id, (t) => {
         const p = t.places.find((x) => x.id === savedId);
         if (!p || p.lat !== null) return;
@@ -348,15 +374,23 @@ export function PlaceEditor({ trip, place, onDone }: { trip: Trip; place: Place 
       <div class="field">
         <label for={`pe-u-${pid}`}>Google Maps share or link</label>
         <textarea id={`pe-u-${pid}`} rows={2} placeholder="In Google Maps tap Share, then paste here" value={link} onInput={(e) => changeLink(e.currentTarget.value)} />
-        <p class="hint">
-          {coordsFromText(link)
-            ? 'Location found in the link. ✓'
-            : link.trim()
-              ? readMapText(link).address
-                ? `It will be found by its address: ${readMapText(link).address}.`
-                : `No location in this link, so “${readMapText(link).name || name || 'the name'}” will be looked up on the map.`
-              : 'Optional. The name is filled in from it when the share includes it.'}
-        </p>
+        {coordsFromText(link) ? (
+          <p class="hint">Location found in the link. ✓</p>
+        ) : pin ? (
+          <p class="hint">📍 Pin added by you. <button type="button" class="link" onClick={() => setPin(null)}>Remove</button></p>
+        ) : place && place.lat !== null && link === place.url ? (
+          <p class="hint">📍 On the map. <button type="button" class="link" onClick={addPin}>Move the pin</button></p>
+        ) : linkWithoutPin(link) ? (
+          readMapText(link).address ? (
+            <p class="hint">
+              No map position in this link, so it will be found by its address: {readMapText(link).address}. If that fails, you’ll be asked to add the pin.
+            </p>
+          ) : (
+            <LinkPinNote text={link} onAdd={addPin} />
+          )
+        ) : (
+          <p class="hint">Optional. The name is filled in from it when the share includes it.</p>
+        )}
       </div>
       <div class="field">
         <label for={`pe-n-${pid}`}>Name</label>
