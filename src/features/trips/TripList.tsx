@@ -44,7 +44,6 @@ export function TripList() {
         <div class="wrap">
           <div>
             <h1>Your trips</h1>
-            <p>Saved on this device only. Export a trip to back it up or share it.</p>
           </div>
           <div class="actions">
             <a class="hbtn" href="#/new">New trip</a>
@@ -53,7 +52,7 @@ export function TripList() {
           </div>
         </div>
       </header>
-      <main class="wrap" id="main">
+      <main class="wrap home" id="main">
         <InstallCard />
         {waiting && (
           <p class="sh-bar">
