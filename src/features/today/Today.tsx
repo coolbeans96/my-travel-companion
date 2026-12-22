@@ -6,7 +6,9 @@ import { dirUrl, stopTarget, stopUrl } from '../../logic/itinerary';
 import { bookingsOn, dayProgress, fmtClock, fmtDur, fmtUntil, leaveBy, nowMinutes, tripPhase } from '../../logic/today';
 import { Converter, TodayBooking, TomorrowWeather, WeatherBox } from './Extras';
 import { RunningLate } from './RunningLate';
-import { TimeButton } from '../itinerary/QuickStop';
+import { TimeButton, saveDay } from '../itinerary/QuickStop';
+import { setStopDone } from '../../logic/stops';
+import { toast } from '../../ui/dialogs';
 import { isDemo, startDemoNow } from '../trips/actions';
 import { packProgress } from '../../logic/packing';
 import type { DayView } from '../../logic/dayswap';
@@ -93,6 +95,16 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
               Directions
             </a>
             <a class="btn" href={stopUrl(nextStop)} {...ext}>Google Maps</a>
+            <button
+              type="button"
+              class="btn"
+              onClick={async () => {
+                await saveDay(trip.id, d.id, (x) => setStopDone(x, nextStop.id, true));
+                toast(`${nextStop.name} ticked off`, { label: 'Undo', run: () => void saveDay(trip.id, d.id, (x) => setStopDone(x, nextStop.id, false)) });
+              }}
+            >
+              ✓ Done
+            </button>
           </div>
           <Later stops={d.stops} from={p.next + 1} />
           <RunningLate trip={trip} dayId={d.id} stops={d.stops} from={p.next} />

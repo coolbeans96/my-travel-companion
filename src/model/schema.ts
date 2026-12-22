@@ -51,6 +51,8 @@ export interface Stop {
   notes: string;
   /** Where it is on the in-app map, or null if not found yet. */
   geo: GeoPin | null;
+  /** Ticked off on the day. Left out when not done. */
+  done?: boolean;
 }
 
 /**

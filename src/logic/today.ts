@@ -54,6 +54,8 @@ export interface Progress {
 /**
  * Where you are in the day. A stop counts as "now" from its time until the
  * next timed stop. Stops without times just follow the one before them.
+ * Ticking a stop off moves you past it, even ahead of its time, and ticked
+ * stops are never "next".
  */
 export function dayProgress(stops: Stop[], nowMin: number): Progress {
   if (!stops.length) return { current: -1, next: -1, minutesUntil: null };
@@ -62,7 +64,12 @@ export function dayProgress(stops: Stop[], nowMin: number): Progress {
   times.forEach((t, i) => {
     if (t !== null && t <= nowMin) current = i;
   });
-  const next = current + 1 < stops.length ? current + 1 : -1;
+  stops.forEach((s, i) => {
+    if (s.done && i > current) current = i;
+  });
+  let next = current + 1;
+  while (next < stops.length && stops[next].done) next++;
+  if (next >= stops.length) next = -1;
   const t = next >= 0 ? times[next] : null;
   return { current, next, minutesUntil: t !== null && t >= nowMin ? t - nowMin : null };
 }

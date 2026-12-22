@@ -213,7 +213,7 @@ export function normalizeTrip(input: unknown): Trip {
       if (!d) return blankDay(date);
       const stops = arr<Stop>(d.stops, (s) =>
         isObj(s) && str(s.name).trim()
-          ? { id: id(s.id, 's'), time: str(s.time), name: str(s.name).trim(), mapQuery: str(s.mapQuery), notes: str(s.notes), geo: geoOf(s.geo) }
+          ? { id: id(s.id, 's'), time: str(s.time), name: str(s.name).trim(), mapQuery: str(s.mapQuery), notes: str(s.notes), geo: geoOf(s.geo), ...(s.done === true ? { done: true } : {}) }
           : null,
       );
       const legs = arr<Leg>(d.legs, (l) =>

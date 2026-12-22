@@ -24,6 +24,19 @@
 
 /* Timeline */
 .tl { list-style: none; margin: 0; padding: 0; }
+/* Compact switch and "done" count above the stops */
+.tl-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 4px 0 2px; }
+.tl-count { margin-right: auto; color: var(--mute); font-weight: 700; font-size: 14px; }
+.tl-bar .btn { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.st-row { display: flex; align-items: flex-start; gap: 10px; }
+.st-row h3 { flex: 1; min-width: 0; }
+.st-row .iconish { flex: none; min-height: 36px; min-width: 40px; padding: 0 8px; }
+.st-tick { flex: none; width: 26px; height: 26px; margin: 0; accent-color: var(--green, #2b8a3e); cursor: pointer; }
+.tl.compact .stop { padding: 6px 0; }
+.tl .leg:empty { display: none; }
+.tl.compact .leg { padding-top: 0; padding-bottom: 0; min-height: 0; }
+.stop.done h3 a { color: var(--mute); text-decoration: line-through; border-bottom-color: transparent; }
+.leg-mini { color: var(--mute); font-size: 14px; }
 .stop { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 12px; padding: 12px 0; }
 .stop time { font-weight: 900; color: var(--blue2); font-size: 15px; padding-top: 2px; overflow-wrap: anywhere; }
 .stop h3 { margin: 0; font-size: 18px; line-height: 1.3; }

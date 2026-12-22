@@ -74,6 +74,18 @@ export function addStop(day: Day, stop: Stop): Day {
   return fromRows(day, [...rows(day), { s, leg: blankLeg() }]);
 }
 
+/** Tick a stop off on the day, or untick it. */
+export function setStopDone(day: Day, stopId: string, done: boolean): Day {
+  return {
+    ...day,
+    stops: day.stops.map((s) => {
+      if (s.id !== stopId) return s;
+      const { done: _old, ...rest } = s;
+      return done ? { ...rest, done: true } : rest;
+    }),
+  };
+}
+
 export function removeStop(day: Day, stopId: string): Day {
   return fromRows(day, rows(day).filter((r) => r.s.id !== stopId));
 }
