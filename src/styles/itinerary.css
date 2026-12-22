@@ -25,12 +25,12 @@
 /* Timeline */
 .tl { list-style: none; margin: 0; padding: 0; }
 /* Compact switch and "done" count above the stops */
-.tl-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 4px 0 2px; }
-.tl-count { margin-right: auto; color: var(--mute); font-weight: 700; font-size: 14px; }
-.tl-bar .btn { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+.tl-count { margin: 4px 0 2px; color: var(--mute); font-weight: 700; font-size: 14px; }
 .st-row { display: flex; align-items: flex-start; gap: 10px; }
 .st-row h3 { flex: 1; min-width: 0; }
-.st-row .iconish { flex: none; min-height: 36px; min-width: 40px; padding: 0 8px; }
+/* The edit pencil: a quiet icon with a full-size tap area, not a big button. */
+.st-row .btn.iconish { flex: none; min-height: 40px; min-width: 40px; padding: 0; border: 0; background: none; box-shadow: none; font-size: 15px; color: var(--mute); opacity: .8; }
+.st-row .btn.iconish:hover, .st-row .btn.iconish:focus-visible { opacity: 1; color: var(--ink); }
 .st-tick { flex: none; width: 26px; height: 26px; margin: 0; accent-color: var(--green, #2b8a3e); cursor: pointer; }
 .tl.compact .stop { padding: 6px 0; }
 .tl .leg:empty { display: none; }

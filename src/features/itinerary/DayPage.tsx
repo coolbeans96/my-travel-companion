@@ -1,4 +1,4 @@
-import { Fragment } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { StopForm, TimeButton, saveDay } from './QuickStop';
 import { WeatherBox } from '../today/Extras';
@@ -87,11 +87,8 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
           <div>
             {d.plan && <p style="margin:0 0 8px">{d.plan}</p>}
             <WeatherBox trip={trip} day={d} date={view.date} />
-            <DayMap trip={trip} view={view} onEdit={onEdit} />
-            <div class="tl-bar">
-              {onTheDay && <span class="tl-count">{doneCount} of {d.stops.length} done</span>}
-              <button type="button" class="btn" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>
-            </div>
+            <DayMap trip={trip} view={view} onEdit={onEdit} tools={<button type="button" class="btn" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>} />
+            {onTheDay && <p class="tl-count">{doneCount} of {d.stops.length} done</p>}
             <ol class={`tl${compact ? ' compact' : ''}`}>
               {d.stops.map((s, k) => {
                 const href = stopUrl(s);
@@ -267,7 +264,7 @@ function GoodToKnow({ trip, dayId, tips }: { trip: Trip; dayId: string; tips: st
   );
 }
 
-export function DayMap({ trip, view, onEdit }: { trip: Trip; view: DayView; onEdit?: () => void }) {
+export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayView; onEdit?: () => void; tools?: ComponentChildren }) {
   const d = view.content;
   const [show, setShow] = useState(() => localStorage.getItem('tc.dayMap') !== 'off');
   const [nearby, setNearby] = useState(true);
@@ -332,6 +329,7 @@ export function DayMap({ trip, view, onEdit }: { trip: Trip; view: DayView; onEd
       <div class="daymap-bar">
         {onEdit && <button type="button" class="btn" onClick={onEdit}>✎ Edit day</button>}
         <button type="button" class="btn" aria-expanded={show} onClick={toggle}>{show ? 'Hide map' : 'Show map'}</button>
+        {tools}
         {show && points.length > 0 && (
           <label class="chip">
             <input type="checkbox" checked={nearby} onChange={(e) => setNearby(e.currentTarget.checked)} /> Saved places
@@ -430,8 +428,7 @@ export function Swap({ trip, view }: { trip: Trip; view: DayView }) {
     toast('Original order restored');
   };
   return (
-    <div class="box">
-      <h3>Weather or sore legs?</h3>
+    <Fold name="swap" startClosed title="Weather or sore legs?" extra={swapped ? 'Days swapped' : 'Swap days'}>
       <p class="empty" style="margin-bottom:8px">Swap today’s plan with another day. Dates and bookings stay put.</p>
       <div class="btnrow">
         <select aria-label="Swap with" style="width:auto;max-width:100%" value={sel} onChange={(e) => setTarget(e.currentTarget.value)}>
@@ -443,6 +440,6 @@ export function Swap({ trip, view }: { trip: Trip; view: DayView }) {
         {swapped && <button type="button" class="ghost" onClick={reset}>Reset order</button>}
       </div>
       <p class="note">Rebook any transport or lessons affected by the change.</p>
-    </div>
+    </Fold>
   );
 }
