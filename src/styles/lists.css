@@ -83,6 +83,14 @@ label.inline input { width: 20px; height: 20px; }
 .lg-inside li { padding: 2px 0; }
 .pklist .tick input:disabled { cursor: default; opacity: 0.6; }
 .pklist li.done small.shared { color: var(--ok-ink); }
+.pk-onefor { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border: 2px solid var(--blue2); border-radius: 12px; cursor: pointer; }
+.pk-onefor input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: #2b8a3e; }
+.pk-onefor b { display: block; font-size: 16px; font-weight: 800; }
+.pk-onefor small { display: block; color: var(--mute); font-size: 13px; }
+.pk-onefor.on { border-color: #2b8a3e; background: color-mix(in srgb, #2b8a3e 12%, transparent); }
+.pk-onefor.off { border: 1px dashed var(--line); color: var(--mute); cursor: default; }
+.pk-onefor.off b { font-weight: 700; }
+.pk-onefor.off input { opacity: 0.5; }
 .pk-more > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; color: var(--blue2); font-weight: 700; font-size: 14px; cursor: pointer; list-style: none; }
 .pk-more > summary::-webkit-details-marker { display: none; }
 .pk-more > summary::before { content: '▸'; }

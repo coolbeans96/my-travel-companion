@@ -267,9 +267,12 @@ function ItemEditor({ trip, item, onDone }: { trip: Trip; item: PackingItem; onD
               </label>
             ))}
           </div>
-          <label class="inline">
-            <input type="checkbox" checked={shared} disabled={whoIds.length < 2} onChange={(e) => setShared(e.currentTarget.checked)} />
-            One person packs it for everyone
+          <label class={`pk-onefor${whoIds.length < 2 ? ' off' : shared ? ' on' : ''}`}>
+            <input type="checkbox" checked={shared && whoIds.length >= 2} disabled={whoIds.length < 2} onChange={(e) => setShared(e.currentTarget.checked)} />
+            <span>
+              <b>One person packs it for everyone</b>
+              <small>{whoIds.length < 2 ? 'Tick two or more names to use this.' : 'One tick covers everyone ticked above.'}</small>
+            </span>
           </label>
         </fieldset>
       )}
