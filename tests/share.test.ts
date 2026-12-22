@@ -76,3 +76,20 @@ describe('invite links', () => {
     expect(localTripId('abc')).toBe('shared-abc');
   });
 });
+
+describe('losing access to a shared trip', () => {
+  it('a single refusal is treated as a hiccup, not removal', async () => {
+    const { accessVerdict } = await import('../src/sync/model');
+    expect(accessVerdict(['denied'])).toBe('wait');
+    expect(accessVerdict(['denied', 'member'])).toBe('stay');
+    expect(accessVerdict(['member'])).toBe('stay');
+  });
+
+  it('ends only after two refusals in a row', async () => {
+    const { accessVerdict } = await import('../src/sync/model');
+    expect(accessVerdict(['denied', 'denied'])).toBe('end');
+    expect(accessVerdict(['denied', 'error'])).toBe('wait');
+    expect(accessVerdict(['denied', 'error', 'denied'])).toBe('wait');
+    expect(accessVerdict(['error', 'denied', 'denied'])).toBe('end');
+  });
+});

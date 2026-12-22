@@ -23,7 +23,7 @@ import { firebaseConfig } from './config';
 import { toast } from '../ui/dialogs';
 import { resizeImage } from '../ui/image';
 import { merge3, deepEqual } from './merge';
-import { inviteLink, joinTrip, localTripId, randomCode, splitTrip, type Sections } from './model';
+import { RECHECK_DELAYS, accessVerdict, inviteLink, joinTrip, localTripId, randomCode, splitTrip, type AccessCheck, type Sections } from './model';
 import {
   MAX_PARTS, importKey, joinParts, lock, lockMeta, newKeyText, shareProblem, shouldShrink, splitParts, unlock, unlockMeta,
 } from './files';
@@ -105,7 +105,7 @@ function attach(tripId: string, s: ShareInfo) {
   setLive(tripId, { status: navigator.onLine ? 'connecting' : 'offline', myUid: uid });
   let info = s;
 
-  const ended = (e: FirestoreError) => (e.code === 'permission-denied' && info.role !== 'owner' ? end(tripId) : fail(tripId, e));
+  const ended = (e: FirestoreError) => (e.code === 'permission-denied' && info.role !== 'owner' ? recheck(tripId, s.shareId) : fail(tripId, e));
   const offs: (() => void)[] = [];
 
   offs.push(onSnapshot(
@@ -279,9 +279,47 @@ async function send(tripId: string) {
   setLive(tripId, { status: 'synced' });
 }
 
-/** Someone removed this phone, or sharing stopped: keep the copy as our own. */
 /** Trips this phone is leaving right now: losing access is expected, not news. */
 const leaving = new Set<string>();
+
+/** Trips whose access is being checked again after a refusal. */
+const rechecking = new Set<string>();
+const sleep = (s: number) => new Promise((r) => setTimeout(r, s * 1000));
+
+/**
+ * The trip refused this phone. That may mean it was removed, or just a hiccup
+ * (for example while new rules are being published). Ask again a few times
+ * before deciding; only two refusals in a row end the share.
+ */
+async function recheck(tripId: string, shareId: string) {
+  if (rechecking.has(tripId) || leaving.has(tripId)) return;
+  rechecking.add(tripId);
+  detach(tripId);
+  setLive(tripId, { status: 'connecting' });
+  const checks: AccessCheck[] = [];
+  try {
+    for (const delay of RECHECK_DELAYS) {
+      await sleep(delay);
+      const s = await getShare(tripId);
+      // Left, stopped or forgotten in the meantime.
+      if (!s || s.ended || s.shareId !== shareId || leaving.has(tripId)) return;
+      checks.push(await getDoc(shareRef(shareId)).then(
+        (d) => (d.data()?.members?.[uid] ? 'member' : 'denied'),
+        (e: FirestoreError) => (e.code === 'permission-denied' ? 'denied' : 'error'),
+      ));
+      const v = accessVerdict(checks);
+      if (v === 'end') return void (await end(tripId));
+      if (v === 'stay') return void attach(tripId, s);
+    }
+    // No clear answer (offline?): listen again; a refusal starts this over.
+    const s = await getShare(tripId);
+    if (s && !s.ended) attach(tripId, s);
+  } finally {
+    rechecking.delete(tripId);
+  }
+}
+
+/** Someone removed this phone, or sharing stopped: keep the copy as our own. */
 
 async function end(tripId: string) {
   if (leaving.has(tripId)) return;

@@ -102,3 +102,23 @@ export function parseInvite(text: string): { shareId: string; code: string } | n
   const [shareId, code] = [decodeURIComponent(m[1]), decodeURIComponent(m[2])];
   return SAFE.test(shareId) && SAFE.test(code) ? { shareId, code } : null;
 }
+
+/* ---------- losing access ---------- */
+
+/** What one membership check found: still a member, refused, or no answer (offline). */
+export type AccessCheck = 'member' | 'denied' | 'error';
+
+/**
+ * Whether a phone that was refused really lost the trip. A single refusal
+ * can be a hiccup (for example while new rules are being published), so the
+ * trip ends only after two refusals in a row, checked a while apart.
+ */
+export function accessVerdict(checks: AccessCheck[]): 'stay' | 'end' | 'wait' {
+  const last = checks[checks.length - 1];
+  if (last === 'member') return 'stay';
+  if (checks.length >= 2 && last === 'denied' && checks[checks.length - 2] === 'denied') return 'end';
+  return 'wait';
+}
+
+/** Seconds to wait before each membership check. */
+export const RECHECK_DELAYS = [3, 30, 60, 120];
