@@ -15,3 +15,5 @@ Thumbs.db
 .claude/settings.local.json
 .claude/launch.json
 screenshots/
+test-results/
+playwright-report/
