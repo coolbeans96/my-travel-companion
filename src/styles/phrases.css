@@ -36,7 +36,8 @@ body.has-bottombar .pwa-update { bottom: calc(76px + var(--safe-bottom)); }
 
 /* To confirm (trip overview) */
 .tc li { grid-template-columns: 44px minmax(0, 1fr) auto !important; }
-.tc li.tc-editing { display: block !important; }
+.tc li.tc-editing, .check li.ck-editing { display: block !important; }
+.check .ck-editing input { width: 100%; height: auto; accent-color: auto; cursor: text; }
 .tc .tc-edit input, .tc-edit input { width: 100%; height: auto; margin: 0; }
 .tc-edit { border: 1px solid var(--blue2); border-radius: 14px; padding: 12px; margin: 6px 0; background: var(--card); }
 .tc + .ghost { margin-top: 10px; }

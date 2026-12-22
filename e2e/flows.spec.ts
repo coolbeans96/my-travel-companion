@@ -193,3 +193,31 @@ test('a PDF ticket opens full-screen in the app, without downloading', async ({ 
   await expect(page).toHaveURL(/bookings/);
   await errs.check();
 });
+
+test('edit and remove your own items on the to-book-or-buy list', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'itinerary');
+  const list = page.locator('.box.hot');
+
+  await list.getByRole('button', { name: 'Edit “eSIM or roaming for both phones”' }).click();
+  await list.getByLabel('Item', { exact: true }).fill('eSIM for both phones');
+  await list.getByLabel('Note').fill('Buy before you fly');
+  await noSideScroll(page);
+  await list.getByRole('button', { name: 'Save' }).click();
+  await expect(list.getByText('eSIM for both phones')).toBeVisible();
+  await expect(list.getByText('Buy before you fly')).toBeVisible();
+
+  // An empty name isn't saved.
+  await list.getByRole('button', { name: 'Edit “eSIM for both phones”' }).click();
+  await list.getByLabel('Item', { exact: true }).fill('  ');
+  await list.getByRole('button', { name: 'Save' }).click();
+  await expect(list.getByRole('alert')).toContainText('Say what to book or buy');
+  await list.getByRole('button', { name: 'Remove' }).click();
+  await expect(list.getByText('eSIM for both phones')).toHaveCount(0);
+
+  // Bookings on the list are changed on the Bookings page, so they have no edit button.
+  await expect(list.locator('a.t')).not.toHaveCount(0);
+  await expect(list.locator('li:has(a.t) button')).toHaveCount(0);
+  await errs.check();
+});

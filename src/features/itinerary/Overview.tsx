@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import type { ConfirmStatus, LinkItem, ToConfirmItem, Trip } from '../../model/schema';
+import type { ChecklistItem, ConfirmStatus, LinkItem, ToConfirmItem, Trip } from '../../model/schema';
 import { fmtDate, newId } from '../../model/util';
 import { parseSources } from '../../logic/textCopy';
 import { toast } from '../../ui/dialogs';
@@ -62,6 +62,7 @@ export function Checklist({ trip }: { trip: Trip }) {
   const [text, setText] = useState('');
   // Bookings ticked off in this visit stay listed (struck through) until you leave.
   const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<string | null>(null);
 
   const rows = [
     ...trip.bookings
@@ -84,10 +85,6 @@ export function Checklist({ trip }: { trip: Trip }) {
       }
     });
   };
-  const remove = (key: string) =>
-    updateTrip(trip.id, (t) => {
-      t.checklist = t.checklist.filter((c) => c.id !== key.slice(2));
-    });
   const add = (e: Event) => {
     e.preventDefault();
     const v = text.trim();
@@ -103,7 +100,10 @@ export function Checklist({ trip }: { trip: Trip }) {
       <h3>Still to book or buy ({left} left)</h3>
       {rows.length ? (
         <ul class="check">
-          {rows.map((r) => (
+          {rows.map((r) => {
+            const item = r.del ? trip.checklist.find((c) => 'c:' + c.id === r.key) : undefined;
+            if (item && editing === item.id) return <li key={r.key} class="ck-editing"><ChecklistEditor trip={trip} item={item} onDone={() => setEditing(null)} /></li>;
+            return (
             <li key={r.key} class={r.done ? 'done' : ''}>
               <label class="tick">
                 <input type="checkbox" checked={r.done} aria-label={`${r.text}: done`} onChange={(e) => toggle(r.key, e.currentTarget.checked)} />
@@ -116,9 +116,10 @@ export function Checklist({ trip }: { trip: Trip }) {
               ) : (
                 <span class="t">{r.text}{r.note && <small>{r.note}</small>}</span>
               )}
-              {r.del ? <button type="button" class="x" aria-label={`Remove ${r.text}`} onClick={() => remove(r.key)}>×</button> : <span />}
+              {item ? <button type="button" class="btn iconish" aria-label={`Edit “${r.text}”`} onClick={() => setEditing(item.id)}>✎</button> : <span />}
             </li>
-          ))}
+            );
+          })}
         </ul>
       ) : (
         <p class="empty">Nothing left to book. Bookings marked “to book” appear here.</p>
@@ -128,6 +129,49 @@ export function Checklist({ trip }: { trip: Trip }) {
         <button class="primary" type="submit">Add</button>
       </form>
     </div>
+  );
+}
+
+/** Change or remove one of your own items on the list (bookings are changed on the Bookings page). */
+function ChecklistEditor({ trip, item, onDone }: { trip: Trip; item: ChecklistItem; onDone: () => void }) {
+  const [text, setText] = useState(item.text);
+  const [note, setNote] = useState(item.note);
+  const [err, setErr] = useState('');
+  const id = item.id;
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!text.trim()) return setErr('Say what to book or buy, or remove the item.');
+    await updateTrip(trip.id, (t) => {
+      const c = t.checklist.find((x) => x.id === item.id);
+      if (!c) return;
+      c.text = text.trim().slice(0, 200);
+      c.note = note.trim().slice(0, 1000);
+    });
+    toast('Saved');
+    onDone();
+  };
+  const remove = async () => {
+    await updateTrip(trip.id, (t) => { t.checklist = t.checklist.filter((x) => x.id !== item.id); });
+    toast('Removed');
+    onDone();
+  };
+  return (
+    <form class="editor tc-edit" onSubmit={save} noValidate>
+      <div class="field">
+        <label for={`ck-t-${id}`}>Item</label>
+        <input id={`ck-t-${id}`} type="text" value={text} onInput={(e) => setText(e.currentTarget.value)} />
+      </div>
+      <div class="field">
+        <label for={`ck-n-${id}`}>Note</label>
+        <textarea id={`ck-n-${id}`} rows={2} value={note} placeholder="Optional, e.g. where to buy it" onInput={(e) => setNote(e.currentTarget.value)} />
+      </div>
+      <p class="err" role="alert">{err}</p>
+      <div class="btnrow">
+        <button class="primary" type="submit">Save</button>
+        <button class="ghost" type="button" onClick={onDone}>Cancel</button>
+        <button class="danger" type="button" style="margin-left:auto" onClick={remove}>Remove</button>
+      </div>
+    </form>
   );
 }
 
