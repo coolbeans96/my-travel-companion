@@ -123,6 +123,11 @@ export interface Booking {
   mapQuery: string;
   attachmentIds: Id[];
   geo: GeoPin | null;
+  /** Flights and trains: departure and arrival time (HH:MM) and place. Each left out when empty. */
+  departs?: string;
+  from?: string;
+  arrives?: string;
+  to?: string;
   /** Pinned to the top of the Bookings list. Left out when not pinned. */
   pinned?: true;
 }

@@ -1,9 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { bookingSummary, kindIcon, listBookings, moveBooking, pinBooking, sortBookings, travelBookings } from '../src/logic/bookings';
+import { bookingSummary, clockTimes, kindIcon, listBookings, moveBooking, pinBooking, sortBookings, ticketTimes, travelBookings } from '../src/logic/bookings';
 import { normalizeTrip } from '../src/model/validate';
 import demo from '../src/model/demo-trip.json';
 
 describe('bookings', () => {
+  it('finds departure and arrival times', () => {
+    expect(clockTimes('Fri 1 Jan · 8:05 → 10:40 · gate 12')).toEqual(['08:05', '10:40']);
+    expect(clockTimes('Room 1203, 2 nights')).toEqual([]);
+    const t = normalizeTrip(demo);
+    const b = { ...t.bookings[0], departs: undefined, arrives: undefined, dateLine: 'Mon 4 Jan · 13:55 → 15:45' };
+    expect(ticketTimes(b)).toEqual({ departs: '13:55', arrives: '15:45' });
+    // Typed times win over the top line.
+    expect(ticketTimes({ ...b, departs: '14:05' })).toEqual({ departs: '14:05', arrives: undefined });
+  });
+
+  it('keeps journey fields only when they are filled in and valid', () => {
+    const raw = JSON.parse(JSON.stringify(demo));
+    Object.assign(raw.bookings[0], { departs: '7:5', from: '  ', arrives: '9:30', to: 'Nara' });
+    const b = normalizeTrip(raw).bookings[0];
+    expect(b.departs).toBeUndefined();
+    expect('from' in b).toBe(false);
+    expect(b.arrives).toBe('09:30');
+    expect(b.to).toBe('Nara');
+  });
+
   it('puts pinned bookings first and keeps an order set by hand', () => {
     const t = normalizeTrip(demo);
     pinBooking(t, 'b-insure', true);

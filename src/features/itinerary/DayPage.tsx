@@ -20,7 +20,8 @@ import { tripHref } from '../../router';
 import { shopUrl } from '../../logic/shopping';
 import { toast } from '../../ui/dialogs';
 import { Fold } from '../../ui/Fold';
-import { TicketTimes } from './TicketTimes';
+import { TicketCard } from './TicketTimes';
+import { clockMinutes, ticketTimes, travelBookings } from '../../logic/bookings';
 
 const ext = { target: '_blank', rel: 'noopener' } as const;
 
@@ -57,6 +58,18 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
       day.legs[k] = leg;
     });
 
+  // Flights and trains sit among the stops by departure time: after the last stop that starts before it.
+  // Bookings belong to dates, so use the date's own day id, not the moved plan.
+  const tickets = travelBookings(trip, trip.days[view.slot].id);
+  const ticketsAt = (k: number) =>
+    tickets.filter((b) => {
+      const dep = clockMinutes(ticketTimes(b).departs ?? '');
+      let at = 0;
+      if (dep !== null) d.stops.forEach((s, i) => { const m = clockMinutes(s.time); if (m !== null && m <= dep) at = i + 1; });
+      return at === k;
+    });
+  const ticketItems = (k: number) => ticketsAt(k).map((b) => <li key={'tix-' + b.id} class="tix-at"><TicketCard trip={trip} b={b} /></li>);
+
   return (
     <>
       <div class="dayhead">
@@ -70,7 +83,7 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
           {view.movedFrom && <span class="moved">Plan moved here from Day {view.movedFrom}</span>}
         </div>
       </div>
-      <TicketTimes trip={trip} dayId={trip.days[view.slot].id} />
+      {empty && tickets.map((b) => <TicketCard key={b.id} trip={trip} b={b} />)}
 
       {empty ? (
         <div class="placeholder">
@@ -99,6 +112,7 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                 const leave = next && l ? legLeaveBy(l.mode, l.duration, next.time, s.time) : null;
                 return (
                   <Fragment key={s.id}>
+                    {ticketItems(k)}
                     <li class={`stop${s.done ? ' done' : ''}`}>
                       <TimeButton trip={trip} dayId={d.id} stop={s} />
                       {qedit === s.id ? (
@@ -167,6 +181,7 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                   </Fragment>
                 );
               })}
+              {ticketItems(d.stops.length)}
             </ol>
             {qedit === 'new' ? (
               <StopForm trip={trip} dayId={d.id} stop={null} onDone={() => setQedit(null)} />

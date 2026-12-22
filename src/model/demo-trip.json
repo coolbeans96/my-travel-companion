@@ -763,7 +763,11 @@
         "lng": -9.1286,
         "query": "Lisbon Airport Terminal 1",
         "manual": false
-      }
+      },
+      "departs": "08:30",
+      "from": "Home",
+      "arrives": "11:40",
+      "to": "Lisbon T1"
     },
     {
       "id": "b-hotel-lis",
@@ -854,7 +858,11 @@
         "lng": -9.1226,
         "query": "Santa Apolónia station Lisbon",
         "manual": false
-      }
+      },
+      "departs": "08:09",
+      "from": "Santa Apolónia",
+      "arrives": "10:58",
+      "to": "Campanhã"
     },
     {
       "id": "b-hotel-opo",
@@ -899,7 +907,11 @@
         "lng": -8.6814,
         "query": "Porto Airport",
         "manual": false
-      }
+      },
+      "departs": "15:40",
+      "from": "Porto",
+      "arrives": "18:50",
+      "to": "Home"
     },
     {
       "id": "b-insure",

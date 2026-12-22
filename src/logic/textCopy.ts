@@ -70,6 +70,8 @@ export function tripToText(trip: Trip): string {
       line();
       line(`${b.kind ? `${b.kind}: ` : ''}${b.title}${b.status === 'todo' ? ' (not booked yet)' : ''}`);
       if (b.dateLine) line(`  ${b.dateLine}`);
+      if (b.departs || b.from) line(`  Departs ${[b.departs, b.from].filter(Boolean).join(' from ')}`);
+      if (b.arrives || b.to) line(`  Arrives ${[b.arrives, b.to].filter(Boolean).join(' at ')}`);
       if (b.ref) line(`  Ref: ${b.ref}`);
       if (b.seat) line(`  Seat: ${b.seat}`);
       if (b.details) line(`  ${b.details}`);

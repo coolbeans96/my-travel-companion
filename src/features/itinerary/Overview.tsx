@@ -9,7 +9,8 @@ import type { DayView } from '../../logic/dayswap';
 import { tripHref } from '../../router';
 import { OverviewMap } from './OverviewMap';
 import { TripWeather } from '../today/Extras';
-import { TicketTimes } from './TicketTimes';
+import { TicketLine } from './TicketTimes';
+import { travelBookings } from '../../logic/bookings';
 
 export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
   const ti = todayIndex(trip);
@@ -42,7 +43,7 @@ export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
                     <td data-l="Date">{fmtDate(v.date)}</td>
                     <td data-l="Base">{d.base}{d.stay && <><br /><small>{d.stay}</small></>}</td>
                     <td data-l="Travel">
-                      <TicketTimes trip={trip} dayId={trip.days[v.slot].id} />
+                      {travelBookings(trip, trip.days[v.slot].id).map((b) => <TicketLine key={b.id} trip={trip} b={b} />)}
                       {d.international && <><span class="intl">International: {d.international}</span><br /></>}
                       {d.local && <>Local: {d.local}</>}
                     </td>

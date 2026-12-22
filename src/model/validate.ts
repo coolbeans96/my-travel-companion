@@ -274,6 +274,10 @@ export function normalizeTrip(input: unknown): Trip {
             mapQuery: str(b.mapQuery),
             attachmentIds: strs(b.attachmentIds),
             geo: geoOf(b.geo),
+            ...clock(b.departs, 'departs'),
+            ...text(b.from, 'from'),
+            ...clock(b.arrives, 'arrives'),
+            ...text(b.to, 'to'),
             ...(b.pinned === true ? { pinned: true as const } : {}),
           }
         : null,
@@ -548,4 +552,16 @@ export function parseTripFile(text: string): Trip {
 
 export function toTripFile(trip: Trip): TripFile {
   return { format: FILE_FORMAT, schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), trip };
+}
+
+/** An optional HH:MM time, left out when missing or not a time. */
+function clock(v: unknown, k: string): Record<string, string> {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(str(v).trim());
+  return m ? { [k]: m[1].padStart(2, '0') + ':' + m[2] } : {};
+}
+
+/** An optional short text, left out when empty. */
+function text(v: unknown, k: string): Record<string, string> {
+  const t = str(v).trim().slice(0, 80);
+  return t ? { [k]: t } : {};
 }

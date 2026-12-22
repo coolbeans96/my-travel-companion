@@ -47,9 +47,13 @@ export function bookingSummary(trip: Trip): BookingSummary {
 
 const TRAVEL = new Set(['✈️', '🚆', '🚌', '⛴️', '🚗']);
 
+/** Flights, trains, buses, ferries and transfers: the bookings with departure and arrival times. */
+export const isTravel = (b: Pick<Booking, 'kind' | 'title'>) => TRAVEL.has(kindIcon(b.kind || b.title));
+
 /** Flights, trains and other journeys booked on a day, for the Plan tab's highlighted times. */
 export function travelBookings(trip: Trip, dayId: string): Booking[] {
-  return sortBookings(trip).filter((b) => b.dayIds.includes(dayId) && TRAVEL.has(kindIcon(b.kind || b.title)));
+  return sortBookings(trip).filter((b) => b.dayIds.includes(dayId) && isTravel(b))
+    .sort((a, b) => (ticketTimes(a).departs ?? '').localeCompare(ticketTimes(b).departs ?? ''));
 }
 
 /** The Bookings tab's order: pinned first, then the rest; each by date, or as rearranged by hand. */
@@ -78,4 +82,25 @@ export function pinBooking(t: Trip, id: string, on: boolean): void {
   if (!b) return;
   if (on) b.pinned = true;
   else delete b.pinned;
+}
+
+/** Clock times in a line of text, e.g. "Fri 1 Jan · 08:05 → 10:40" gives ["08:05", "10:40"]. */
+export function clockTimes(text: string): string[] {
+  return [...text.matchAll(/(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g)].map((m) => m[1].padStart(2, '0') + ':' + m[2]);
+}
+
+/**
+ * A journey's departure and arrival: the times typed in the booking, or else
+ * the first two times in its top line (or its details).
+ */
+export function ticketTimes(b: Booking): { departs?: string; arrives?: string } {
+  const found = clockTimes(b.dateLine);
+  const seen = found.length ? found : clockTimes(b.details);
+  return { departs: b.departs ?? seen[0], arrives: b.arrives ?? (b.departs ? undefined : seen[1]) };
+}
+
+/** Minutes after midnight for a time like "07:30" or "~7:30", or null. */
+export function clockMinutes(t: string): number | null {
+  const [m] = clockTimes(t);
+  return m ? Number(m.slice(0, 2)) * 60 + Number(m.slice(3)) : null;
 }

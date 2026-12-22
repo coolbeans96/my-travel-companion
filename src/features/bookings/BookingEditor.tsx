@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import type { Booking, BookingStatus, Trip } from '../../model/schema';
 import { fmtDate } from '../../model/util';
 import { addAttachment, deleteAttachment, updateTrip } from '../../db/trips';
-import { BOOKING_KINDS } from '../../logic/bookings';
+import { BOOKING_KINDS, isTravel, ticketTimes } from '../../logic/bookings';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { LinkPinNote, askForPin, type LatLng } from '../../ui/pins';
 import { coordsFromText, readMapText } from '../../logic/places';
@@ -23,6 +23,11 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
     seat: booking.seat,
     notes: booking.notes,
     mapQuery: booking.mapQuery,
+    // Journeys: filled from the top line when not typed yet.
+    departs: ticketTimes(booking).departs ?? '',
+    from: booking.from ?? '',
+    arrives: ticketTimes(booking).arrives ?? '',
+    to: booking.to ?? '',
   });
   const [days, setDays] = useState(booking.dayIds);
   const [err, setErr] = useState('');
@@ -56,6 +61,13 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
         // Keep days in trip order.
         dayIds: t.days.map((d) => d.id).filter((id) => days.includes(id)),
       });
+      // Journey fields are left out when empty, or when this isn't a journey.
+      const travel = isTravel({ kind: f.kind, title: f.title });
+      for (const k of ['departs', 'from', 'arrives', 'to'] as const) {
+        const v = f[k].trim();
+        if (travel && v) b[k] = v;
+        else delete b[k];
+      }
       if (pin) b.geo = { ...pin, query: f.mapQuery.trim(), manual: true };
     });
     toast('Booking saved');
@@ -165,6 +177,22 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
           </div>
           <p class="hint">Leave all unticked for whole-trip items like insurance.</p>
         </div>
+        {isTravel({ kind: f.kind, title: f.title }) && (
+          <div class="field journey">
+            <span class="lbl">Departure and arrival</span>
+            <div class="jrow">
+              <label for={`${p}-departs`}>Departs</label>
+              <input type="time" {...bind('departs')} />
+              <input type="text" placeholder="From, e.g. Lisbon T1" aria-label="Departs from" {...bind('from')} />
+            </div>
+            <div class="jrow">
+              <label for={`${p}-arrives`}>Arrives</label>
+              <input type="time" {...bind('arrives')} />
+              <input type="text" placeholder="To, e.g. Porto" aria-label="Arrives at" {...bind('to')} />
+            </div>
+            <p class="hint">Local times. They show large on the day, among your stops.</p>
+          </div>
+        )}
         <div class="field"><label for={`${p}-details`}>Times and details</label><textarea rows={2} {...bind('details')} /></div>
         <div class="field"><label for={`${p}-seat`}>Seat, room or terminal</label><input type="text" {...bind('seat')} /></div>
         <div class="field"><label for={`${p}-notes`}>Notes</label><textarea rows={2} {...bind('notes')} /></div>
