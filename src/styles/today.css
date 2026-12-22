@@ -36,7 +36,7 @@
 /* Time field in forms: looks like a text box, opens the phone's time picker. */
 .tpick {
   position: relative; display: flex; align-items: center; min-height: 44px; padding: 0 0 0 12px; box-sizing: border-box;
-  border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 16px; font-weight: 700;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 16px; font-weight: 700; white-space: nowrap;
 }
 .tpick::after { content: '▾'; margin-left: auto; padding-right: 12px; color: var(--mute); font-size: 13px; }
 .tpick:has(.tclear)::after { content: none; }

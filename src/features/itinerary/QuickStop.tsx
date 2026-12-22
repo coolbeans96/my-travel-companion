@@ -131,7 +131,7 @@ export function TimeField({ id, value, onChange }: { id: string; value: string; 
   return (
     <>
       <span class={`tpick${clock ? '' : ' empty'}`}>
-        <span aria-hidden="true">{clock || 'Pick a time'}</span>
+        <span aria-hidden="true">{clock || '--:--'}</span>
         <input
           id={id}
           type="time"

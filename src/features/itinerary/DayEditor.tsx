@@ -7,7 +7,8 @@ import { coordsFromText } from '../../logic/places';
 import { locateAndOffer, needsLookup, pinFromText, stopQuery } from './locate';
 import { LinkPinNote, askForPin, linkWithoutPin } from '../../ui/pins';
 import { blankLeg, dayEnds, endsAtHotel, hotelStop, sortOrderByTime } from '../../logic/stops';
-import { LegPicker } from './LegPicker';
+import { LegPicker, LegSummary } from './LegPicker';
+import { KINDS } from '../../logic/transport';
 import { TimeField } from './QuickStop';
 
 function StopPinNote({ stop, onAdd }: { stop: Stop; onAdd: () => void }) {
@@ -81,6 +82,22 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
     reorder(r, x.stop.id);
   };
   const move = (i: number, dir: -1 | 1) => moveTo(i, i + dir);
+  /** Which journey's "How to get there?" is open, by the stop it leaves from. */
+  const [legOpen, setLegOpen] = useState<string | null>(null);
+  const legHasInfo = (r: Row) => !!(r.leg.mode || r.leg.duration || r.howText || r.leg.travelMode || r.leg.choice || r.leg.shortlist?.length);
+  // Saved places to suggest while typing a stop: this day's areas first.
+  const placeList = [...trip.places].sort((a, b) => Number(!areaIds.includes(a.areaId)) - Number(!areaIds.includes(b.areaId)) || a.name.localeCompare(b.name));
+  /** Typing a stop's name; picking a saved place brings its map link and pin along. */
+  const typeName = (i: number, name: string) => {
+    const s = rows[i].stop;
+    const p = trip.places.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+    if (!p || p.name === s.name) return setStop(i, { name });
+    setStop(i, {
+      name: p.name,
+      mapQuery: s.mapQuery || p.url,
+      geo: s.geo ?? (p.lat !== null && p.lng !== null ? { lat: p.lat, lng: p.lng, query: p.url || p.name, manual: true } : null),
+    });
+  };
   // A day starts at last night's hotel and ends at tonight's, so the first
   // stop brings them along, and later stops go before the last one.
   const ends = dayEnds(trip, day.id, f.stay);
@@ -235,7 +252,7 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
               </div>
               <div class="grid3">
                 <div class="field"><label for={`st-t-${i}`}>Time</label><TimeField id={`st-t-${i}`} value={r.stop.time} onChange={(v) => setStop(i, { time: v })} /></div>
-                <div class="field"><label for={`st-n-${i}`}>Place</label><input id={`st-n-${i}`} type="text" placeholder="e.g. Sankaku Market" value={r.stop.name} onInput={(e) => setStop(i, { name: e.currentTarget.value })} /></div>
+                <div class="field"><label for={`st-n-${i}`}>Place</label><input id={`st-n-${i}`} type="text" list="de-places" autoComplete="off" placeholder="Type, or pick a saved place" value={r.stop.name} onInput={(e) => typeName(i, e.currentTarget.value)} /></div>
               </div>
               <div class="field">
                 <label for={`st-q-${i}`}>Google Maps search or link (optional)</label>
@@ -256,12 +273,30 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
               </div>
               <div class="field"><label for={`st-x-${i}`}>Notes</label><textarea id={`st-x-${i}`} rows={2} value={r.stop.notes} onInput={(e) => setStop(i, { notes: e.currentTarget.value })} /></div>
             </div>
-            {i < rows.length - 1 && ((r.stop.name.trim() && rows[i + 1].stop.name.trim()) || r.leg.mode || r.leg.duration || r.howText || r.leg.travelMode || r.leg.choice || r.leg.shortlist?.length) && (
-              <details class="ed-leg" open={!!(r.leg.mode || r.leg.duration || r.howText || r.leg.shortlist?.length)}>
-                <summary>Getting to stop {i + 2}{r.leg.mode ? `: ${r.leg.mode}` : r.leg.shortlist?.length ? `: ${r.leg.shortlist.length} options shortlisted` : ''}</summary>
-                {rows[i + 1].stop.name.trim() && r.stop.name.trim() && (
-                  <LegPicker from={r.stop} to={rows[i + 1].stop} leg={r.leg} onChange={(leg) => setLeg(i, leg)} />
+            {i < rows.length - 1 && (!!(r.stop.name.trim() && rows[i + 1].stop.name.trim()) || legHasInfo(r)) && (
+              <div class="ed-leg">
+                {/* Same as on the day page: tap "How to get there?" to choose or shortlist. */}
+                {r.stop.name.trim() && rows[i + 1].stop.name.trim() && (
+                  legOpen === r.stop.id ? (
+                    <LegPicker from={r.stop} to={rows[i + 1].stop} leg={r.leg} onChange={(leg) => setLeg(i, leg)} onClose={() => setLegOpen(null)} />
+                  ) : (
+                    <button type="button" class="lp-open" onClick={() => setLegOpen(r.stop.id)} aria-label={`Ways to get to ${rows[i + 1].stop.name}`}>
+                      {r.leg.choice ? (
+                        <>
+                          <span aria-hidden="true">{KINDS[r.leg.choice].icon}</span>
+                          <b>{r.leg.mode || KINDS[r.leg.choice].label}</b>
+                          {r.leg.duration && <span>{r.leg.duration}</span>}
+                          <span class="lp-label">· Change</span>
+                        </>
+                      ) : (
+                        <LegSummary from={r.stop} to={rows[i + 1].stop} leg={r.leg} />
+                      )}
+                      <span class="lp-more" aria-hidden="true">›</span>
+                    </button>
+                  )
                 )}
+                <details open={!!(r.howText || ((r.leg.mode || r.leg.duration) && !r.leg.choice))}>
+                <summary>Type the details yourself</summary>
                 <div class="row2">
                   <div class="field"><label for={`lg-m-${i}`}>How</label><input id={`lg-m-${i}`} type="text" placeholder="Walk, Train, Bus…" value={r.leg.mode} onInput={(e) => setLeg(i, { mode: e.currentTarget.value })} /></div>
                   <div class="field"><label for={`lg-d-${i}`}>How long</label><input id={`lg-d-${i}`} type="text" placeholder="~10 min" value={r.leg.duration} onInput={(e) => setLeg(i, { duration: e.currentTarget.value })} /></div>
@@ -277,7 +312,8 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
                     {MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
                 </div>
-              </details>
+                </details>
+              </div>
             )}
           </div>
         ))}
@@ -287,6 +323,9 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
         <button type="button" class="ghost" style="margin-bottom:12px" onClick={addRow}>
           Add stop
         </button>
+        <datalist id="de-places">
+          {placeList.map((p) => <option key={p.id} value={p.name} />)}
+        </datalist>
       </fieldset>
 
       <fieldset>
