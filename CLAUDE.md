@@ -34,7 +34,7 @@ no app store, no accounts. Live at https://coolbeans96.github.io/my-travel-compa
 ## How it's built
 
 Preact + TypeScript + Vite. Data on the phone in IndexedDB via Dexie.
-Maps: Leaflet with CARTO Voyager tiles (OpenStreetMap data, English names; place lookups via Nominatim). Weather: Open-Meteo.
+Maps: Leaflet with OpenStreetMap (place lookups via Nominatim; map labels are in the local language, as free English tiles need a key). Weather: Open-Meteo.
 Sharing: Firebase Firestore (free Spark plan) with anonymous sign-in per phone.
 
 - `src/model/`: the trip format (`schema.ts`), checking imported files
