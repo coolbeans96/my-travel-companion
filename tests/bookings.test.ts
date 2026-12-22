@@ -1,9 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { bookingSummary, kindIcon, sortBookings, travelBookings } from '../src/logic/bookings';
+import { bookingSummary, kindIcon, listBookings, moveBooking, pinBooking, sortBookings, travelBookings } from '../src/logic/bookings';
 import { normalizeTrip } from '../src/model/validate';
 import demo from '../src/model/demo-trip.json';
 
 describe('bookings', () => {
+  it('puts pinned bookings first and keeps an order set by hand', () => {
+    const t = normalizeTrip(demo);
+    pinBooking(t, 'b-insure', true);
+    expect(listBookings(t)[0].id).toBe('b-insure');
+    const second = listBookings(t)[2].id;
+    moveBooking(t, second, -1);
+    expect(listBookings(t)[1].id).toBe(second);
+    expect(t.bookingsByHand).toBe(true);
+    // A pinned booking can't be moved down among the unpinned ones.
+    moveBooking(t, 'b-insure', 1);
+    expect(listBookings(t)[0].id).toBe('b-insure');
+    // Both survive a save and reload; unpinning leaves the field out.
+    const again = normalizeTrip(JSON.parse(JSON.stringify(t)));
+    expect(listBookings(again).map((b) => b.id)).toEqual(listBookings(t).map((b) => b.id));
+    pinBooking(t, 'b-insure', false);
+    expect('pinned' in t.bookings.find((b) => b.id === 'b-insure')!).toBe(false);
+  });
+
   it('lists only flights and trains for a day in the Plan', () => {
     const t = normalizeTrip(demo);
     expect(travelBookings(t, t.days[0].id).map((b) => b.id)).toEqual(['b-out']);

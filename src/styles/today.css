@@ -156,3 +156,10 @@
   .moresheet .ic { font-size: 20px; }
   .morescrim { position: fixed; inset: 0; z-index: 19; background: #0005; }
 }
+
+/* Trip settings: bottom bar order */
+.taborder { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 6px; max-width: 420px; }
+.taborder .row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.taborder .inbar .row { border-color: var(--blue2); }
+.taborder .t { flex: 1; font-weight: 700; }
+.taborder .more-line { display: block; margin: 6px 0 4px; font-size: 14px; color: var(--mute); font-weight: 700; }

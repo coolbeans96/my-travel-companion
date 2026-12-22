@@ -1,3 +1,4 @@
+import { TabOrderPanel } from '../trip/TabOrderPanel';
 import { useEffect, useState } from 'preact/hooks';
 import type { Trip } from '../../model/schema';
 import { daysBetween, fmtDate, isIsoDate } from '../../model/util';
@@ -165,6 +166,8 @@ export function TripSettings({ trip }: { trip: Trip }) {
       </form>
 
       <SharePanel trip={trip} />
+
+      <TabOrderPanel />
 
       <h3 class="sub">This trip</h3>
       <div class="btnrow">

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Booking, Trip } from '../../model/schema';
 import { newId } from '../../model/util';
 import { updateTrip } from '../../db/trips';
-import { bookingSummary, kindIcon, sortBookings } from '../../logic/bookings';
+import { bookingSummary, kindIcon, listBookings, moveBooking, pinBooking } from '../../logic/bookings';
 import { mapUrl } from '../../logic/itinerary';
 import { toast } from '../../ui/dialogs';
 import { AttachmentStrip, useAttachmentMeta } from './Attachments';
@@ -23,6 +23,8 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     setUnfolded(new Set());
     try { localStorage.setItem('tc.compactBookings', compact ? 'off' : 'on'); } catch { /* fine */ }
   };
+  // Rearrange: a plain list with pin and up/down buttons.
+  const [arranging, setArranging] = useState(false);
   const toggleOne = (id: string) => {
     const next = new Set(unfolded);
     if (next.has(id)) next.delete(id);
@@ -30,7 +32,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     setUnfolded(next);
   };
   const sum = bookingSummary(trip);
-  const list = sortBookings(trip).filter((b) => filter === 'all' || b.status === filter);
+  const list = listBookings(trip).filter((b) => filter === 'all' || b.status === filter);
 
   useEffect(() => {
     if (editing) document.getElementById('bk-' + editing)?.scrollIntoView({ block: 'start' });
@@ -64,6 +66,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
           {sum.todo > 0 && <button type="button" class="r" aria-pressed={filter === 'todo'} onClick={() => setFilter(filter === 'todo' ? 'all' : 'todo')}>{sum.todo} still to book</button>}
           {sum.missingRef > 0 && <span>{sum.missingRef} missing a reference</span>}
           <button type="button" class="btn compact-btn" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>
+          <button type="button" class="btn arrange-btn" aria-pressed={arranging} onClick={() => { setArranging(!arranging); setFilter('all'); setEditing(null); }}>{arranging ? 'Done' : 'Rearrange'}</button>
         </div>
       )}
       {!trip.bookings.length ? (
@@ -71,6 +74,8 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
           <p>No bookings yet. Add flights, hotels, trains and tickets here, with refs and QR codes you can show offline.</p>
           <button type="button" class="primary" onClick={add}>Add your first booking</button>
         </div>
+      ) : arranging ? (
+        <Arrange trip={trip} list={list} />
       ) : (
         <div class={`bgrid${compact ? ' compact' : ''}`}>
           {list.map((b) =>
@@ -123,6 +128,7 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
   const files = useAttachmentMeta(b.attachmentIds)?.length ?? 0;
   const badge = (
     <>
+      {b.pinned && <span class="pin" role="img" aria-label="Pinned" title="Pinned">📌</span>}
       <span class={`badge ${b.status === 'todo' ? 'todo' : 'ok'}`}>{b.status === 'todo' ? 'TO BOOK' : 'BOOKED'}</span>
       {files > 0 && <span class="clip" role="img" aria-label={`${files} file${files === 1 ? '' : 's'} attached`} title="Ticket file attached">📎</span>}
     </>
@@ -174,9 +180,35 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
         <div class="links">
           {b.mapQuery && <a href={bookingMapHref(b.mapQuery, mapUrl)} target="_blank" rel="noopener">Open in Google Maps</a>}
           <BookingMap trip={trip} b={b} />
+          <button type="button" class="btn" aria-pressed={!!b.pinned} onClick={() => updateTrip(trip.id, (t) => pinBooking(t, b.id, !b.pinned))}>{b.pinned ? 'Unpin' : 'Pin'}</button>
           <button type="button" class="btn" onClick={onEdit} aria-label={`Edit ${b.title}`}>Edit</button>
         </div>
       </div>
     </article>
+  );
+}
+
+/** Rearrange mode: pin a booking to the top, or move it up and down within its group. */
+function Arrange({ trip, list }: { trip: Trip; list: Booking[] }) {
+  const move = (id: string, dir: -1 | 1) => updateTrip(trip.id, (t) => moveBooking(t, id, dir));
+  return (
+    <>
+      <p class="hint">Pinned bookings stay at the top. Everyone on a shared trip sees the same order.</p>
+      <ol class="bk-arrange">
+        {list.map((b, i) => {
+          const sameAbove = i > 0 && !list[i - 1].pinned === !b.pinned;
+          const sameBelow = i < list.length - 1 && !list[i + 1].pinned === !b.pinned;
+          return (
+            <li key={b.id} class={b.pinned ? 'pinned' : undefined}>
+              <span aria-hidden="true">{kindIcon(b.kind || b.title)}</span>
+              <span class="t">{b.title}{b.status === 'todo' && <> <span class="tag near">To book</span></>}</span>
+              <button type="button" class="iconbtn" aria-pressed={!!b.pinned} aria-label={`${b.pinned ? 'Unpin' : 'Pin'} ${b.title}`} onClick={() => updateTrip(trip.id, (t) => pinBooking(t, b.id, !b.pinned))}>📌</button>
+              <button type="button" class="iconbtn" aria-label={`Move ${b.title} up`} disabled={!sameAbove} onClick={() => move(b.id, -1)}>↑</button>
+              <button type="button" class="iconbtn" aria-label={`Move ${b.title} down`} disabled={!sameBelow} onClick={() => move(b.id, 1)}>↓</button>
+            </li>
+          );
+        })}
+      </ol>
+    </>
   );
 }

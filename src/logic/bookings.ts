@@ -51,3 +51,31 @@ const TRAVEL = new Set(['✈️', '🚆', '🚌', '⛴️', '🚗']);
 export function travelBookings(trip: Trip, dayId: string): Booking[] {
   return sortBookings(trip).filter((b) => b.dayIds.includes(dayId) && TRAVEL.has(kindIcon(b.kind || b.title)));
 }
+
+/** The Bookings tab's order: pinned first, then the rest; each by date, or as rearranged by hand. */
+export function listBookings(trip: Trip): Booking[] {
+  const all = trip.bookingsByHand ? trip.bookings : sortBookings(trip);
+  return [...all.filter((b) => b.pinned), ...all.filter((b) => !b.pinned)];
+}
+
+/**
+ * Move a booking one place up (-1) or down (+1) within its group (pinned or
+ * not), on a trip being edited. From then on the list keeps this order.
+ */
+export function moveBooking(t: Trip, id: string, dir: -1 | 1): void {
+  const order = listBookings(t);
+  const i = order.findIndex((b) => b.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= order.length || !order[i].pinned !== !order[j].pinned) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  t.bookings = order;
+  t.bookingsByHand = true;
+}
+
+/** Pin or unpin a booking on a trip being edited. */
+export function pinBooking(t: Trip, id: string, on: boolean): void {
+  const b = t.bookings.find((x) => x.id === id);
+  if (!b) return;
+  if (on) b.pinned = true;
+  else delete b.pinned;
+}

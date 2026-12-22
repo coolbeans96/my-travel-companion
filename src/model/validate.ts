@@ -274,6 +274,7 @@ export function normalizeTrip(input: unknown): Trip {
             mapQuery: str(b.mapQuery),
             attachmentIds: strs(b.attachmentIds),
             geo: geoOf(b.geo),
+            ...(b.pinned === true ? { pinned: true as const } : {}),
           }
         : null,
     ),
@@ -515,6 +516,7 @@ export function normalizeTrip(input: unknown): Trip {
     days,
     planOrder,
     bookings,
+    ...(raw.bookingsByHand === true ? { bookingsByHand: true as const } : {}),
     checklist,
     places,
     mapLists,

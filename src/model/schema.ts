@@ -123,6 +123,8 @@ export interface Booking {
   mapQuery: string;
   attachmentIds: Id[];
   geo: GeoPin | null;
+  /** Pinned to the top of the Bookings list. Left out when not pinned. */
+  pinned?: true;
 }
 
 export interface ChecklistItem {
@@ -361,6 +363,8 @@ export interface Trip {
    */
   planOrder: Id[];
   bookings: Booking[];
+  /** Bookings show in the order of the list (someone rearranged them), not by date. Left out when by date. */
+  bookingsByHand?: true;
   checklist: ChecklistItem[];
   places: Place[];
   mapLists: MapList[];

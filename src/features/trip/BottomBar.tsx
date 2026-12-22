@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { TAB_ICON, TABS, tripHref } from '../../router';
+import { TAB_ICON, tripHref } from '../../router';
+import { BAR_SIZE, tabLabel as label, useTabOrder } from './tabOrder';
 
-const MAIN = ['today', 'itinerary', 'bookings', 'expenses'] as const;
-const label = (id: string) => (id === 'itinerary' ? 'Plan' : id === 'settings' ? 'Settings' : TABS.find(([t]) => t === id)?.[1] ?? id);
-
-/** Phone navigation: four main sections within thumb reach, the rest under More. */
+/** Phone navigation: four sections within thumb reach (chosen in Trip settings), the rest under More. */
 export function BottomBar({ tripId, tab }: { tripId: string; tab: string }) {
   const [open, setOpen] = useState(false);
   const moreBtn = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const others = TABS.map(([id]) => id).filter((id) => !(MAIN as readonly string[]).includes(id));
-  const inMore = others.includes(tab as (typeof others)[number]);
+  const order = useTabOrder();
+  const MAIN = order.slice(0, BAR_SIZE);
+  const others = order.slice(BAR_SIZE);
+  const inMore = others.includes(tab);
 
   useEffect(() => {
     document.body.classList.add('has-bottombar');
