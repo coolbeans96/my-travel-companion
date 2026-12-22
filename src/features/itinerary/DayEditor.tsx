@@ -9,7 +9,9 @@ import { LinkPinNote, askForPin, linkWithoutPin } from '../../ui/pins';
 import { blankLeg, dayEnds, endsAtHotel, hotelStop, sortOrderByTime } from '../../logic/stops';
 import { LegPicker, LegSummary } from './LegPicker';
 import { KINDS } from '../../logic/transport';
-import { TimeField } from './QuickStop';
+import { TimeField, placesByType } from './QuickStop';
+import { CAT_EMOJI } from '../places/Places';
+import { CATEGORY_LABEL } from '../../logic/itinerary';
 
 function StopPinNote({ stop, onAdd }: { stop: Stop; onAdd: () => void }) {
   if (coordsFromText(stop.mapQuery)) return <p class="hint">📍 Location read from the link.</p>;
@@ -85,8 +87,8 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
   /** Which journey's "How to get there?" is open, by the stop it leaves from. */
   const [legOpen, setLegOpen] = useState<string | null>(null);
   const legHasInfo = (r: Row) => !!(r.leg.mode || r.leg.duration || r.howText || r.leg.travelMode || r.leg.choice || r.leg.shortlist?.length);
-  // Saved places to suggest while typing a stop: this day's areas first.
-  const placeList = [...trip.places].sort((a, b) => Number(!areaIds.includes(a.areaId)) - Number(!areaIds.includes(b.areaId)) || a.name.localeCompare(b.name));
+  // Saved places to suggest while typing a stop: by type, this day's areas first in each.
+  const placeList = placesByType(trip, areaIds).flatMap((g) => g.places.map((x) => ({ ...x.place, near: x.near })));
   /** Typing a stop's name; picking a saved place brings its map link and pin along. */
   const typeName = (i: number, name: string) => {
     const s = rows[i].stop;
@@ -324,7 +326,7 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
           Add stop
         </button>
         <datalist id="de-places">
-          {placeList.map((p) => <option key={p.id} value={p.name} />)}
+          {placeList.map((p) => <option key={p.id} value={p.name} label={`${CAT_EMOJI[p.category]} ${CATEGORY_LABEL[p.category]}${p.near ? ' · ★ this day’s areas' : ''}`} />)}
         </datalist>
       </fieldset>
 

@@ -155,26 +155,36 @@ export function TimeField({ id, value, onChange }: { id: string; value: string; 
 
 const CAT_ORDER: PlaceCategory[] = ['sight', 'food', 'shop', 'stay'];
 
-/** Pick one of the trip's saved places: those in the day's areas first, then the rest by category. */
+/** Saved places grouped by type; within each type, those in the day's areas (★) come first. */
+export function placesByType(trip: Trip, areaIds: string[]) {
+  const near = (p: Place) => !!p.areaId && areaIds.includes(p.areaId);
+  return CAT_ORDER.map((c) => ({
+    category: c,
+    places: trip.places
+      .filter((p) => p.category === c)
+      .sort((a, b) => Number(near(b)) - Number(near(a)) || a.name.localeCompare(b.name))
+      .map((p) => ({ place: p, near: near(p) })),
+  })).filter((g) => g.places.length);
+}
+
+/** Pick one of the trip's saved places, grouped by type. */
 function PlacePicker({ trip, day, value, onPick, id }: { trip: Trip; day: Day; value: string; onPick: (id: string) => void; id: string }) {
-  const near = trip.places.filter((p) => p.areaId && day.areaIds.includes(p.areaId));
-  const rest = trip.places.filter((p) => !near.includes(p));
-  const byName = (a: Place, b: Place) => a.name.localeCompare(b.name);
-  const opt = (p: Place) => (
-    <option key={p.id} value={p.id}>
-      {CAT_EMOJI[p.category]} {p.name}{p.areaId ? ` · ${areaName(trip, p.areaId).split(':')[0]}` : ''}
-    </option>
-  );
+  const groups = placesByType(trip, day.areaIds);
+  const anyNear = groups.some((g) => g.places.some((x) => x.near));
   return (
     <div class="field">
       <label for={`qs-pick-${id}`}>From your places</label>
       <select id={`qs-pick-${id}`} value={value} onChange={(e) => onPick(e.currentTarget.value)}>
-        <option value="">Choose a saved place, or type a new one below</option>
-        {near.length > 0 && <optgroup label="In this day’s areas">{[...near].sort(byName).map(opt)}</optgroup>}
-        {CAT_ORDER.map((c) => {
-          const ps = rest.filter((p) => p.category === c).sort(byName);
-          return ps.length ? <optgroup key={c} label={CATEGORY_LABEL[c]}>{ps.map(opt)}</optgroup> : null;
-        })}
+        <option value="">{anyNear ? 'Choose a saved place (★ = in this day’s areas)' : 'Choose a saved place, or type a new one below'}</option>
+        {groups.map((g) => (
+          <optgroup key={g.category} label={`${CAT_EMOJI[g.category]} ${CATEGORY_LABEL[g.category]} (${g.places.length})`}>
+            {g.places.map(({ place: p, near }) => (
+              <option key={p.id} value={p.id}>
+                {near ? '★ ' : ''}{p.name}{p.areaId ? ` · ${areaName(trip, p.areaId)}` : ''}
+              </option>
+            ))}
+          </optgroup>
+        ))}
       </select>
     </div>
   );
