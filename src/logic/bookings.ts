@@ -44,3 +44,10 @@ export function bookingSummary(trip: Trip): BookingSummary {
     missingRef: booked.filter((b) => !b.ref.trim() && !/insur/i.test(b.kind)).length,
   };
 }
+
+const TRAVEL = new Set(['✈️', '🚆', '🚌', '⛴️', '🚗']);
+
+/** Flights, trains and other journeys booked on a day, for the Plan tab's highlighted times. */
+export function travelBookings(trip: Trip, dayId: string): Booking[] {
+  return sortBookings(trip).filter((b) => b.dayIds.includes(dayId) && TRAVEL.has(kindIcon(b.kind || b.title)));
+}

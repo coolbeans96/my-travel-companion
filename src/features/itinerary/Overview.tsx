@@ -9,6 +9,7 @@ import type { DayView } from '../../logic/dayswap';
 import { tripHref } from '../../router';
 import { OverviewMap } from './OverviewMap';
 import { TripWeather } from '../today/Extras';
+import { TicketTimes } from './TicketTimes';
 
 export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
   const ti = todayIndex(trip);
@@ -41,6 +42,7 @@ export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
                     <td data-l="Date">{fmtDate(v.date)}</td>
                     <td data-l="Base">{d.base}{d.stay && <><br /><small>{d.stay}</small></>}</td>
                     <td data-l="Travel">
+                      <TicketTimes trip={trip} dayId={trip.days[v.slot].id} />
                       {d.international && <><span class="intl">International: {d.international}</span><br /></>}
                       {d.local && <>Local: {d.local}</>}
                     </td>
@@ -97,7 +99,7 @@ export function Checklist({ trip }: { trip: Trip }) {
 
   return (
     <div class="box hot">
-      <h3>Still to book or buy ({left} left)</h3>
+      <h3>To-do list ({left} left)</h3>
       {rows.length ? (
         <ul class="check">
           {rows.map((r) => {
@@ -122,7 +124,7 @@ export function Checklist({ trip }: { trip: Trip }) {
           })}
         </ul>
       ) : (
-        <p class="empty">Nothing left to book. Bookings marked “to book” appear here.</p>
+        <p class="empty">Nothing left to do. Bookings marked “to book” appear here too.</p>
       )}
       <form class="addrow" onSubmit={add}>
         <input type="text" value={text} placeholder="Add an item" aria-label="New checklist item" onInput={(e) => setText(e.currentTarget.value)} />

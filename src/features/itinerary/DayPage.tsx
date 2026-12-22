@@ -20,6 +20,7 @@ import { tripHref } from '../../router';
 import { shopUrl } from '../../logic/shopping';
 import { toast } from '../../ui/dialogs';
 import { Fold } from '../../ui/Fold';
+import { TicketTimes } from './TicketTimes';
 
 const ext = { target: '_blank', rel: 'noopener' } as const;
 
@@ -69,6 +70,7 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
           {view.movedFrom && <span class="moved">Plan moved here from Day {view.movedFrom}</span>}
         </div>
       </div>
+      <TicketTimes trip={trip} dayId={trip.days[view.slot].id} />
 
       {empty ? (
         <div class="placeholder">

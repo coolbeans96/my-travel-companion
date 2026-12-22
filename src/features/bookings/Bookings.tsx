@@ -14,7 +14,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const opened = sub && trip.bookings.some((b) => b.id === sub) ? sub : null;
   const [editing, setEditing] = useState<string | null>(opened);
   const [fresh, setFresh] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'todo'>('all');
+  const [filter, setFilter] = useState<'all' | 'booked' | 'todo'>('all');
   // Compact: one line per booking, tap one to open it. Remembered on this phone.
   const [compact, setCompact] = useState(() => localStorage.getItem('tc.compactBookings') === 'on');
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
@@ -30,7 +30,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     setUnfolded(next);
   };
   const sum = bookingSummary(trip);
-  const list = sortBookings(trip).filter((b) => filter === 'all' || b.status === 'todo');
+  const list = sortBookings(trip).filter((b) => filter === 'all' || b.status === filter);
 
   useEffect(() => {
     if (editing) document.getElementById('bk-' + editing)?.scrollIntoView({ block: 'start' });
@@ -60,7 +60,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
       </div>
       {trip.bookings.length > 0 && (
         <div class="summary">
-          <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>{sum.booked} booked</button>
+          <button type="button" aria-pressed={filter === 'booked'} onClick={() => setFilter(filter === 'booked' ? 'all' : 'booked')}>{sum.booked} booked</button>
           {sum.todo > 0 && <button type="button" class="r" aria-pressed={filter === 'todo'} onClick={() => setFilter(filter === 'todo' ? 'all' : 'todo')}>{sum.todo} still to book</button>}
           {sum.missingRef > 0 && <span>{sum.missingRef} missing a reference</span>}
           <button type="button" class="btn compact-btn" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>

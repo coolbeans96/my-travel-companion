@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { bookingSummary, kindIcon, sortBookings } from '../src/logic/bookings';
+import { bookingSummary, kindIcon, sortBookings, travelBookings } from '../src/logic/bookings';
 import { normalizeTrip } from '../src/model/validate';
 import demo from '../src/model/demo-trip.json';
 
 describe('bookings', () => {
+  it('lists only flights and trains for a day in the Plan', () => {
+    const t = normalizeTrip(demo);
+    expect(travelBookings(t, t.days[0].id).map((b) => b.id)).toEqual(['b-out']);
+    // Day 2 has a dinner booking but no travel.
+    expect(travelBookings(t, t.days[1].id)).toEqual([]);
+  });
+
   it('sorts by first day, whole-trip bookings last', () => {
     const t = normalizeTrip(demo);
     // Move the last-day flight home to the front of the list; it should sort near the end.

@@ -8,9 +8,10 @@
 const VERSION = '__VERSION__';
 const PRECACHE = __PRECACHE__;
 const APP_CACHE = 'app-' + VERSION;
-const TILE_CACHE = 'tiles-v1';
+const TILE_CACHE = 'tiles-v2';
 const MAX_TILES = 3000;
-const TILE_HOST = 'tile.openstreetmap.org';
+// CARTO map tiles, served from a.–d.basemaps.cartocdn.com.
+const TILE_HOST = '.basemaps.cartocdn.com';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -23,6 +24,7 @@ self.addEventListener('activate', (event) => {
     (async () => {
       for (const key of await caches.keys()) {
         if (key.startsWith('app-') && key !== APP_CACHE) await caches.delete(key);
+        if (key.startsWith('tiles-') && key !== TILE_CACHE) await caches.delete(key); // old map style
       }
       await self.clients.claim();
     })(),
@@ -38,7 +40,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  if (url.hostname === TILE_HOST) {
+  if (url.hostname.endsWith(TILE_HOST)) {
     event.respondWith(tile(event, req));
     return;
   }

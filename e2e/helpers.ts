@@ -5,7 +5,7 @@ export function watchErrors(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
-    if (m.type() === 'error' && !/Failed to load resource|tile|openstreetmap|open-meteo/i.test(m.text())) errors.push(m.text());
+    if (m.type() === 'error' && !/Failed to load resource|tile|openstreetmap|cartocdn|open-meteo/i.test(m.text())) errors.push(m.text());
   });
   return {
     async check() {

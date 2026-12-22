@@ -156,3 +156,10 @@ th { font-size: 14px; color: var(--mute); font-weight: 700; }
 .editor .de-sec[open] { padding-bottom: 4px; }
 /* No empty error line in the Save bar: it only takes room when there is a message. */
 .sticky-save .err:empty { min-height: 0; }
+/* Booked flights and trains on a day: their times stand out in the Plan. */
+.tix { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.tix li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; border-left: 4px solid var(--blue2); background: var(--snow); }
+.tix .ic { font-size: 18px; line-height: 1.3; }
+.tix .when { display: block; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ovtable .tix { margin: 0 0 6px; }
+.ovtable .tix li { padding: 6px 8px; }

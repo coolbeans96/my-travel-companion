@@ -26,9 +26,11 @@ export function createMap(
   opts: { onDrag?: (id: string, lat: number, lng: number) => void },
 ): MapHandle {
   const map = L.map(el, { zoomControl: true, attributionControl: true, tap: true } as L.MapOptions);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  // CARTO's Voyager map: OpenStreetMap data with place names in English where known (OSM's own tiles use local script).
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {
     maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+    subdomains: 'abcd',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
     crossOrigin: true,
   }).addTo(map);
   const layer = L.layerGroup().addTo(map);
