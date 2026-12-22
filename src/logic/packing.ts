@@ -90,14 +90,18 @@ export function bagName(trip: Trip, b: Bag): string {
   return trip.travellers.length > 1 && owner ? `${owner}’s ${kind.toLowerCase()}${n}` : `${kind}${n}`;
 }
 
-/** What's packed in a bag: item names, with whose it is when it isn't the bag owner's. */
-export function bagContents(trip: Trip, b: Bag): { id: string; name: string }[] {
-  const out: { id: string; name: string }[] = [];
+/** What goes in a bag: item names (with whose, when not the bag owner's) and whether each is packed yet. */
+export function bagContents(trip: Trip, b: Bag): { id: string; name: string; packed: boolean }[] {
+  const out: { id: string; name: string; packed: boolean }[] = [];
   for (const k of trip.packing.items) {
     for (const [key, bid] of Object.entries(k.bagIds ?? {})) {
       if (bid !== b.id) continue;
       const whose = key && key !== b.travellerId ? trip.travellers.find((t) => t.id === key)?.name : '';
-      out.push({ id: `${k.id}-${key}`, name: whose ? `${k.name} (${whose}’s)` : k.name });
+      out.push({
+        id: `${k.id}-${key}`,
+        name: whose ? `${k.name} (${whose}’s)` : k.name,
+        packed: key ? k.packedBy.includes(key) : k.packedBy.length > 0,
+      });
     }
   }
   return out;

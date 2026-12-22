@@ -235,11 +235,15 @@ describe('packing', () => {
     const t = trip();
     t.packing.bags = [{ id: 'cab', name: '', travellerId: 'ana', kind: 'cabin', weightKg: null, photoId: '', tracker: false }];
     t.packing.items = [
-      item({ id: 'j', name: 'Winter jackets', shared: true, bagIds: { '': 'cab' } }),
-      item({ id: 'b', name: 'Toothbrush', bagIds: { ana: 'cab', ben: 'cab' } }),
+      item({ id: 'j', name: 'Winter jackets', shared: true, packedBy: ['ana'], bagIds: { '': 'cab' } }),
+      item({ id: 'b', name: 'Toothbrush', packedBy: ['ben'], bagIds: { ana: 'cab', ben: 'cab' } }),
     ];
     expect(bagName(t, t.packing.bags[0])).toBe('Ana’s cabin bag');
-    expect(bagContents(t, t.packing.bags[0]).map((x) => x.name)).toEqual(['Winter jackets', 'Toothbrush', 'Toothbrush (Ben’s)']);
+    expect(bagContents(t, t.packing.bags[0]).map((x) => `${x.name}: ${x.packed}`)).toEqual([
+      'Winter jackets: true',
+      'Toothbrush: false',
+      'Toothbrush (Ben’s): true',
+    ]);
   });
 
   it('checking a file keeps only real bags for people who need the item', () => {

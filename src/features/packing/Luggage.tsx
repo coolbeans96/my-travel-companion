@@ -78,6 +78,7 @@ function BagRow({ trip, b }: { trip: Trip; b: Bag }) {
   const label = b.name || BAG_LABEL[b.kind];
   const photoUrl = useAttachmentUrl(b.photoId || null);
   const inside = bagContents(trip, b);
+  const packedIn = inside.filter((x) => x.packed).length;
 
   const addPhoto = async () => {
     const f = await pickFile('image/*');
@@ -145,8 +146,18 @@ function BagRow({ trip, b }: { trip: Trip; b: Bag }) {
       </div>
       {inside.length > 0 && (
         <details class="lg-inside">
-          <summary>Inside: {inside.length} item{inside.length === 1 ? '' : 's'}</summary>
-          <ul>{inside.map((x) => <li key={x.id}>{x.name}</li>)}</ul>
+          <summary>
+            Inside: {inside.length} item{inside.length === 1 ? '' : 's'} · {packedIn === inside.length ? 'all packed' : `${packedIn} packed`}
+          </summary>
+          <ul>
+            {inside.map((x) => (
+              <li key={x.id} class={x.packed ? 'packed' : ''}>
+                <span aria-hidden="true">{x.packed ? '✓' : '○'}</span> {x.name}
+                {!x.packed && <small> not packed yet</small>}
+                {x.packed && <span class="sr-only"> (packed)</span>}
+              </li>
+            ))}
+          </ul>
         </details>
       )}
     </li>

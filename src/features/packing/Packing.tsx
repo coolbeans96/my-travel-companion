@@ -78,7 +78,7 @@ export function Packing({ trip }: { trip: Trip }) {
               </ul>
             )}
             <AddItem
-              label={person ? `Add for ${person.name}` : people.length > 1 ? 'Add for everyone' : 'Add an item'}
+              label={person ? `Add for ${person.name}` : people.length > 1 ? 'Add for all' : 'Add'}
               onAdd={(names) => addMany(names, cat)}
             />
             {ideas.length > 0 && (
@@ -205,8 +205,8 @@ function AddItem({ label, onAdd }: { label: string; onAdd: (names: string[]) => 
   const [text, setText] = useState('');
   return (
     <form class="pk-add" onSubmit={(e) => { e.preventDefault(); const names = splitNames(text); if (names.length) { onAdd(names); setText(''); } }}>
-      <input type="text" value={text} placeholder={`${label} (hat, gloves…)`} aria-label={`${label}. Use commas to add several.`} onInput={(e) => setText(e.currentTarget.value)} />
-      <button class="ghost" type="submit">Add</button>
+      <input type="text" value={text} placeholder="e.g. hat, gloves" aria-label={`${label}. Use commas to add several.`} onInput={(e) => setText(e.currentTarget.value)} />
+      <button class="ghost" type="submit">{label}</button>
     </form>
   );
 }
@@ -239,8 +239,21 @@ function ItemEditor({ trip, item, onDone }: { trip: Trip; item: PackingItem; onD
     onDone();
   };
   const remove = async () => {
-    await updateTrip(trip.id, (t) => { t.packing.items = t.packing.items.filter((x) => x.id !== item.id); });
-    toast('Removed');
+    let at = -1;
+    let gone: PackingItem | undefined;
+    await updateTrip(trip.id, (t) => {
+      at = t.packing.items.findIndex((x) => x.id === item.id);
+      gone = t.packing.items[at];
+      t.packing.items = t.packing.items.filter((x) => x.id !== item.id);
+    });
+    // Put it back where it was, ticks and bag included.
+    const undo = () => updateTrip(trip.id, (t) => {
+      if (!gone || t.packing.items.some((x) => x.id === gone!.id)) return;
+      if (!t.packing.categories.includes(gone.category)) addCategory(t, gone.category);
+      const back = tidyBags(gone, new Set(t.packing.bags.map((b) => b.id)));
+      t.packing.items.splice(Math.min(Math.max(at, 0), t.packing.items.length), 0, back);
+    });
+    toast(`Removed “${item.name}”`, { label: 'Undo', run: () => void undo() });
     onDone();
   };
   return (
