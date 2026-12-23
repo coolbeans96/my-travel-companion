@@ -5,6 +5,7 @@ import {
   missingRates,
   newExpenseCurrency,
   owedMinor,
+  rateFromExchange,
   rateFor,
   settleMinor,
   settleUp,
@@ -227,5 +228,15 @@ describe('currency of a new expense', () => {
     expect(newExpenseCurrency(t(['BND', 'EUR'], ['EUR', 'BND']))).toBe('EUR');
     expect(newExpenseCurrency(t(['BND', 'EUR', 'CHF'], ['CHF', 'BND']))).toBe('CHF');
     expect(newExpenseCurrency(t(['BND']))).toBe('BND');
+  });
+});
+
+describe('rate from a cash exchange', () => {
+  it('is foreign money per unit of home money, once both amounts are in', () => {
+    expect(rateFromExchange(500, 56250)).toBe(112.5);
+    expect(rateFromExchange(300, 207)).toBe(0.69);
+    expect(rateFromExchange(700, 80000)).toBe(114.2857);
+    expect(rateFromExchange(NaN, 100)).toBeNaN();
+    expect(rateFromExchange(0, 100)).toBeNaN();
   });
 });

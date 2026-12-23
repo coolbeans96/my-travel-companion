@@ -296,3 +296,52 @@ test('the offline notice goes away by itself', async ({ page, context }) => {
   await expect(page.locator('.pwa-offline')).toHaveCount(0, { timeout: 9000 });
   await context.setOffline(false);
 });
+
+test('works out a cash rate from an exchange', async ({ page }) => {
+  await addDemo(page);
+  await page.goto('./' + T + 'expenses');
+  await page.getByRole('button', { name: /EUR rate from an exchange/ }).click();
+  await page.getByLabel('I gave').fill('500');
+  await page.getByLabel('I got').fill('325');
+  const rate = page.getByLabel('Cash rate: EUR per 1 BND');
+  await expect(rate).toHaveValue('0.65');
+  await noSideScroll(page);
+  await page.getByRole('button', { name: 'Save rates' }).click();
+  await expect(page.getByLabel('I gave')).toHaveCount(0);
+  await page.reload();
+  await expect(rate).toHaveValue('0.65');
+});
+
+test('stops and travel details open and fold, in the detailed and compact views', async ({ page }) => {
+  await addDemo(page);
+  await page.goto('./' + T + 'today');
+  // Nothing touches the cover photo.
+  await expect(page.locator('.nextup')).toBeVisible();
+  const gap = await page.evaluate(() => {
+    const main = document.getElementById('main')!;
+    return main.querySelector('.nextup')!.getBoundingClientRect().top - document.querySelector('header.top')!.getBoundingClientRect().bottom;
+  });
+  expect(gap).toBeGreaterThanOrEqual(12);
+
+  await page.goto('./' + T + 'itinerary/2');
+  const stops = page.locator('.tl .stop');
+  const first = stops.first();
+  const count = await stops.count();
+  // Detailed: all open.
+  await expect(page.getByRole('button', { name: /^Hide travel details/ })).toHaveCount(count - 1);
+  await expect(first.locator('.links')).toBeVisible();
+  await first.getByRole('button', { name: /^Hide details of/ }).click();
+  await expect(first.locator('.links')).toHaveCount(0);
+  await expect(page.locator('.tl .links')).toHaveCount(count - 1);
+  await page.getByRole('button', { name: /^Hide travel details/ }).first().click();
+  await expect(page.getByRole('button', { name: /^Hide travel details/ })).toHaveCount(count - 2);
+
+  // Compact: all folded, and each opens on its own.
+  await page.getByRole('button', { name: 'Compact' }).click();
+  await expect(page.locator('.tl .links')).toHaveCount(0);
+  await first.getByRole('button', { name: /^Show details of/ }).click();
+  await expect(page.locator('.tl .links')).toHaveCount(1);
+  await page.getByRole('button', { name: /^Show travel details/ }).first().click();
+  await expect(page.locator('.tl .leave')).toHaveCount(1);
+  await noSideScroll(page);
+});

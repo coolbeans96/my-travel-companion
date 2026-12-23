@@ -31,6 +31,7 @@
 /* The edit pencil: a quiet icon with a full-size tap area, not a big button. */
 .st-row .btn.iconish { flex: none; min-height: 40px; min-width: 40px; padding: 0; border: 0; background: none; box-shadow: none; font-size: 15px; color: var(--mute); opacity: .8; }
 .st-row .btn.iconish:hover, .st-row .btn.iconish:focus-visible { opacity: 1; color: var(--ink); }
+.st-row .st-fold { margin: -6px -8px 0 0; font-size: 18px; opacity: 1; }
 .st-tick { flex: none; width: 26px; height: 26px; margin: 0; accent-color: var(--green, #2b8a3e); cursor: pointer; }
 .tl.compact .stop { padding: 6px 0; }
 .tl .leg:empty { display: none; }
@@ -177,6 +178,10 @@ th { font-size: 14px; color: var(--mute); font-weight: 700; }
 .leg { position: relative; }
 .legfold { position: absolute; left: -15px; top: 6px; width: 27px; height: 27px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 18px; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .legfold::after { content: ''; position: absolute; inset: -9px; } /* a 45px tap area */
+/* Compact: the button sits closer to the times above and below, so its tap area only grows sideways. */
+.tl.compact .leg:has(.legfold) { min-height: 31px; }
+.tl.compact .legfold { top: 2px; }
+.tl.compact .legfold::after { inset: -2px -9px; }
 /* Plan overview: the day table folds under a plain heading (no box around the table). */
 .fold.ovdays { border: 0; padding: 0; background: none; }
 .fold.ovdays > summary h3 { font-size: 19px; }

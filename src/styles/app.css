@@ -144,8 +144,8 @@ textarea { resize: vertical; min-height: 64px; }
 
 /* Trip list */
 .trips { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
-/* Room between the header and the first trip card (.wrap would otherwise zero it). */
-main.home { padding-top: 18px; }
+/* Room between the header and the page (.wrap would otherwise zero it). */
+main.wrap { padding-top: 18px; }
 .tripcard { border: 1px solid var(--line); border-radius: 16px; background: var(--card); overflow: hidden; display: grid; }
 .tripcard a.open { display: block; padding: 16px 18px; text-decoration: none; color: inherit; background: var(--blue); color: #fff; }
 .tripcard a.open b { display: block; font-size: 21px; line-height: 1.2; font-weight: 900; }

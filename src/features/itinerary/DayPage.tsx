@@ -37,20 +37,26 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
   const empty = !d.stops.length && !d.title && !d.tips.length;
   const [qedit, setQedit] = useState<string | null>(null);
   const [legOpen, setLegOpen] = useState<number | null>(null);
-  // Travel between stops starts folded to one line; + on the dashed line shows the rest.
-  const [legsShown, setLegsShown] = useState<Set<number>>(new Set());
-  const toggleLeg = (k: number) => setLegsShown((was) => { const n = new Set(was); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  useEffect(() => { setQedit(null); setLegOpen(null); }, [d.id]);
   // Compact: just times and names, for seeing the shape of the day while planning. Remembered on this phone.
   const [compact, setCompact] = useState(() => localStorage.getItem('tc.compactDay') === 'on');
   const toggleCompact = () => {
     setCompact(!compact);
+    setUnfolded({});
     try { localStorage.setItem('tc.compactDay', compact ? 'off' : 'on'); } catch { /* fine */ }
   };
+  // Stops and the travel after them (keys 'leg:<stop>') opened or closed by hand.
+  // Otherwise everything is open, except in the compact view and once done.
+  const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
+  const setFold = (key: string, open: boolean) => setUnfolded((was) => ({ ...was, [key]: open }));
+  useEffect(() => { setQedit(null); setLegOpen(null); setUnfolded({}); }, [d.id]);
   // Ticking stops off is for the day itself (and after), not while planning ahead.
   const onTheDay = view.date <= localToday();
   const doneCount = d.stops.filter((s) => s.done).length;
-  const tick = (stopId: string, done: boolean) => saveDay(trip.id, d.id, (x) => setStopDone(x, stopId, done));
+  const tick = async (stopId: string, done: boolean) => {
+    await saveDay(trip.id, d.id, (x) => setStopDone(x, stopId, done));
+    // Ticking folds the stop, unticking opens it again. After saving, so the tick doesn't flicker.
+    setUnfolded(({ [stopId]: _, ...rest }) => rest);
+  };
 
   /** Save the journey from stop k to stop k+1. */
   const saveLeg = (k: number, leg: Leg) =>
@@ -112,6 +118,15 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                 const href = stopUrl(s);
                 const next = d.stops[k + 1];
                 const l = d.legs[k];
+                const open = unfolded[s.id] ?? !(compact || s.done);
+                const legBrief = compact || !!(s.done && next?.done);
+                const legShown = unfolded['leg:' + s.id] ?? !legBrief;
+                const foldBtn = (
+                  <button type="button" class="btn iconish st-fold" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} details of ${s.name}`} onClick={() => setFold(s.id, !open)}>{open ? '▾' : '▸'}</button>
+                );
+                const legBtn = next && (
+                  <button type="button" class="legfold" aria-expanded={legShown} aria-label={`${legShown ? 'Hide' : 'Show'} travel details to ${next.name}`} onClick={() => setFold('leg:' + s.id, !legShown)}>{legShown ? '−' : '+'}</button>
+                );
                 const leave = next && l ? legLeaveBy(l.mode, l.duration, next.time, s.time) : null;
                 return (
                   <Fragment key={s.id}>
@@ -120,18 +135,19 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                       <TimeButton trip={trip} dayId={d.id} stop={s} />
                       {qedit === s.id ? (
                         <StopForm trip={trip} dayId={d.id} stop={s} onDone={() => setQedit(null)} />
-                      ) : compact || s.done ? (
-                        // Folded: a done stop, or the compact view.
+                      ) : !open ? (
+                        // Folded: name only; opening it shows the rest, with ✎.
                         <div class="st-row">
                           {onTheDay && <label class="hit"><input type="checkbox" class="st-tick" checked={!!s.done} onChange={(e) => tick(s.id, e.currentTarget.checked)} aria-label={`Done: ${s.name}`} /></label>}
                           <h3><a href={href} {...ext}>{s.name}</a></h3>
-                          <button type="button" class="btn iconish" onClick={() => setQedit(s.id)} aria-label={`Edit ${s.name}`}>✎</button>
+                          {foldBtn}
                         </div>
                       ) : (
                         <div>
                           <div class="st-row">
-                            {onTheDay && <label class="hit"><input type="checkbox" class="st-tick" checked={false} onChange={(e) => tick(s.id, e.currentTarget.checked)} aria-label={`Done: ${s.name}`} /></label>}
+                            {onTheDay && <label class="hit"><input type="checkbox" class="st-tick" checked={!!s.done} onChange={(e) => tick(s.id, e.currentTarget.checked)} aria-label={`Done: ${s.name}`} /></label>}
                             <h3><a href={href} {...ext}>{s.name}</a></h3>
+                            {foldBtn}
                           </div>
                           {s.notes && <p>{s.notes}</p>}
                           <div class="links">
@@ -153,12 +169,15 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                     </li>
                     {next && (
                       <li class="leg" aria-label={`Travel to ${next.name}`}>
-                        {(compact || (s.done && next.done)) && legOpen !== k ? (
+                        {legBrief && !legShown && legOpen !== k ? (
                           // Folded: one short line, or nothing if no way has been chosen.
                           l && (legKind(l) || l.mode || l.duration) ? (
-                            <span class="leg-mini">
-                              {legKind(l) && <span aria-hidden="true">{KINDS[legKind(l) || 'walk'].icon}</span>} {l.mode} {l.duration && fmtDur(l.duration)}
-                            </span>
+                            <>
+                              <span class="leg-mini">
+                                {legKind(l) && <span aria-hidden="true">{KINDS[legKind(l) || 'walk'].icon}</span>} {l.mode} {l.duration && fmtDur(l.duration)}
+                              </span>
+                              {legBtn}
+                            </>
                           ) : null
                         ) : legOpen === k ? (
                           <LegPicker from={s} to={next} leg={l ?? blankLeg()} onChange={(x) => saveLeg(k, x)} onClose={() => setLegOpen(null)} />
@@ -168,8 +187,8 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                             {l.mode && <b>{l.mode}</b>}
                             {l.duration && <span>{fmtDur(l.duration)}</span>}
                             {leave !== null && <span class="leave">Leave by {fmtClock(leave)}</span>}
-                            <button type="button" class="legfold" aria-expanded={legsShown.has(k)} aria-label={`${legsShown.has(k) ? 'Hide' : 'Show'} travel details to ${next.name}`} onClick={() => toggleLeg(k)}>{legsShown.has(k) ? '−' : '+'}</button>
-                            {legsShown.has(k) && (
+                            {legBtn}
+                            {legShown && (
                               <>
                                 {l.how.length === 1 && <span>{l.how[0]}</span>}
                                 {l.how.length > 1 && <div class="opts">{l.how.map((o, i) => <Option key={i} text={o} />)}</div>}
@@ -196,7 +215,7 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
             ) : (
               <button type="button" class="ghost addstop" onClick={() => setQedit('new')}>+ Add a stop</button>
             )}
-            <p class="hint">Tap a time to change it, or ✎ to edit a stop.</p>
+            <p class="hint">Tap a time to change it, the arrow to open or fold a stop, or ✎ to edit it.</p>
           </div>
           <div class="side">
             <OnTheDay trip={trip} view={view} />

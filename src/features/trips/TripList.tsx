@@ -52,7 +52,7 @@ export function TripList() {
           </div>
         </div>
       </header>
-      <main class="wrap home" id="main">
+      <main class="wrap" id="main">
         <InstallCard />
         {waiting && (
           <p class="sh-bar">

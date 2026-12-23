@@ -19,6 +19,11 @@ export function newExpenseCurrency(trip: Trip): string {
   return last?.currency ?? local[0] ?? trip.baseCurrency;
 }
 
+/** The rate behind a cash exchange: how much foreign money one unit of home money bought. NaN until both amounts are in. */
+export function rateFromExchange(gave: number, got: number): number {
+  return gave > 0 && got > 0 ? Number((got / gave).toPrecision(7)) : NaN;
+}
+
 /** Decimal places used by a currency: 2 for EUR and BND, 0 for JPY and KRW. */
 export function minorDigits(currency: string): number {
   let d = digitCache.get(currency);

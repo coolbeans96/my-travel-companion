@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Trip } from '../../model/schema';
 import { updateTrip } from '../../db/trips';
-import { fmtMoney, totalsByCategory } from '../../logic/expenses';
+import { fmtMoney, rateFromExchange, totalsByCategory } from '../../logic/expenses';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { parseAmount } from './ExpenseEditor';
 
@@ -15,8 +15,16 @@ export function RatesBox({ trip }: { trip: Trip }) {
   };
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [err, setErr] = useState('');
+  /** Working a rate out from an exchange: what was handed over and received. */
+  const [swap, setSwap] = useState<{ cur: string; gave: string; got: string } | null>(null);
   if (!curs.length) return null;
   const dirty = Object.keys(draft).length > 0;
+
+  const typeSwap = (next: { cur: string; gave: string; got: string }) => {
+    setSwap(next);
+    const r = rateFromExchange(parseAmount(next.gave), parseAmount(next.got));
+    if (r > 0) setDraft({ ...draft, [next.cur]: String(r) });
+  };
 
   const save = async (e: Event) => {
     e.preventDefault();
@@ -32,6 +40,7 @@ export function RatesBox({ trip }: { trip: Trip }) {
       }
     });
     setDraft({});
+    setSwap(null);
     toast('Cash rates saved; balances updated');
   };
 
@@ -40,24 +49,43 @@ export function RatesBox({ trip }: { trip: Trip }) {
       <h3 id="rt-h">💵 Cash exchange rates</h3>
       <p class="hint">The rate you got at the money changer. Card payments use the amount charged to your card instead.</p>
       {curs.map((c) => (
-        <div class="rate-in rate-row" key={c}>
-          <span>1 {base} =</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            aria-label={`Cash rate: ${c} per 1 ${base}`}
-            placeholder="not set"
-            value={draft[c] ?? current(c)}
-            onInput={(e) => setDraft({ ...draft, [c]: e.currentTarget.value })}
-          />
-          <span>{c}</span>
+        <div class="rate-cur" key={c}>
+          <div class="rate-in rate-row">
+            <span>1 {base} =</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label={`Cash rate: ${c} per 1 ${base}`}
+              placeholder="not set"
+              value={draft[c] ?? current(c)}
+              onInput={(e) => setDraft({ ...draft, [c]: e.currentTarget.value })}
+            />
+            <span>{c}</span>
+          </div>
+          {swap?.cur === c ? (
+            <div class="rate-swap">
+              <div class="rate-in rate-row">
+                <label for={`sw-gave-${c}`}>I gave</label>
+                <input id={`sw-gave-${c}`} type="text" inputMode="decimal" value={swap.gave} onInput={(e) => typeSwap({ ...swap, gave: e.currentTarget.value })} />
+                <span>{base}</span>
+              </div>
+              <div class="rate-in rate-row">
+                <label for={`sw-got-${c}`}>I got</label>
+                <input id={`sw-got-${c}`} type="text" inputMode="decimal" value={swap.got} onInput={(e) => typeSwap({ ...swap, got: e.currentTarget.value })} />
+                <span>{c}</span>
+              </div>
+              <p class="hint">This fills in the rate above. Exchanged more than once? Enter the totals.</p>
+            </div>
+          ) : (
+            <button type="button" class="link" onClick={() => setSwap({ cur: c, gave: '', got: '' })} aria-label={`Work out the ${c} rate from an exchange`}>Work it out from an exchange</button>
+          )}
         </div>
       ))}
       <p class="err" role="alert">{err}</p>
       {dirty && (
         <div class="btnrow">
           <button class="primary" type="submit">Save rates</button>
-          <button class="ghost" type="button" onClick={() => { setDraft({}); setErr(''); }}>Cancel</button>
+          <button class="ghost" type="button" onClick={() => { setDraft({}); setSwap(null); setErr(''); }}>Cancel</button>
         </div>
       )}
       <p class="hint">Cash entered with its own rate keeps it. Add other currencies in Settings.</p>

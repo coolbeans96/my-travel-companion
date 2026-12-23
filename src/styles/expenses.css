@@ -70,6 +70,9 @@
 .ex-row small.biz { font-weight: 600; color: var(--ink); }
 .ex-row small.need { display: inline-block; margin-top: 4px; padding: 3px 10px; border-radius: 999px; background: var(--red-solid); color: #fff; font-weight: 800; font-size: 13px; }
 .rate-row { margin: 6px 0; }
+.rate-cur { margin-bottom: 10px; }
+.rate-swap { padding: 4px 12px; border-left: 3px solid var(--line); }
+.rate-swap label { min-width: 56px; }
 .rates .rate-in input { max-width: 140px; text-align: right; }
 
 /* Categories */
