@@ -266,7 +266,7 @@ export function normalizeTrip(input: unknown): Trip {
             title: str(b.title).trim(),
             dateLine: str(b.dateLine),
             dayIds: keepDays(b.dayIds),
-            status: oneOf(b.status, ['booked', 'todo'] as const, 'todo'),
+            status: oneOf(b.status, ['booked', 'todo', 'buy'] as const, 'todo'),
             ref: str(b.ref),
             details: str(b.details),
             seat: str(b.seat),

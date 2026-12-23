@@ -162,9 +162,11 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
             <select id={`${p}-status`} value={f.status} onChange={(e) => setF({ ...f, status: e.currentTarget.value as BookingStatus })}>
               <option value="booked">Booked</option>
               <option value="todo">To book</option>
+              <option value="buy">To buy on the day</option>
             </select>
           </div>
         </div>
+        {f.status === 'buy' && <p class="hint">Tick the day you’ll buy it below, so it shows on Today that day.</p>}
         <div class="field">
           <label for={`${p}-ref`}>Booking reference or PIN</label>
           <input type="text" autocomplete="off" autocapitalize="characters" spellcheck={false} {...bind('ref')} />

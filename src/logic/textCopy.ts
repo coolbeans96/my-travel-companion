@@ -61,14 +61,14 @@ export function tripToText(trip: Trip): string {
     });
     if (d.tips.length) for (const t of d.tips) line(`  • ${t}`);
     const bs = trip.bookings.filter((b) => b.dayIds.includes(trip.days[v.slot].id));
-    for (const b of bs) line(`  🎫 ${b.title}${b.ref ? ` · Ref ${b.ref}` : ''}${b.status === 'todo' ? ' · NOT BOOKED YET' : ''}`);
+    for (const b of bs) line(`  🎫 ${b.title}${b.ref ? ` · Ref ${b.ref}` : ''}${b.status === 'todo' ? ' · NOT BOOKED YET' : b.status === 'buy' ? ' · BUY ON THE DAY' : ''}`);
   }
 
   if (trip.bookings.length) {
     head('Bookings');
     for (const b of trip.bookings) {
       line();
-      line(`${b.kind ? `${b.kind}: ` : ''}${b.title}${b.status === 'todo' ? ' (not booked yet)' : ''}`);
+      line(`${b.kind ? `${b.kind}: ` : ''}${b.title}${b.status === 'todo' ? ' (not booked yet)' : b.status === 'buy' ? ' (buy on the day)' : ''}`);
       if (b.dateLine) line(`  ${b.dateLine}`);
       if (b.departs || b.from) line(`  Departs ${[b.departs, b.from].filter(Boolean).join(' from ')}`);
       if (b.arrives || b.to) line(`  Arrives ${[b.arrives, b.to].filter(Boolean).join(' at ')}`);

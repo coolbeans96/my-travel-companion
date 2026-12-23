@@ -21,6 +21,7 @@ import { shopUrl } from '../../logic/shopping';
 import { toast } from '../../ui/dialogs';
 import { Fold } from '../../ui/Fold';
 import { TicketCard } from './TicketTimes';
+import { StatusTag } from '../bookings/StatusTag';
 import { clockMinutes, ticketTimes, travelBookings } from '../../logic/bookings';
 
 const ext = { target: '_blank', rel: 'noopener' } as const;
@@ -241,15 +242,16 @@ function OnTheDay({ trip, view }: { trip: Trip; view: DayView }) {
   // Bookings belong to dates, so use the date's own day id, not the moved plan.
   const bs = trip.bookings.filter((b) => b.dayIds.includes(trip.days[view.slot].id));
   const todo = bs.filter((b) => b.status === 'todo').length;
+  const buy = bs.filter((b) => b.status === 'buy').length;
   return (
-    <Fold name="onday" title="On the day" extra={[bs.length && `${bs.length} booking${bs.length === 1 ? '' : 's'}`, todo && `${todo} to book`].filter(Boolean).join(' · ')}>
+    <Fold name="onday" title="On the day" extra={[bs.length && `${bs.length} booking${bs.length === 1 ? '' : 's'}`, todo && `${todo} to book`, buy && `${buy} to buy`].filter(Boolean).join(' · ')}>
       <div class="sub">
         <h4>Bookings</h4>
         {bs.length ? (
           <ul>
             {bs.map((b) => (
               <li key={b.id}>
-                <a href={tripHref(trip.id, 'bookings', b.id)}><b>{b.title}</b></a>{b.status === 'todo' && <> <span class="tag near">To book</span></>}
+                <a href={tripHref(trip.id, 'bookings', b.id)}><b>{b.title}</b></a>{' '}<StatusTag status={b.status} />
                 {b.details && <><br /><span>{b.details}</span></>}
                 {b.ref && <><br />Ref: <b>{b.ref}</b></>}
               </li>

@@ -33,6 +33,7 @@ export function sortBookings(trip: Trip): Booking[] {
 export interface BookingSummary {
   booked: number;
   todo: number;
+  buy: number;
   missingRef: number;
 }
 
@@ -40,7 +41,8 @@ export function bookingSummary(trip: Trip): BookingSummary {
   const booked = trip.bookings.filter((b) => b.status === 'booked');
   return {
     booked: booked.length,
-    todo: trip.bookings.length - booked.length,
+    todo: trip.bookings.filter((b) => b.status === 'todo').length,
+    buy: trip.bookings.filter((b) => b.status === 'buy').length,
     missingRef: booked.filter((b) => !b.ref.trim() && !/insur/i.test(b.kind)).length,
   };
 }

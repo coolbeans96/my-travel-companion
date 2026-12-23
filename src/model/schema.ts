@@ -106,7 +106,8 @@ export interface Day {
   infoBoxes: InfoBox[];
 }
 
-export type BookingStatus = 'booked' | 'todo';
+/** `todo`: book ahead. `buy`: can only be bought on the day itself. */
+export type BookingStatus = 'booked' | 'todo' | 'buy';
 
 export interface Booking {
   id: Id;

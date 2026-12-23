@@ -62,10 +62,13 @@ describe('bookings', () => {
 
   it('counts booked, to book, and missing refs (insurance needs no ref)', () => {
     const t = normalizeTrip(demo);
-    expect(bookingSummary(t)).toEqual({ booked: 4, todo: 4, missingRef: 0 });
+    expect(bookingSummary(t)).toEqual({ booked: 4, todo: 4, buy: 0, missingRef: 0 });
     t.bookings[0].ref = '';
     t.bookings.find((b) => b.id === 'b-insure')!.status = 'booked';
-    expect(bookingSummary(t)).toEqual({ booked: 5, todo: 3, missingRef: 1 });
+    expect(bookingSummary(t)).toEqual({ booked: 5, todo: 3, buy: 0, missingRef: 1 });
+    // To buy on the day is counted apart, and survives a save and reload.
+    t.bookings.find((b) => b.status === 'todo')!.status = 'buy';
+    expect(bookingSummary(normalizeTrip(JSON.parse(JSON.stringify(t))))).toEqual({ booked: 5, todo: 2, buy: 1, missingRef: 1 });
   });
 
   it('picks an icon from the kind', () => {

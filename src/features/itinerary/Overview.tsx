@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import type { ChecklistItem, ConfirmStatus, LinkItem, ToConfirmItem, Trip } from '../../model/schema';
+import type { BookingStatus, ChecklistItem, ConfirmStatus, LinkItem, ToConfirmItem, Trip } from '../../model/schema';
 import { fmtDate, newId } from '../../model/util';
 import { parseSources } from '../../logic/textCopy';
 import { toast } from '../../ui/dialogs';
@@ -67,25 +67,27 @@ export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
 /** With `fold` (a name), the list folds away under its heading; each phone remembers. */
 export function Checklist({ trip, fold }: { trip: Trip; fold?: string }) {
   const [text, setText] = useState('');
-  // Bookings ticked off in this visit stay listed (struck through) until you leave.
-  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  // Bookings ticked off in this visit stay listed (struck through) until you leave,
+  // with the status to go back to if unticked.
+  const [ticked, setTicked] = useState<Map<string, BookingStatus>>(new Map());
   const [editing, setEditing] = useState<string | null>(null);
 
   const rows = [
     ...trip.bookings
-      .filter((b) => b.status === 'todo' || ticked.has(b.id))
-      .map((b) => ({ key: 'b:' + b.id, text: 'Book: ' + b.title, note: b.details, done: b.status === 'booked', del: false })),
+      .filter((b) => b.status !== 'booked' || ticked.has(b.id))
+      .map((b) => ({ key: 'b:' + b.id, text: ((b.status === 'booked' ? ticked.get(b.id) : b.status) === 'buy' ? 'Buy on the day: ' : 'Book: ') + b.title, note: b.details, done: b.status === 'booked', del: false })),
     ...trip.checklist.map((c) => ({ key: 'c:' + c.id, text: c.text, note: c.note, done: c.done, del: true })),
   ].sort((a, b) => Number(a.done) - Number(b.done));
   const left = rows.filter((r) => !r.done).length;
 
   const toggle = (key: string, done: boolean) => {
     const [kind, id] = [key.slice(0, 1), key.slice(2)];
-    if (kind === 'b') setTicked((s) => new Set(s).add(id));
+    const was = trip.bookings.find((b) => b.id === id)?.status;
+    if (kind === 'b' && done && was && was !== 'booked') setTicked((m) => new Map(m).set(id, was));
     updateTrip(trip.id, (t) => {
       if (kind === 'b') {
         const b = t.bookings.find((x) => x.id === id);
-        if (b) b.status = done ? 'booked' : 'todo';
+        if (b) b.status = done ? 'booked' : ticked.get(id) ?? 'todo';
       } else {
         const c = t.checklist.find((x) => x.id === id);
         if (c) c.done = done;
@@ -129,7 +131,7 @@ export function Checklist({ trip, fold }: { trip: Trip; fold?: string }) {
           })}
         </ul>
       ) : (
-        <p class="empty">Nothing left to do. Bookings marked “to book” appear here too.</p>
+        <p class="empty">Nothing left to do. Bookings marked “to book” or “to buy” appear here too.</p>
       )}
       <form class="addrow" onSubmit={add}>
         <input type="text" value={text} placeholder="Add an item" aria-label="New checklist item" onInput={(e) => setText(e.currentTarget.value)} />

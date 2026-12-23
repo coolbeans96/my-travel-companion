@@ -1,6 +1,7 @@
 import type { Booking, Trip } from '../../model/schema';
 import { kindIcon, ticketTimes } from '../../logic/bookings';
 import { tripHref } from '../../router';
+import { StatusTag } from '../bookings/StatusTag';
 
 /** A flight or train on a day's page: big departure and arrival times, like a boarding pass. */
 export function TicketCard({ trip, b }: { trip: Trip; b: Booking }) {
@@ -11,7 +12,7 @@ export function TicketCard({ trip, b }: { trip: Trip; b: Booking }) {
       <a class="tc-head" href={href}>
         <span aria-hidden="true">{kindIcon(b.kind || b.title)}</span>
         <span class="t">{b.title}</span>
-        {b.status === 'todo' ? <span class="tag near">To book</span> : <span class="tag booked">✓ Booked</span>}
+        <StatusTag status={b.status} booked />
       </a>
       {departs || arrives ? (
         <div class="tc-times">
@@ -45,7 +46,7 @@ export function TicketLine({ trip, b }: { trip: Trip; b: Booking }) {
       ) : (
         b.dateLine && <span class="n">{b.dateLine}</span>
       )}
-      {b.status === 'todo' ? <span class="tag near">To book</span> : <span class="tag booked">✓ Booked</span>}
+      <StatusTag status={b.status} booked />
     </a>
   );
 }

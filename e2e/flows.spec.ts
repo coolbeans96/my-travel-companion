@@ -222,6 +222,35 @@ test('edit and remove your own items on the to-book-or-buy list', async ({ page 
   await errs.check();
 });
 
+test('a booking to buy on the day shows as To buy, and ticking it off can be undone', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'bookings');
+  await page.getByRole('button', { name: 'Add booking' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Train to Nara');
+  await page.getByLabel('Type', { exact: true }).fill('Train');
+  await page.getByLabel('Status', { exact: true }).selectOption('To buy on the day');
+  await expect(page.getByText('Tick the day you’ll buy it below')).toBeVisible();
+  await page.locator('.editing .chip', { hasText: 'Day 2' }).click();
+  await page.locator('.editing').getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: '1 to buy on the day' }).click();
+  await expect(page.locator('.bk')).toHaveCount(1);
+  await expect(page.locator('.bk .badge')).toHaveText('TO BUY');
+  await noSideScroll(page);
+
+  await page.goto('./' + T + 'itinerary/2');
+  await expect(page.locator('.tixcard', { hasText: 'Train to Nara' }).locator('.tag')).toHaveText('To buy');
+
+  await page.goto('./' + T + 'itinerary');
+  const tick = page.getByRole('checkbox', { name: 'Buy on the day: Train to Nara: done' });
+  await tick.click();
+  await expect(tick).toBeChecked();
+  await expect(page.locator('.tixline', { hasText: 'Train to Nara' }).locator('.tag')).toHaveText('✓ Booked');
+  await tick.click();
+  await expect(page.locator('.tixline', { hasText: 'Train to Nara' }).locator('.tag')).toHaveText('To buy');
+  await errs.check();
+});
+
 test('forms and their messages show on screen, and nothing is lost by a stray tap', async ({ page }) => {
   const errs = watchErrors(page);
   await addDemo(page);

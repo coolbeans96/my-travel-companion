@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Booking, Trip } from '../../model/schema';
+import type { Booking, BookingStatus, Trip } from '../../model/schema';
 import { newId } from '../../model/util';
 import { updateTrip } from '../../db/trips';
 import { bookingSummary, kindIcon, listBookings, moveBooking, pinBooking } from '../../logic/bookings';
@@ -7,6 +7,7 @@ import { mapUrl } from '../../logic/itinerary';
 import { toast } from '../../ui/dialogs';
 import { AttachmentStrip, useAttachmentMeta } from './Attachments';
 import { BookingEditor } from './BookingEditor';
+import { StatusTag } from './StatusTag';
 import { BookingMap, bookingMapHref } from './BookingMap';
 
 /** `sub` is a booking id to open straight in the editor (from the "Still to book" list); Done goes back there. */
@@ -14,7 +15,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const opened = sub && trip.bookings.some((b) => b.id === sub) ? sub : null;
   const [editing, setEditing] = useState<string | null>(opened);
   const [fresh, setFresh] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'booked' | 'todo'>('all');
+  const [filter, setFilter] = useState<'all' | BookingStatus>('all');
   // Compact: one line per booking, tap one to open it. Remembered on this phone.
   const [compact, setCompact] = useState(() => localStorage.getItem('tc.compactBookings') === 'on');
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
@@ -66,6 +67,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
         <div class="summary">
           <button type="button" aria-pressed={filter === 'booked'} onClick={() => setFilter(filter === 'booked' ? 'all' : 'booked')}>{sum.booked} booked</button>
           {sum.todo > 0 && <button type="button" class="r" aria-pressed={filter === 'todo'} onClick={() => setFilter(filter === 'todo' ? 'all' : 'todo')}>{sum.todo} still to book</button>}
+          {sum.buy > 0 && <button type="button" class="b" aria-pressed={filter === 'buy'} onClick={() => setFilter(filter === 'buy' ? 'all' : 'buy')}>{sum.buy} to buy on the day</button>}
           {sum.missingRef > 0 && <span>{sum.missingRef} missing a reference</span>}
         </div>
       )}
@@ -135,7 +137,7 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
   const badge = (
     <>
       {folded && b.pinned && <span class="pin" role="img" aria-label="Pinned" title="Pinned">📌</span>}
-      <span class={`badge ${b.status === 'todo' ? 'todo' : 'ok'}`}>{b.status === 'todo' ? 'TO BOOK' : 'BOOKED'}</span>
+      <span class={`badge ${b.status === 'booked' ? 'ok' : b.status}`}>{b.status === 'todo' ? 'TO BOOK' : b.status === 'buy' ? 'TO BUY' : 'BOOKED'}</span>
       {files > 0 && <span class="clip" role="img" aria-label={`${files} file${files === 1 ? '' : 's'} attached`} title="Ticket file attached">📎</span>}
     </>
   );
@@ -211,7 +213,7 @@ function Arrange({ trip, list }: { trip: Trip; list: Booking[] }) {
           return (
             <li key={b.id} class={b.pinned ? 'pinned' : undefined}>
               <span aria-hidden="true">{kindIcon(b.kind || b.title)}</span>
-              <span class="t">{b.title}{b.status === 'todo' && <> <span class="tag near">To book</span></>}</span>
+              <span class="t">{b.title}{' '}<StatusTag status={b.status} /></span>
               <button type="button" class="iconbtn" aria-pressed={!!b.pinned} aria-label={`${b.pinned ? 'Unpin' : 'Pin'} ${b.title}`} onClick={() => updateTrip(trip.id, (t) => pinBooking(t, b.id, !b.pinned))}>📌</button>
               <button type="button" class="iconbtn" aria-label={`Move ${b.title} up`} disabled={!sameAbove} onClick={() => move(b.id, -1)}>↑</button>
               <button type="button" class="iconbtn" aria-label={`Move ${b.title} down`} disabled={!sameBelow} onClick={() => move(b.id, 1)}>↓</button>
