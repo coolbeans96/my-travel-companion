@@ -36,15 +36,18 @@ async function request(q: string, near?: Near): Promise<GeoHit | null> {
   return { lat: +j[0].lat, lng: +j[0].lon, label: j[0].display_name };
 }
 
-/** Find a place by name. Queued so requests never go faster than one a second. */
-export function geocode(q: string, near?: Near): Promise<GeoHit | null> {
-  const key = q.trim().toLowerCase() + (near ? `@${near.lat.toFixed(1)},${near.lng.toFixed(1)}` : '');
+/**
+ * Find a place by name. Queued so requests never go faster than one a second.
+ * With `nearOnly`, nothing found near `near` means not found (no worldwide try).
+ */
+export function geocode(q: string, near?: Near, nearOnly = false): Promise<GeoHit | null> {
+  const key = q.trim().toLowerCase() + (near ? `@${near.lat.toFixed(1)},${near.lng.toFixed(1)}${nearOnly ? '!' : ''}` : '');
   if (!q.trim()) return Promise.resolve(null);
   if (cache.has(key)) return Promise.resolve(cache.get(key)!);
   const job = chain.then(async () => {
     let hit = await request(q, near);
     // Nothing near the area? Try anywhere.
-    if (!hit && near) hit = await request(q);
+    if (!hit && near && !nearOnly) hit = await request(q);
     cache.set(key, hit);
     return hit;
   });

@@ -4,6 +4,26 @@ import { coordsFromText, readMapText } from '../../logic/places';
 import { geocode, type Near } from '../../ui/geocode';
 import { offerPins, type LatLng } from '../../ui/pins';
 import { toast } from '../../ui/dialogs';
+import { distanceKm } from '../../logic/transport';
+
+/** A name lookup only counts if it lands this close to somewhere already on the trip. */
+export const NEAR_TRIP_KM = 150;
+
+/** Places already on the map for this trip: located areas and pinned stops. */
+export function tripPoints(trip: Trip): Near[] {
+  return [
+    ...trip.areas.filter((a) => a.lat !== undefined && a.lng !== undefined).map((a) => ({ lat: a.lat!, lng: a.lng! })),
+    ...trip.days.flatMap((d) => d.stops.filter((s) => s.geo).map((s) => ({ lat: s.geo!.lat, lng: s.geo!.lng }))),
+  ];
+}
+
+/**
+ * Whether a lookup result is believable: near a place already on the trip.
+ * A trip with nothing on the map yet accepts anything.
+ */
+export function nearTrip(hit: Near, known: Near[]): boolean {
+  return !known.length || known.some((k) => distanceKm(k, hit) <= NEAR_TRIP_KM);
+}
 
 /** What a stop is looked up by: a pasted link's place name, the search text, or the stop's name. */
 export function stopQuery(s: Stop): string {
@@ -45,6 +65,8 @@ export async function locateDay(tripId: string, dayId: string): Promise<{ found:
     const day = trip?.days.find((d) => d.id === dayId);
     if (!trip || !day) return { found: 0, missed: [], missedIds: [] };
     const near = dayCentre(trip, day);
+    // "Free and easy" once matched a town on another continent: only trust results near the trip.
+    const known = tripPoints(trip);
     let found = 0;
     const missed: string[] = [];
     const missedIds: string[] = [];
@@ -52,8 +74,12 @@ export async function locateDay(tripId: string, dayId: string): Promise<{ found:
       const q = stopQuery(s);
       // Add the base city when the name alone is vague ("Central Station").
       const withBase = day.base && !q.toLowerCase().includes(day.base.toLowerCase()) ? `${q}, ${day.base}` : q;
-      let hit = await geocode(withBase, near);
-      if (!hit && withBase !== q) hit = await geocode(q, near);
+      const look = async (text: string) => {
+        const h = await geocode(text, near, known.length > 0);
+        return h && nearTrip(h, known) ? h : null;
+      };
+      let hit = await look(withBase);
+      if (!hit && withBase !== q) hit = await look(q);
       if (!hit) {
         missed.push(s.name);
         missedIds.push(s.id);
