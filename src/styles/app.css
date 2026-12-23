@@ -30,6 +30,8 @@ html { -webkit-text-size-adjust: 100%; }
 /* Quick taps on controls never double-tap zoom the page (iPhone). */
 a, button, input, label, select, textarea, summary { touch-action: manipulation; }
 body {
+  /* Long links in notes break onto the next line instead of widening the page (phones zoom out). */
+  overflow-wrap: break-word;
   margin: 0;
   background: var(--bg);
   color: var(--ink);
