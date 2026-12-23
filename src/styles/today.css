@@ -163,3 +163,6 @@
 .taborder .inbar .row { border-color: var(--blue2); }
 .taborder .t { flex: 1; font-weight: 700; }
 .taborder .more-line { display: block; margin: 6px 0 4px; font-size: 14px; color: var(--mute); font-weight: 700; }
+
+/* Today: space between stacked boxes (they touched before). */
+.today > .box:not(:first-child) { margin-top: 14px; }

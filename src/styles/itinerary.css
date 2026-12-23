@@ -162,7 +162,6 @@ th { font-size: 14px; color: var(--mute); font-weight: 700; }
 .tl .tix-at .tixcard { margin: 0; }
 .tc-head { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 14px; font-weight: 700; text-decoration: none; }
 .tc-head .t { flex: 1; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
-.tc-head .ok { color: var(--ok-ink); }
 .tc-times { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin-top: 6px; }
 .tc-times b { display: block; font-size: 30px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; }
 .tc-times span { font-size: 14px; color: var(--mute); }
@@ -172,3 +171,9 @@ th { font-size: 14px; color: var(--mute); font-weight: 700; }
 .tixline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 6px; padding: 5px 9px; border: 1px solid var(--blue2); border-radius: 10px; color: inherit; text-decoration: none; }
 .tixline .n { color: var(--mute); font-size: 13px; }
 .tixline .tm { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tag.booked { background: var(--ok-bg); color: var(--ok-ink); font-weight: 800; }
+.tixline .tag { margin-left: auto; }
+/* Fold a travel line: a small + or − sitting on the dashed line. */
+.leg { position: relative; }
+.legfold { position: absolute; left: -15px; top: 6px; width: 27px; height: 27px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 18px; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.legfold::after { content: ''; position: absolute; inset: -9px; } /* a 45px tap area */

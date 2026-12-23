@@ -37,6 +37,9 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
   const empty = !d.stops.length && !d.title && !d.tips.length;
   const [qedit, setQedit] = useState<string | null>(null);
   const [legOpen, setLegOpen] = useState<number | null>(null);
+  // Travel between stops starts folded to one line; + on the dashed line shows the rest.
+  const [legsShown, setLegsShown] = useState<Set<number>>(new Set());
+  const toggleLeg = (k: number) => setLegsShown((was) => { const n = new Set(was); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   useEffect(() => { setQedit(null); setLegOpen(null); }, [d.id]);
   // Compact: just times and names, for seeing the shape of the day while planning. Remembered on this phone.
   const [compact, setCompact] = useState(() => localStorage.getItem('tc.compactDay') === 'on');
@@ -165,10 +168,15 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                             {l.mode && <b>{l.mode}</b>}
                             {l.duration && <span>{fmtDur(l.duration)}</span>}
                             {leave !== null && <span class="leave">Leave by {fmtClock(leave)}</span>}
-                            {l.how.length === 1 && <span>{l.how[0]}</span>}
-                            {l.how.length > 1 && <div class="opts">{l.how.map((o, i) => <Option key={i} text={o} />)}</div>}
-                            {l.travelMode && <a href={dirUrl(stopTarget(s), stopTarget(next), l.travelMode)} {...ext}>Directions</a>}
-                            <button type="button" class="link" onClick={() => setLegOpen(k)} aria-label={`Other ways to get to ${next.name}`}>Other ways</button>
+                            <button type="button" class="legfold" aria-expanded={legsShown.has(k)} aria-label={`${legsShown.has(k) ? 'Hide' : 'Show'} travel details to ${next.name}`} onClick={() => toggleLeg(k)}>{legsShown.has(k) ? '−' : '+'}</button>
+                            {legsShown.has(k) && (
+                              <>
+                                {l.how.length === 1 && <span>{l.how[0]}</span>}
+                                {l.how.length > 1 && <div class="opts">{l.how.map((o, i) => <Option key={i} text={o} />)}</div>}
+                                {l.travelMode && <a href={dirUrl(stopTarget(s), stopTarget(next), l.travelMode)} {...ext}>Directions</a>}
+                                <button type="button" class="link" onClick={() => setLegOpen(k)} aria-label={`Other ways to get to ${next.name}`}>Other ways</button>
+                              </>
+                            )}
                           </>
                         ) : (
                           <button type="button" class="lp-open" onClick={() => setLegOpen(k)} aria-label={`Ways to get to ${next.name}`}>

@@ -65,8 +65,12 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
           <button type="button" aria-pressed={filter === 'booked'} onClick={() => setFilter(filter === 'booked' ? 'all' : 'booked')}>{sum.booked} booked</button>
           {sum.todo > 0 && <button type="button" class="r" aria-pressed={filter === 'todo'} onClick={() => setFilter(filter === 'todo' ? 'all' : 'todo')}>{sum.todo} still to book</button>}
           {sum.missingRef > 0 && <span>{sum.missingRef} missing a reference</span>}
-          <button type="button" class="btn compact-btn" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>
-          <button type="button" class="btn arrange-btn" aria-pressed={arranging} onClick={() => { setArranging(!arranging); setFilter('all'); setEditing(null); }}>{arranging ? 'Done' : 'Rearrange'}</button>
+        </div>
+      )}
+      {trip.bookings.length > 0 && (
+        <div class="viewbtns">
+          <button type="button" class="btn" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>
+          <button type="button" class="btn" aria-pressed={arranging} onClick={() => { setArranging(!arranging); setFilter('all'); setEditing(null); }}>{arranging ? 'Done' : 'Rearrange'}</button>
         </div>
       )}
       {!trip.bookings.length ? (

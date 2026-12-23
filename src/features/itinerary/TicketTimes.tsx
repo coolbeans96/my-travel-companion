@@ -11,7 +11,7 @@ export function TicketCard({ trip, b }: { trip: Trip; b: Booking }) {
       <a class="tc-head" href={href}>
         <span aria-hidden="true">{kindIcon(b.kind || b.title)}</span>
         <span class="t">{b.title}</span>
-        {b.status === 'todo' ? <span class="tag near">To book</span> : <span class="ok">Booked</span>}
+        {b.status === 'todo' ? <span class="tag near">To book</span> : <span class="tag booked">✓ Booked</span>}
       </a>
       {departs || arrives ? (
         <div class="tc-times">
@@ -45,7 +45,7 @@ export function TicketLine({ trip, b }: { trip: Trip; b: Booking }) {
       ) : (
         b.dateLine && <span class="n">{b.dateLine}</span>
       )}
-      {b.status === 'todo' && <span class="tag near">To book</span>}
+      {b.status === 'todo' ? <span class="tag near">To book</span> : <span class="tag booked">✓ Booked</span>}
     </a>
   );
 }

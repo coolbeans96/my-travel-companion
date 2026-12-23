@@ -14,6 +14,7 @@ import { packProgress } from '../../logic/packing';
 import type { DayView } from '../../logic/dayswap';
 import { directionsTo } from '../../ui/map/types';
 import { Checklist } from '../itinerary/Overview';
+import { Fold } from '../../ui/Fold';
 import { DayMap, NearbyPlaces, NearbyShopping } from '../itinerary/DayPage';
 
 const ext = { target: '_blank', rel: 'noopener' } as const;
@@ -136,16 +137,14 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
         </div>
         <div class="side">
           {d.liveLinks.length > 0 && (
-            <div class="box">
-              <h3>Check on the day</h3>
+            <Fold name="td-check" title="Check on the day">
               <div class="links">{d.liveLinks.map((l, i) => <a key={i} href={l.url} {...ext}>{l.label}</a>)}</div>
-            </div>
+            </Fold>
           )}
           {d.tips.length > 0 && (
-            <div class="box">
-              <h3>Good to know</h3>
+            <Fold name="td-tips" title="Good to know" extra={d.tips.length}>
               <ul>{d.tips.map((t, i) => <li key={i}>{t}</li>)}</ul>
-            </div>
+            </Fold>
           )}
           <NearbyPlaces trip={trip} view={view} />
           <NearbyShopping trip={trip} view={view} />
@@ -209,11 +208,9 @@ function PackingLine({ trip }: { trip: Trip }) {
     ? trip.travellers.map((t) => { const p = packProgress(trip, t.id); return `${t.name} ${p.done}/${p.total}`; }).join(' · ')
     : '';
   return (
-    <div class="box">
-      <h3>🧳 Packing: {left ? `${left} left` : 'all packed'}</h3>
-      {per && <p class="hint">{per}</p>}
+    <Fold name="td-packing" title={<>🧳 Packing: {left ? `${left} left` : 'all packed'}</>} extra={per || undefined}>
       <a class="btn" href={tripHref(trip.id, 'packing')}>Packing list</a>
-    </div>
+    </Fold>
   );
 }
 
@@ -254,7 +251,7 @@ function BeforeTrip({ trip, daysToGo }: { trip: Trip; daysToGo: number }) {
       <p class="hint">During the trip this screen shows where you’re going next, today’s tickets and a map.</p>
       <PackingLine trip={trip} />
       <DemoToday trip={trip} />
-      <Checklist trip={trip} />
+      <Checklist trip={trip} fold />
     </section>
   );
 }

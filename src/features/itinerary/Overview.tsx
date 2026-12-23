@@ -10,6 +10,7 @@ import { tripHref } from '../../router';
 import { OverviewMap } from './OverviewMap';
 import { TripWeather } from '../today/Extras';
 import { TicketLine } from './TicketTimes';
+import { Fold } from '../../ui/Fold';
 import { travelBookings } from '../../logic/bookings';
 
 export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
@@ -61,7 +62,8 @@ export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
   );
 }
 
-export function Checklist({ trip }: { trip: Trip }) {
+/** With `fold`, the list folds away under its heading (Today); each phone remembers. */
+export function Checklist({ trip, fold = false }: { trip: Trip; fold?: boolean }) {
   const [text, setText] = useState('');
   // Bookings ticked off in this visit stay listed (struck through) until you leave.
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -98,9 +100,9 @@ export function Checklist({ trip }: { trip: Trip }) {
     setText('');
   };
 
-  return (
-    <div class="box hot">
-      <h3>To-do list ({left} left)</h3>
+  const title = `To-do list (${left} left)`;
+  const body = (
+    <>
       {rows.length ? (
         <ul class="check">
           {rows.map((r) => {
@@ -131,6 +133,14 @@ export function Checklist({ trip }: { trip: Trip }) {
         <input type="text" value={text} placeholder="Add an item" aria-label="New checklist item" onInput={(e) => setText(e.currentTarget.value)} />
         <button class="primary" type="submit">Add</button>
       </form>
+    </>
+  );
+  return fold ? (
+    <Fold name="todo" class="hot" title={title}>{body}</Fold>
+  ) : (
+    <div class="box hot">
+      <h3>{title}</h3>
+      {body}
     </div>
   );
 }
