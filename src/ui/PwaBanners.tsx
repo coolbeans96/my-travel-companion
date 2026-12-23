@@ -1,9 +1,17 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { applyUpdate, isIos, promptInstall, usePwa } from './pwa';
 
 /** "Update ready" and "Offline" notices, shown over every screen. */
 export function PwaBanners() {
   const s = usePwa();
+  // The offline notice covers the header, so it leaves after a few seconds.
+  const [offlineNote, setOfflineNote] = useState(false);
+  useEffect(() => {
+    setOfflineNote(!s.online);
+    if (s.online) return;
+    const t = setTimeout(() => setOfflineNote(false), 6000);
+    return () => clearTimeout(t);
+  }, [s.online]);
   return (
     <>
       {s.updateReady && (
@@ -12,7 +20,7 @@ export function PwaBanners() {
           <button type="button" class="primary" onClick={applyUpdate}>Update</button>
         </div>
       )}
-      {!s.online && <div class="pwa-offline" role="status">Offline · maps you haven’t opened, weather and place lookups need internet</div>}
+      {offlineNote && <div class="pwa-offline" role="status">Offline · maps you haven’t opened, weather and place lookups need internet</div>}
     </>
   );
 }

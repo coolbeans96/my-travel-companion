@@ -339,7 +339,16 @@ function SosShow({ trip, onClose }: { trip: Trip; onClose: () => void }) {
         )}
         {help.length > 0 && (
           <ul class="sos-help">
-            {help.map((p) => <li key={p.en}><b lang={pb.language || undefined}>{p.local}</b> <small>{p.en}</small></li>)}
+            {help.map((p) => {
+              const words = <><b lang={pb.language || undefined}>{p.local}</b> <small>{p.en}</small></>;
+              return (
+                <li key={p.en}>
+                  {canSpeak() ? (
+                    <button type="button" class="sos-say" aria-label={`Say “${p.en}”`} onClick={() => speak(p.local, pb.language)}><span aria-hidden="true">🔊</span> {words}</button>
+                  ) : words}
+                </li>
+              );
+            })}
           </ul>
         )}
         {stay && (

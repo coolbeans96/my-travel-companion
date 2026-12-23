@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Expense, PaymentMethod, Trip } from '../../model/schema';
 import { fmtDate, isIsoDate, localToday, newId } from '../../model/util';
 import { addAttachment, deleteAttachment, updateTrip } from '../../db/trips';
-import { convert, fmtMoney, fromMinor, minorDigits, splitEqual, toMinor } from '../../logic/expenses';
+import { convert, fmtMoney, fromMinor, minorDigits, newExpenseCurrency, splitEqual, toMinor } from '../../logic/expenses';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { resizeImage } from '../../ui/image';
 import { COMMON_CURRENCIES, isCurrency } from '../trips/fields';
@@ -29,7 +29,7 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
 
   const [what, setWhat] = useState(expense?.what ?? '');
   const [amount, setAmount] = useState(expense ? fmtPlain(expense.amount, expense.currency) : '');
-  const [currency, setCurrency] = useState(expense?.currency ?? last?.currency ?? trip.baseCurrency);
+  const [currency, setCurrency] = useState(expense?.currency ?? newExpenseCurrency(trip));
   const [date, setDate] = useState(expense?.date ?? (inTrip ? today : last?.date ?? trip.startDate));
   const [pickOther, setPickOther] = useState(!!date && !trip.days.some((d) => d.date === date));
   const [paidBy, setPaidBy] = useState(expense?.paidBy ?? last?.paidBy ?? ids[0]);

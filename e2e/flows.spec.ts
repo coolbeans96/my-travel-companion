@@ -268,3 +268,31 @@ test('closing the share sheet doesn’t count as a backup', async ({ page }) => 
   await page.getByRole('button', { name: 'Export Lisbon' }).click();
   await expect(page.locator('.toast', { hasText: 'Export cancelled' })).toBeVisible();
 });
+
+test('a tall emergency card scrolls to its top, and its phrases can be played', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 420 });
+  await page.addInitScript(() => {
+    speechSynthesis.speak = (u) => { document.title = `said ${u.text}`; };
+  });
+  await addDemo(page);
+  await page.goto('./' + T + 'phrases');
+  await page.getByRole('button', { name: 'Emergency card' }).click();
+  const card = page.locator('.sc-body');
+  await expect(card).toBeVisible();
+  const gap = await card.evaluate((el) => {
+    el.scrollTop = 0;
+    return { tall: el.scrollHeight > el.clientHeight, above: el.getBoundingClientRect().top - el.firstElementChild!.getBoundingClientRect().top };
+  });
+  expect(gap.tall).toBe(true);
+  expect(gap.above).toBeLessThanOrEqual(0);
+  await card.getByRole('button', { name: 'Say “Help!”' }).click();
+  await expect(page).toHaveTitle('said Socorro!');
+});
+
+test('the offline notice goes away by itself', async ({ page, context }) => {
+  await addDemo(page);
+  await context.setOffline(true);
+  await expect(page.locator('.pwa-offline')).toBeVisible();
+  await expect(page.locator('.pwa-offline')).toHaveCount(0, { timeout: 9000 });
+  await context.setOffline(false);
+});

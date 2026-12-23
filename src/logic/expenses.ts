@@ -9,6 +9,16 @@ import { fmtDate } from '../model/util';
 
 const digitCache = new Map<string, number>();
 
+/**
+ * The currency a new expense starts with: the local money you last used on
+ * this trip, else its first local currency, else the home currency.
+ */
+export function newExpenseCurrency(trip: Trip): string {
+  const local = trip.currencies.filter((c) => c !== trip.baseCurrency);
+  const last = [...trip.expenses].sort((a, b) => b.createdAt - a.createdAt).find((e) => local.includes(e.currency));
+  return last?.currency ?? local[0] ?? trip.baseCurrency;
+}
+
 /** Decimal places used by a currency: 2 for EUR and BND, 0 for JPY and KRW. */
 export function minorDigits(currency: string): number {
   let d = digitCache.get(currency);

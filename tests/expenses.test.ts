@@ -3,6 +3,7 @@ import {
   expensesCsv,
   minorDigits,
   missingRates,
+  newExpenseCurrency,
   owedMinor,
   rateFor,
   settleMinor,
@@ -214,5 +215,17 @@ describe('CSV', () => {
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
     expect(lines).toHaveLength(4);
     expect(csv).toContain('JPY,1100,card,110,10.00,Ben,5.00,5.00,0');
+  });
+});
+
+describe('currency of a new expense', () => {
+  const t = (currencies: string[], spent: string[] = []) => ({
+    baseCurrency: 'BND', currencies, expenses: spent.map((currency, i) => ({ currency, createdAt: i })),
+  }) as unknown as Trip;
+  it('is the trip’s local money, even after paying in the home currency', () => {
+    expect(newExpenseCurrency(t(['BND', 'EUR']))).toBe('EUR');
+    expect(newExpenseCurrency(t(['BND', 'EUR'], ['EUR', 'BND']))).toBe('EUR');
+    expect(newExpenseCurrency(t(['BND', 'EUR', 'CHF'], ['CHF', 'BND']))).toBe('CHF');
+    expect(newExpenseCurrency(t(['BND']))).toBe('BND');
   });
 });
