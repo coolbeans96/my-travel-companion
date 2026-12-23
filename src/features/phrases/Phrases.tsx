@@ -389,7 +389,7 @@ function EmergencyEditor({ trip }: { trip: Trip }) {
         <div class="field" style="margin-top:10px">
           <label for="ph-notes">Notes for whoever helps you</label>
           <textarea id="ph-notes" rows={3} value={notes} placeholder="Allergies, medicines, insurance policy and hotline, someone to call at home" onInput={(e) => { setNotes(e.currentTarget.value); setDirty(true); }} />
-          <p class="hint">Stays on this phone and in exported trip files you choose to send.</p>
+          <p class="hint">Included in trip files you export. If you share this trip, your group sees these notes too, and they’re kept in the trip’s online copy.</p>
         </div>
         <button class="primary" type="submit" disabled={!dirty}>Save</button>
       </form>

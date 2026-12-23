@@ -221,3 +221,50 @@ test('edit and remove your own items on the to-book-or-buy list', async ({ page 
   await expect(list.locator('li:has(a.t) button')).toHaveCount(0);
   await errs.check();
 });
+
+test('forms and their messages show on screen, and nothing is lost by a stray tap', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+
+  // The new booking form scrolls into view.
+  await page.goto('./' + T + 'bookings');
+  await page.getByRole('button', { name: 'Add booking' }).click();
+  await expect(page.getByLabel('Name', { exact: true })).toBeInViewport();
+
+  // Deleting a ticket file asks first.
+  await page.locator('.editing input[type=file]').setInputFiles({
+    name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
+  });
+  const x = page.getByRole('button', { name: 'Remove ticket.pdf' });
+  await x.click();
+  await page.getByRole('button', { name: 'Cancel' }).last().click();
+  await expect(x).toBeVisible();
+  await x.click();
+  await page.getByRole('button', { name: 'Delete file' }).click();
+  await expect(x).toHaveCount(0);
+
+  // A missing amount says so next to the button.
+  await page.goto('./' + T + 'expenses');
+  await page.getByRole('button', { name: 'Add expense' }).first().click();
+  await page.getByRole('button', { name: 'Add expense' }).last().click();
+  await expect(page.getByText('Enter the amount paid')).toBeInViewport();
+
+  // The emergency number stays on one line.
+  await page.goto('./' + T + 'phrases');
+  await page.getByRole('button', { name: 'Emergency card' }).click();
+  const box = await page.locator('.sos-nums b').first().boundingBox();
+  expect(box!.height).toBeLessThan(60);
+  await errs.check();
+});
+
+test('closing the share sheet doesn’t count as a backup', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Android' });
+    navigator.canShare = () => true;
+    navigator.share = async () => { throw new DOMException('closed', 'AbortError'); };
+  });
+  await addDemo(page);
+  await page.goto('./#/');
+  await page.getByRole('button', { name: 'Export Lisbon' }).click();
+  await expect(page.locator('.toast', { hasText: 'Export cancelled' })).toBeVisible();
+});

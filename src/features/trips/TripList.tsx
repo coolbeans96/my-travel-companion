@@ -100,7 +100,7 @@ export function TripList() {
           </p>
         )}
         <p class="note">
-          Your trips never leave this phone unless you export them. Don’t store card numbers or passwords here.
+          Your trips stay on this phone unless you share or export them. Looking up places and weather sends only the place. Don’t store card numbers or passwords here.
         </p>
       </main>
     </>

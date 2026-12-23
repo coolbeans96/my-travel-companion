@@ -18,19 +18,21 @@ export function downloadText(text: string, filename: string, type = 'text/plain'
 /**
  * Share a file through the phone's share sheet when available (best on iOS,
  * where downloads from a home-screen app are awkward), else download it.
+ * False when the share sheet was closed without choosing anything.
  */
-export async function shareOrDownload(blob: Blob, filename: string) {
+export async function shareOrDownload(blob: Blob, filename: string): Promise<boolean> {
   const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.canShare?.({ files: [file] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
     try {
       await navigator.share({ files: [file], title: filename });
-      return;
+      return true;
     } catch (e) {
-      if ((e as DOMException)?.name === 'AbortError') return;
+      if ((e as DOMException)?.name === 'AbortError') return false;
     }
   }
   downloadBlob(blob, filename);
+  return true;
 }
 
 /** Ask the user to pick one file. Resolves null if they cancel. */

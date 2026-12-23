@@ -8,7 +8,7 @@ import { LinkPinNote, askForPin, type LatLng } from '../../ui/pins';
 import { coordsFromText, readMapText } from '../../logic/places';
 import { AttachmentStrip, fmtSize, useAttachmentMeta } from './Attachments';
 import { ShareFile, useActiveShare } from './ShareFile';
-import { unshareFiles } from '../../sync/state';
+import { getLive, unshareFiles } from '../../sync/state';
 
 const MAX_FILE = 25 * 1024 * 1024;
 
@@ -125,7 +125,15 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
     }
   };
 
-  const detach = async (id: string) => {
+  const detach = async (id: string, name: string) => {
+    const everyone = !!getLive(trip.id).files[id];
+    const ok = await confirmDialog(
+      'Delete this file?',
+      <p>“{name}” will be deleted from this phone{everyone ? ' and removed for everyone in your group' : ''}. This can’t be undone.</p>,
+      'Delete file',
+      true,
+    );
+    if (!ok) return;
     await updateTrip(trip.id, (t) => {
       const b = t.bookings.find((y) => y.id === booking.id);
       if (b) b.attachmentIds = b.attachmentIds.filter((x) => x !== id);
@@ -226,7 +234,7 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
                       <span>{a.name} <small>{fmtSize(a.size)}</small></span>
                       <ShareFile tripId={trip.id} a={a} />
                     </span>
-                    <button type="button" class="x" aria-label={`Remove ${a.name}`} onClick={() => detach(a.id)}>×</button>
+                    <button type="button" class="x" aria-label={`Remove ${a.name}`} onClick={() => detach(a.id, a.name)}>×</button>
                   </li>
                 ))}
               </ul>

@@ -1,4 +1,4 @@
-import type { Phrasebook, Trip } from '../model/schema';
+import type { Booking, Phrasebook, Trip } from '../model/schema';
 import { todayIndex } from './itinerary';
 
 /** Languages offered for the phrasebook: BCP 47 code and English name. */
@@ -59,14 +59,20 @@ export function addStarter(pb: Phrasebook): number {
 
 /**
  * Where the party is staying tonight: the hotel booked for today (or the
- * first night, before the trip), else the day's "Staying at" text.
+ * first night, before the trip), else the day's "Staying at" text. On a day
+ * you change hotels both cover it: tonight's is the one the day says you're
+ * staying at, else the one that starts later.
  */
 export function stayTonight(trip: Trip): { name: string; address: string } | null {
   const ti = todayIndex(trip);
   const order = ti >= 0 ? [ti, ...trip.days.keys()].filter((i) => i >= ti) : [...trip.days.keys()];
   for (const i of order) {
     const day = trip.days[i];
-    const hotel = trip.bookings.find((b) => b.dayIds.includes(day.id) && /hotel|stay|apartment|hostel|ryokan|lodging|accommodation|airbnb/i.test(b.kind));
+    const hotels = trip.bookings.filter((b) => b.dayIds.includes(day.id) && /hotel|stay|apartment|hostel|ryokan|lodging|accommodation|airbnb/i.test(b.kind));
+    const stay = day.stay.trim().toLowerCase();
+    const starts = (b: Booking) => trip.days.findIndex((d) => b.dayIds.includes(d.id));
+    const hotel = hotels.find((b) => stay && b.title.trim().toLowerCase() === stay)
+      ?? hotels.reduce<Booking | undefined>((best, b) => (!best || starts(b) > starts(best) ? b : best), undefined);
     if (hotel) return { name: hotel.title, address: hotel.mapQuery || hotel.details };
     if (day.stay) return { name: day.stay, address: '' };
   }

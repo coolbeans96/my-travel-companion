@@ -4,6 +4,7 @@ import { normalizeTrip, emptyPhrasebook } from '../src/model/validate';
 import type { Trip } from '../src/model/schema';
 import { STARTER, addStarter, stayTonight, translateUrl } from '../src/logic/phrases';
 import { parseSources, tripToText } from '../src/logic/textCopy';
+import { localToday } from '../src/model/util';
 
 const trip = (): Trip => normalizeTrip(structuredClone(demo));
 
@@ -39,6 +40,22 @@ describe('phrasebook', () => {
   it('finds where the party is staying', () => {
     const s = stayTonight(trip());
     expect(s?.name).toBeTruthy();
+  });
+
+  it('shows tonight’s hotel on the day you change hotels', () => {
+    const t = trip();
+    // Out of the first hotel and into the second on the same day, today.
+    const [d1, d2, d3] = t.days;
+    d2.date = localToday();
+    d2.stay = '';
+    const old = { ...t.bookings.find((b) => b.kind === 'Hotel')!, id: 'h1', title: 'Old Hotel', dayIds: [d1.id, d2.id] };
+    const next = { ...old, id: 'h2', title: 'New Hotel', dayIds: [d2.id, d3.id] };
+    t.bookings = [old, next];
+    expect(stayTonight(t)?.name).toBe('New Hotel');
+    t.bookings = [next, old];
+    expect(stayTonight(t)?.name).toBe('New Hotel');
+    d2.stay = 'old hotel';
+    expect(stayTonight(t)?.name).toBe('Old Hotel');
   });
 });
 

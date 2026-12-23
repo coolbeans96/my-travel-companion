@@ -109,8 +109,8 @@ describe('quick stop edits', () => {
     expect(d.stops.map((s) => s.id)).toEqual(['a', 'b', 'c', 'z']);
     expect(d.legs.map((l) => l.mode)).toEqual(['a→b', 'b→c', '']);
   });
-  it('removing drops the leg that left the removed stop', () => {
-    expect(removeStop(day(), 'b').legs.map((l) => l.mode)).toEqual(['a→b']);
+  it('removing keeps travel info only between stops that were already together', () => {
+    expect(removeStop(day(), 'b').legs.map((l) => l.mode)).toEqual(['']);
     expect(removeStop(day(), 'c').legs.map((l) => l.mode)).toEqual(['a→b']);
     expect(removeStop(day(), 'a').legs.map((l) => l.mode)).toEqual(['b→c']);
   });

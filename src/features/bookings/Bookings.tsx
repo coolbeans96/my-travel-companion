@@ -34,9 +34,11 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const sum = bookingSummary(trip);
   const list = listBookings(trip).filter((b) => filter === 'all' || b.status === filter);
 
+  // A new booking reaches the list a moment after it's added: scroll once its form is there.
+  const editorShown = list.some((b) => b.id === editing);
   useEffect(() => {
-    if (editing) document.getElementById('bk-' + editing)?.scrollIntoView({ block: 'start' });
-  }, [editing]);
+    if (editing && editorShown) document.getElementById('bk-' + editing)?.scrollIntoView({ block: 'start' });
+  }, [editing, editorShown]);
 
   const add = async () => {
     const id = newId('b');
@@ -111,7 +113,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
           )}
         </div>
       )}
-      <p class="note">Don’t save card numbers or passwords here. Tickets you attach stay on this phone.</p>
+      <p class="note">Don’t save card numbers or passwords here. Tickets you attach stay on this phone unless you share them with your group.</p>
     </section>
   );
 }

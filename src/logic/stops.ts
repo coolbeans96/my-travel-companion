@@ -86,8 +86,10 @@ export function setStopDone(day: Day, stopId: string, done: boolean): Day {
   };
 }
 
+/** Take a stop out. The new gap it leaves starts blank: neither old journey fits it. */
 export function removeStop(day: Day, stopId: string): Day {
-  return fromRows(day, rows(day).filter((r) => r.s.id !== stopId));
+  const stops = day.stops.filter((s) => s.id !== stopId);
+  return { ...day, stops, legs: relink(stops.map((s) => s.id), day.stops.map((s) => s.id), day.legs, blankLeg) };
 }
 
 /**

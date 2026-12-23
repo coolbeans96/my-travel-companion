@@ -50,7 +50,8 @@ export async function exportTrip(trip: Trip) {
   const blob = withPhotos
     ? await tripToZip(trip)
     : new Blob([tripToJson(trip)], { type: 'application/json' });
-  await shareOrDownload(blob, exportFileName(trip, withPhotos ? 'zip' : 'json'));
+  const saved = await shareOrDownload(blob, exportFileName(trip, withPhotos ? 'zip' : 'json'));
+  if (!saved) return toast('Export cancelled: no backup was saved');
   await markExported(trip.id);
   await rememberExport(trip);
   toast('Trip exported');

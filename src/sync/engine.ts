@@ -264,6 +264,12 @@ async function send(tripId: string) {
     const out: Sections = {};
     changed.forEach((k, i) => {
       const theirs = snaps[i].exists() ? String(snaps[i].data()!.json ?? '') : undefined;
+      // Never seen online by this phone (just joined, perhaps with an old copy
+      // still here): only the owner's version may replace what's there.
+      if (theirs !== undefined && base[k] === undefined && s.role !== 'owner') {
+        out[k] = theirs;
+        return;
+      }
       const b = base[k] ?? theirs;
       // Someone else saved since we last looked: merge their changes in first.
       out[k] = theirs !== undefined && b !== undefined && !same(theirs, b) ? merged(b, local[k], theirs) : local[k];

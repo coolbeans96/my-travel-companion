@@ -484,8 +484,8 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
         )}
       </div>
 
-      <p class="err" role="alert">{err}</p>
       <div class="btnrow sticky-save">
+        <p class="err" role="alert" style="flex-basis:100%;margin:0">{err}</p>
         <button class="primary" type="submit">{expense ? 'Save' : 'Add expense'}</button>
         <button class="ghost" type="button" onClick={cancel}>Cancel</button>
         {expense && <button class="danger" type="button" onClick={remove} style="margin-left:auto">Delete</button>}

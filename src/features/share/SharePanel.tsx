@@ -35,7 +35,7 @@ function StartSharing({ trip }: { trip: Trip }) {
       'Share this trip?',
       <>
         <p>The trip is copied to this app’s private online storage, and you get an invite link to send to your travel group.</p>
-        <p>Only people you approve can see it. Ticket files and photos stay on this phone.</p>
+        <p>Only people you approve can see it. That includes your bookings and emergency notes. Photos stay on this phone, and so do ticket files unless you choose to share them.</p>
       </>,
       'Share',
     );

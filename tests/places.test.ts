@@ -29,7 +29,7 @@ describe('coordinates from links', () => {
   });
 
   it('returns null for short links and nonsense', () => {
-    expect(coordsFromText('https://maps.app.goo.gl/CfcmqWsNCtHjgYxz8')).toBeNull();
+    expect(coordsFromText('https://maps.app.goo.gl/AbC123xyz')).toBeNull();
     expect(coordsFromText('Porto Campanhã Station')).toBeNull();
     expect(coordsFromText('https://x.test/@0,0')).toBeNull();
     expect(coordsFromText('%E0%A4%A')).toBeNull();
