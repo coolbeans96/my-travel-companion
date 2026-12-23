@@ -30,6 +30,7 @@ export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
       <TripWeather trip={trip} views={views} />
       <OverviewMap trip={trip} views={views} />
       <div class="ovgrid">
+        <Fold name="ov-days" class="ovdays" title={`Days (${views.length})`}>
         <div class="scroll">
           <table class="ovtable stack">
             <thead>
@@ -55,15 +56,16 @@ export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
             </tbody>
           </table>
         </div>
-        <Checklist trip={trip} />
+        </Fold>
+        <Checklist trip={trip} fold="ov-todo" />
       </div>
       <ToConfirm trip={trip} views={views} />
     </>
   );
 }
 
-/** With `fold`, the list folds away under its heading (Today); each phone remembers. */
-export function Checklist({ trip, fold = false }: { trip: Trip; fold?: boolean }) {
+/** With `fold` (a name), the list folds away under its heading; each phone remembers. */
+export function Checklist({ trip, fold }: { trip: Trip; fold?: string }) {
   const [text, setText] = useState('');
   // Bookings ticked off in this visit stay listed (struck through) until you leave.
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -136,7 +138,7 @@ export function Checklist({ trip, fold = false }: { trip: Trip; fold?: boolean }
     </>
   );
   return fold ? (
-    <Fold name="todo" class="hot" title={title}>{body}</Fold>
+    <Fold name={fold} class="hot" title={title}>{body}</Fold>
   ) : (
     <div class="box hot">
       <h3>{title}</h3>
@@ -201,8 +203,7 @@ function ToConfirm({ trip, views }: { trip: Trip; views: DayView[] }) {
       if (q) q.done = done;
     });
   return (
-    <div class="box" style="margin-top:18px">
-      <h3>To confirm{trip.toConfirm.length ? ` (${left} still open)` : ''}</h3>
+    <Fold name="ov-confirm" class="ovconfirm" title={<>To confirm{trip.toConfirm.length ? ` (${left} still open)` : ''}</>}>
       <p class="empty" style="margin-bottom:10px">
         {trip.toConfirm.length ? 'Tick an item once you’ve confirmed it yourself.' : 'Opening hours, timetables or prices to check before you go.'}
       </p>
@@ -236,7 +237,7 @@ function ToConfirm({ trip, views }: { trip: Trip; views: DayView[] }) {
       ) : (
         <button type="button" class="ghost" onClick={() => setEditing('new')}>+ Add something to confirm</button>
       )}
-    </div>
+    </Fold>
   );
 }
 

@@ -251,7 +251,7 @@ function BeforeTrip({ trip, daysToGo }: { trip: Trip; daysToGo: number }) {
       <p class="hint">During the trip this screen shows where you’re going next, today’s tickets and a map.</p>
       <PackingLine trip={trip} />
       <DemoToday trip={trip} />
-      <Checklist trip={trip} fold />
+      <Checklist trip={trip} fold="todo" />
     </section>
   );
 }
