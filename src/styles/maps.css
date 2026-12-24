@@ -33,15 +33,17 @@
 
 .daymap-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
 .pinmap { position: relative; }
-.pinpick { position: absolute; top: 10px; right: 10px; z-index: 1; display: grid; justify-items: end; gap: 6px; }
-.pinpick > .btn { background: var(--card); gap: 7px; }
-.pinpick > .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.pinlist { padding: 4px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 2px 8px #0003; }
-.pinlist p { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--mute); }
-.pinlist label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-size: 15px; font-weight: 600; cursor: pointer; }
-.pinlist input { width: 20px; height: 20px; accent-color: var(--action); }
-.pinlist i { width: 12px; height: 12px; border-radius: 50%; }
-.pinlist small { color: var(--mute); }
+/* Bottom right of the map, clear of the OpenStreetMap credit. Measured from the top: an offline note can sit under the map. */
+.pinpick { position: absolute; top: 208px; right: 10px; z-index: 1; }
+.pinpick .roundbtn { position: relative; width: 44px; height: 44px; box-shadow: 0 1px 4px #0003; }
+.pinpick .roundbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.pinpick .off { position: absolute; top: -5px; right: -5px; min-width: 20px; height: 20px; border-radius: 10px; background: var(--action); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+.pinopts { position: absolute; right: 52px; bottom: 0; width: max-content; padding: 4px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 2px 8px #0003; }
+.pinopts p { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--mute); }
+.pinopts label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-size: 15px; font-weight: 600; cursor: pointer; }
+.pinopts input { width: 20px; height: 20px; accent-color: var(--action); }
+.pinopts i { width: 12px; height: 12px; border-radius: 50%; }
+.pinopts small { color: var(--mute); }
 
 /* Map key under maps */
 .mapkey { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: -6px 0 12px; font-size: 13px; color: var(--mute); }

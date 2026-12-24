@@ -27,7 +27,9 @@ export function createMap(
   el: HTMLElement,
   opts: { onDrag?: (id: string, lat: number, lng: number) => void },
 ): MapHandle {
-  const map = L.map(el, { zoomControl: true, attributionControl: true, tap: true } as L.MapOptions);
+  // Phones pinch or double-tap to zoom; the + and − buttons are only for a mouse.
+  const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const map = L.map(el, { zoomControl: mouse, attributionControl: true, tap: true } as L.MapOptions);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',

@@ -536,13 +536,15 @@ test('the day map shows only the kinds of pin chosen, and remembers them', async
   const some = await arrows.count();
   const src = await map.locator('.leaflet-tile-pane img').first().getAttribute('src');
   const zoom = Number(src!.split('/')[3]);
-  await map.getByRole('button', { name: 'Zoom in' }).click();
+  // On a phone there are no zoom buttons over the map: a double tap (or pinch) zooms.
+  await expect(map.locator('.leaflet-control-zoom')).toHaveCount(0);
+  await map.locator('.leaflet-container').dblclick({ position: { x: 20, y: 20 } });
   await expect(map.locator(`.leaflet-tile-pane img[src*="org/${zoom + 1}/"]`).first()).toBeAttached();
   await expect.poll(() => arrows.count()).toBeGreaterThanOrEqual(some);
 
   // Hiding the stops hides their line and arrows too; the places stay.
   const button = map.getByRole('button', { name: /^Filter/ });
-  await expect(button).toHaveText('Filter');
+  await expect(button).toHaveAccessibleName('Filter');
   await button.click();
   const list = page.getByRole('group', { name: 'Show on map' });
   await expect(list).not.toContainText(/\b0\b/);
@@ -550,7 +552,8 @@ test('the day map shows only the kinds of pin chosen, and remembers them', async
   await expect(stops).toHaveCount(0);
   await expect(line).toHaveCount(0);
   await expect(arrows).toHaveCount(0);
-  await expect(button).toHaveText('Filter · 1 hidden');
+  await expect(button).toHaveAccessibleName('Filter: 1 hidden');
+  await expect(button).toHaveText('1');
   await expect(places.first()).toBeVisible();
   await noSideScroll(page);
 
