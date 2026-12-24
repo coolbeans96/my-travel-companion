@@ -30,7 +30,15 @@
 .leaflet-marker-draggable span { outline: 3px dashed #c8102e; outline-offset: 2px; }
 
 .daymap-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
-.daymap-bar .chip { min-height: 40px; }
+.pinmap { position: relative; }
+.pinmap .map-empty { min-height: 280px; display: grid; place-items: center; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--snow); }
+.pinpick { position: absolute; top: 10px; right: 10px; z-index: 1; display: grid; justify-items: end; gap: 6px; }
+.pinpick > .btn { background: var(--card); }
+.pinlist { padding: 4px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 2px 8px #0003; }
+.pinlist label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-size: 15px; font-weight: 600; cursor: pointer; }
+.pinlist input { width: 20px; height: 20px; accent-color: var(--action); }
+.pinlist i { width: 12px; height: 12px; border-radius: 50%; }
+.pinlist small { color: var(--mute); }
 
 /* Map key under maps */
 .mapkey { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: -6px 0 12px; font-size: 13px; color: var(--mute); }

@@ -41,7 +41,13 @@ export function TripMap({
   }, []);
 
   useEffect(() => {
-    if (!points.length) return;
+    if (!points.length) {
+      // Its box has gone from the page: start a new map when there are points again.
+      handle.current?.destroy();
+      handle.current = null;
+      setState('loading');
+      return;
+    }
     let gone = false;
     import('./leafletMap')
       .then(({ createMap }) => {

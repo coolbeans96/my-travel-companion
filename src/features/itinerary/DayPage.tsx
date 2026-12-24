@@ -1,11 +1,11 @@
 import { Fragment, type ComponentChildren } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { StopForm, TimeButton, saveDay } from './QuickStop';
 import { WeatherBox } from '../today/Extras';
 import { fmtClock, fmtDur, legLeaveBy } from '../../logic/today';
 import { TripMap } from '../../ui/map/TripMap';
 import { directionsTo, type MapPoint } from '../../ui/map/types';
-import { placePoint } from '../places/Places';
+import { CAT_COLOR, placePoint } from '../places/Places';
 import { locateDay, needsLookup, offerStopPins, pinStop } from './locate';
 import { AddPinButton } from '../../ui/pins';
 import type { Leg, PlaceCategory, Trip } from '../../model/schema';
@@ -311,18 +311,66 @@ function GoodToKnow({ trip, dayId, tips }: { trip: Trip; dayId: string; tips: st
   );
 }
 
+type PinKind = 'stop' | 'food' | 'sight' | 'shop';
+const PIN_KINDS: [PinKind, string, string][] = [
+  ['stop', 'Stops', '#c8102e'],
+  ['food', 'Food', CAT_COLOR.food],
+  ['sight', 'Sights', CAT_COLOR.sight],
+  ['shop', 'Shops', CAT_COLOR.shop],
+];
+
+/** The kinds of pin hidden on day maps. Remembered on this device. */
+function readHiddenPins(): PinKind[] {
+  try {
+    const v = JSON.parse(localStorage.getItem('tc.dayPins') ?? '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The button on the day map that opens a list of which kinds of pin to show. */
+function PinPicker({ counts, hidden, onChange }: { counts: Record<PinKind, number>; hidden: PinKind[]; onChange: (hidden: PinKind[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    // A tap anywhere else closes the list.
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [open]);
+  const kinds = PIN_KINDS.filter(([k]) => counts[k] > 0);
+  const some = kinds.some(([k]) => hidden.includes(k));
+  return (
+    <div class="pinpick" ref={box}>
+      <button type="button" class="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{some ? 'Some pins' : 'Pins'} <span aria-hidden="true">{open ? '▴' : '▾'}</span></button>
+      {open && (
+        <div class="pinlist" role="group" aria-label="Pins to show">
+          {kinds.map(([k, label, color]) => (
+            <label key={k}>
+              <input type="checkbox" checked={!hidden.includes(k)} onChange={(e) => onChange(e.currentTarget.checked ? hidden.filter((x) => x !== k) : [...hidden, k])} />
+              <i style={{ background: color }} aria-hidden="true" />{label} <small>{counts[k]}</small>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayView; onEdit?: () => void; tools?: ComponentChildren }) {
   const d = view.content;
   const [show, setShow] = useState(() => localStorage.getItem('tc.dayMap') !== 'off');
-  const [nearby, setNearby] = useState(true);
+  const [hidden, setHidden] = useState(readHiddenPins);
   const [busy, setBusy] = useState(false);
   const missing = d.stops.filter(needsLookup);
 
-  const points = useMemo(() => {
-    const pts: MapPoint[] = [];
+  const pins = useMemo(() => {
+    const pts: Record<PinKind, MapPoint[]> = { stop: [], food: [], sight: [], shop: [] };
     d.stops.forEach((s, k) => {
       if (!s.geo) return;
-      pts.push({
+      pts.stop.push({
         id: s.id,
         lat: s.geo.lat,
         lng: s.geo.lng,
@@ -336,19 +384,20 @@ export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayVie
         ],
       });
     });
-    if (nearby) {
-      const seen = new Set<string>();
-      for (const c of ['food', 'sight', 'shop'] as PlaceCategory[]) {
-        for (const p of placesNear(trip, d, c)) {
-          if (seen.has(p.id)) continue;
-          seen.add(p.id);
-          const pt = placePoint(trip, p, true);
-          if (pt) pts.push(pt);
-        }
+    for (const c of ['food', 'sight', 'shop'] as const) {
+      for (const p of placesNear(trip, d, c)) {
+        const pt = placePoint(trip, p, true);
+        if (pt) pts[c].push(pt);
       }
     }
     return pts;
-  }, [d, trip.places, nearby]);
+  }, [d, trip.places]);
+  const points = useMemo(() => PIN_KINDS.flatMap(([k]) => (hidden.includes(k) ? [] : pins[k])), [pins, hidden]);
+  const counts = { stop: pins.stop.length, food: pins.food.length, sight: pins.sight.length, shop: pins.shop.length };
+  const choosePins = (next: PinKind[]) => {
+    setHidden(next);
+    try { localStorage.setItem('tc.dayPins', JSON.stringify(next)); } catch { /* fine */ }
+  };
 
   const toggle = () => {
     localStorage.setItem('tc.dayMap', show ? 'off' : 'on');
@@ -377,18 +426,18 @@ export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayVie
         {onEdit && <button type="button" class="btn" onClick={onEdit}>✎ Edit day</button>}
         <button type="button" class="btn" aria-expanded={show} onClick={toggle}>{show ? 'Hide map' : 'Show map'}</button>
         {tools}
-        {show && points.length > 0 && (
-          <label class="chip">
-            <input type="checkbox" checked={nearby} onChange={(e) => setNearby(e.currentTarget.checked)} /> Saved places
-          </label>
-        )}
         {missing.length > 0 && (
           <button type="button" class="btn" onClick={find} disabled={busy}>
             {busy ? 'Finding…' : `Find ${missing.length} stop${missing.length === 1 ? '' : 's'} on the map`}
           </button>
         )}
       </div>
-      {show && <TripMap points={points} line label={`Map of day ${view.slot + 1}`} />}
+      {show && Object.values(counts).some((n) => n > 0) && (
+        <div class="pinmap">
+          <TripMap points={points} line label={`Map of day ${view.slot + 1}`} empty="All pins are hidden." />
+          <PinPicker counts={counts} hidden={hidden} onChange={choosePins} />
+        </div>
+      )}
     </div>
   );
 }

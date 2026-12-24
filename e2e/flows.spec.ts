@@ -515,3 +515,44 @@ test('web links in a booking can be tapped', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'https://example.com/check-in' })).toBeVisible();
   await errs.check();
 });
+
+test('the day map shows only the kinds of pin chosen, and remembers them', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'itinerary/2');
+  const map = page.locator('.pinmap');
+  const stops = map.locator('.mk-stop');
+  const places = map.locator('.mk-place');
+  const line = map.locator('.leaflet-overlay-pane path');
+  await expect(stops.first()).toBeVisible();
+  await expect(places.first()).toBeVisible();
+  await expect(line).toHaveCount(1);
+  const total = await stops.count();
+
+  // Hiding the stops hides their line too; the places stay.
+  const button = map.getByRole('button', { name: /pins/i });
+  await button.click();
+  const list = page.getByRole('group', { name: 'Pins to show' });
+  await expect(list).not.toContainText(/\b0\b/);
+  await list.getByLabel('Stops').uncheck();
+  await expect(stops).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+  await expect(places.first()).toBeVisible();
+  await noSideScroll(page);
+
+  // Tapping elsewhere closes the list, and the choice is remembered.
+  await page.locator('.dayhead h2').click();
+  await expect(list).toHaveCount(0);
+  await page.reload();
+  await expect(places.first()).toBeVisible();
+  await expect(stops).toHaveCount(0);
+
+  // With everything hidden the button stays, and the map comes back.
+  await button.click();
+  for (const box of await list.getByRole('checkbox').all()) await box.uncheck();
+  await expect(map.getByText('All pins are hidden.')).toBeVisible();
+  await list.getByLabel('Stops').check();
+  await expect(stops).toHaveCount(total);
+  await expect(line).toHaveCount(1);
+  await errs.check();
+});
