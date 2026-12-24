@@ -17,7 +17,8 @@ function icon(p: MapPoint): L.DivIcon {
 }
 
 export interface MapHandle {
-  update(points: MapPoint[], line: boolean): void;
+  /** `area`: points to show the surroundings of while there are no points to draw. */
+  update(points: MapPoint[], line: boolean, area?: MapPoint[]): void;
   destroy(): void;
 }
 
@@ -33,9 +34,16 @@ export function createMap(
   }).addTo(map);
   const layer = L.layerGroup().addTo(map);
   let fitted = '';
+  let placed = false;
+  const fit = (pts: MapPoint[]) => {
+    placed = true;
+    const b = L.latLngBounds(pts.map((p) => [p.lat, p.lng] as L.LatLngTuple));
+    if (pts.length === 1) map.setView(b.getCenter(), 15);
+    else map.fitBounds(b, { padding: [28, 28], maxZoom: 16 });
+  };
 
   return {
-    update(points, line) {
+    update(points, line, area = []) {
       layer.clearLayers();
       const pts = points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
       if (line) {
@@ -64,10 +72,8 @@ export function createMap(
       const key = pts.map((p) => p.id).join('|');
       if (key !== fitted && pts.length) {
         fitted = key;
-        const b = L.latLngBounds(pts.map((p) => [p.lat, p.lng] as L.LatLngTuple));
-        if (pts.length === 1) map.setView(b.getCenter(), 15);
-        else map.fitBounds(b, { padding: [28, 28], maxZoom: 16 });
-      }
+        fit(pts);
+      } else if (!placed && area.length) fit(area);
       setTimeout(() => map.invalidateSize(), 0);
     },
     destroy() {

@@ -14,6 +14,7 @@ export function TripMap({
   height = 280,
   onDrag,
   empty,
+  area,
 }: {
   points: MapPoint[];
   line?: boolean;
@@ -21,7 +22,10 @@ export function TripMap({
   height?: number;
   onDrag?: (id: string, lat: number, lng: number) => void;
   empty?: string;
+  /** Keeps the map on screen, around these points, while there are none to draw. */
+  area?: MapPoint[];
 }) {
+  const shown = points.length > 0 || !!area?.length;
   const el = useRef<HTMLDivElement>(null);
   const handle = useRef<MapHandle | null>(null);
   const dragRef = useRef(onDrag);
@@ -41,7 +45,7 @@ export function TripMap({
   }, []);
 
   useEffect(() => {
-    if (!points.length) {
+    if (!shown) {
       // Its box has gone from the page: start a new map when there are points again.
       handle.current?.destroy();
       handle.current = null;
@@ -53,7 +57,7 @@ export function TripMap({
       .then(({ createMap }) => {
         if (gone || !el.current || handle.current) return;
         handle.current = createMap(el.current, { onDrag: (id, lat, lng) => dragRef.current?.(id, lat, lng) });
-        handle.current.update(points, line);
+        handle.current.update(points, line, area);
         setState('ready');
       })
       .catch((e) => {
@@ -63,11 +67,11 @@ export function TripMap({
     return () => {
       gone = true;
     };
-  }, [points.length > 0]);
+  }, [shown]);
 
   useEffect(() => {
-    handle.current?.update(points, line);
-  }, [points, line]);
+    handle.current?.update(points, line, area);
+  }, [points, line, area]);
 
   useEffect(
     () => () => {
@@ -77,7 +81,7 @@ export function TripMap({
     [],
   );
 
-  if (!points.length) return empty ? <p class="map-empty">{empty}</p> : null;
+  if (!shown) return empty ? <p class="map-empty">{empty}</p> : null;
 
   return (
     <div class="tripmap" role="region" aria-label={label}>

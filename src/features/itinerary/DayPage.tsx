@@ -392,6 +392,7 @@ export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayVie
     }
     return pts;
   }, [d, trip.places]);
+  const allPins = useMemo(() => PIN_KINDS.flatMap(([k]) => pins[k]), [pins]);
   const points = useMemo(() => PIN_KINDS.flatMap(([k]) => (hidden.includes(k) ? [] : pins[k])), [pins, hidden]);
   const counts = { stop: pins.stop.length, food: pins.food.length, sight: pins.sight.length, shop: pins.shop.length };
   const choosePins = (next: PinKind[]) => {
@@ -434,7 +435,7 @@ export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayVie
       </div>
       {show && Object.values(counts).some((n) => n > 0) && (
         <div class="pinmap">
-          <TripMap points={points} line label={`Map of day ${view.slot + 1}`} empty="All pins are hidden." />
+          <TripMap points={points} line label={`Map of day ${view.slot + 1}`} area={allPins} />
           <PinPicker counts={counts} hidden={hidden} onChange={choosePins} />
         </div>
       )}

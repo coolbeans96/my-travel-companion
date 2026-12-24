@@ -548,10 +548,19 @@ test('the day map shows only the kinds of pin chosen, and remembers them', async
   await expect(places.first()).toBeVisible();
   await expect(stops).toHaveCount(0);
 
-  // With everything hidden the button stays, and the map comes back.
+  // With everything hidden the map itself stays, also when the day is opened again.
   await button.click();
   for (const box of await list.getByRole('checkbox').all()) await box.uncheck();
-  await expect(map.getByText('All pins are hidden.')).toBeVisible();
+  const pins = map.locator('.leaflet-marker-icon');
+  // The map only asks for its pictures once it knows which place to show.
+  const tiles = map.locator('.leaflet-tile-pane img');
+  await expect(pins).toHaveCount(0);
+  await expect(tiles.first()).toBeAttached();
+  await page.reload();
+  await expect(tiles.first()).toBeAttached();
+  await expect(pins).toHaveCount(0);
+  expect((await map.locator('.leaflet-container').boundingBox())!.height).toBeGreaterThan(200);
+  await button.click();
   await list.getByLabel('Stops').check();
   await expect(stops).toHaveCount(total);
   await expect(line).toHaveCount(1);
