@@ -9,7 +9,6 @@ import { Linked } from '../../ui/Linked';
 import { AttachmentStrip, useAttachmentMeta } from './Attachments';
 import { BookingEditor } from './BookingEditor';
 import { StatusTag } from './StatusTag';
-import { BookingMap, bookingMapHref } from './BookingMap';
 
 /** `sub` is a booking id to open straight in the editor (from the "Still to book" list); Done goes back there. */
 export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
@@ -193,8 +192,7 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
         ) : null}
         <AttachmentStrip ids={b.attachmentIds} caption={b.title + (b.ref ? ` · Ref ${b.ref}` : '')} tripId={trip.id} />
         <div class="links">
-          {b.mapQuery && <a href={bookingMapHref(b.mapQuery, mapUrl)} target="_blank" rel="noopener">Open in Google Maps</a>}
-          <BookingMap trip={trip} b={b} />
+          {b.mapQuery && <a href={/^https?:\/\//i.test(b.mapQuery) ? b.mapQuery : mapUrl(b.mapQuery)} target="_blank" rel="noopener">Open in Google Maps</a>}
         </div>
       </div>
     </article>

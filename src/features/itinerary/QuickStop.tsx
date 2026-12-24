@@ -121,44 +121,33 @@ export function TimeButton({ trip, dayId, stop }: { trip: Trip; dayId: string; s
 }
 
 /**
- * A stop's time in a form. A tap opens the phone's own time picker; "Type it"
- * switches to a text box for rough times and ranges ("~11:55", "17:00–18:30").
+ * A stop's time in a form: a tap opens the phone's own time picker. A rough
+ * time or range already there ("~11:55", "17:00–18:30") shows as written and
+ * stays until another is picked.
  */
 export function TimeField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   const t = parseTime(value);
   const clock = t !== null ? fmtClock(t) : '';
-  // Plain clock times ("9:30", "21.00") use the picker; anything else ("~9:30", ranges, words) stays as typed.
-  const [typing, setTyping] = useState(() => !!value.trim() && !(t !== null && /^\d{1,2}[:.]\d{2}$/.test(value.trim())));
-  if (typing) {
-    return (
-      <>
-        <input id={id} type="text" placeholder="e.g. ~11:30 or Morning" value={value} onInput={(e) => onChange(e.currentTarget.value)} />
-        <button type="button" class="link tf-switch" onClick={() => { setTyping(false); onChange(clock); }}>Pick a time</button>
-      </>
-    );
-  }
+  const shown = clock && /^\d{1,2}[:.]\d{2}$/.test(value.trim()) ? clock : value.trim();
   return (
-    <>
-      <span class={`tpick${clock ? '' : ' empty'}`}>
-        <span aria-hidden="true">{clock || '--:--'}</span>
-        <input
-          id={id}
-          type="time"
-          class="tfield"
-          value={clock}
-          onClick={(e) => {
-            try {
-              e.currentTarget.showPicker?.();
-            } catch {
-              // Some browsers open it themselves or don't allow this.
-            }
-          }}
-          onChange={(e) => onChange(e.currentTarget.value)}
-        />
-        {clock && <button type="button" class="tclear" aria-label="Clear the time" onClick={() => onChange('')}>×</button>}
-      </span>
-      <button type="button" class="link tf-switch" onClick={() => setTyping(true)}>Type it instead</button>
-    </>
+    <span class={`tpick${shown ? '' : ' empty'}`}>
+      <span class="tp-shown" aria-hidden="true">{shown || '--:--'}</span>
+      <input
+        id={id}
+        type="time"
+        class="tfield"
+        value={clock}
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker?.();
+          } catch {
+            // Some browsers open it themselves or don't allow this.
+          }
+        }}
+        onChange={(e) => onChange(e.currentTarget.value)}
+      />
+      {shown && <button type="button" class="tclear" aria-label="Clear the time" onClick={() => onChange('')}>×</button>}
+    </span>
   );
 }
 

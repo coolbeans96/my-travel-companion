@@ -55,7 +55,10 @@ export function LegPicker({ from, to, leg, onChange, onClose }: {
                 type="button"
                 class={chosen ? 'primary' : 'ghost'}
                 aria-pressed={chosen}
-                onClick={() => onChange(chosen ? clearChoice(leg) : chooseTransport(leg, o))}
+                onClick={() => {
+                  onChange(chosen ? clearChoice(leg) : chooseTransport(leg, o));
+                  if (!chosen) onClose?.(); // chosen: nothing left to do here
+                }}
               >
                 {chosen ? 'Chosen' : 'Choose'}
               </button>
@@ -70,7 +73,6 @@ export function LegPicker({ from, to, leg, onChange, onClose }: {
           : 'Times are rough, worked out from the distance. '}
         <b>Check</b> opens Google Maps with real times, including trains and buses. ☆ several to decide later.
       </p>
-      {onClose && <button type="button" class="btn" onClick={onClose}>Done</button>}
     </div>
   );
 }

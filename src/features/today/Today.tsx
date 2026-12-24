@@ -4,7 +4,7 @@ import { fmtDate } from '../../model/util';
 import { tripHref } from '../../router';
 import { dirUrl, shoppingNear, stopTarget, stopUrl } from '../../logic/itinerary';
 import { bookingsOn, dayProgress, fmtClock, fmtDur, fmtUntil, legLeaveBy, nowMinutes, planDone, tripPhase } from '../../logic/today';
-import { Converter, TodayBooking, TomorrowWeather, WeatherBox } from './Extras';
+import { TodayBooking, TomorrowWeather, WeatherBox } from './Extras';
 import { RunningLate } from './RunningLate';
 import { StopForm, TimeButton, saveDay, saveLeg } from '../itinerary/QuickStop';
 import { blankLeg, isTonightStay, setStopDone, tonightStay } from '../../logic/stops';
@@ -179,7 +179,6 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
             </Fold>
           )}
           <NearToday trip={trip} view={view} />
-          <Money trip={trip} canEdit={canEdit} />
           {tomorrow && <Tomorrow trip={trip} view={tomorrow} />}
         </div>
       </div>
@@ -279,17 +278,6 @@ function NearToday({ trip, view }: { trip: Trip; view: DayView }) {
           <NearbyShoppingList trip={trip} view={view} />
         </div>
       )}
-    </Fold>
-  );
-}
-
-function Money({ trip, canEdit }: { trip: Trip; canEdit: boolean }) {
-  const converts = trip.currencies.some((c) => c !== trip.baseCurrency);
-  if (!canEdit && !converts) return null;
-  return (
-    <Fold name="td-money" startClosed title="Money" extra={[canEdit && 'Add expense', converts && 'Convert'].filter(Boolean).join(' · ')}>
-      {canEdit && <div class="sub"><a class="primary btnlink" href={tripHref(trip.id, 'expenses', 'new')}>Add expense</a></div>}
-      <Converter trip={trip} />
     </Fold>
   );
 }

@@ -1,9 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Booking, Day, Trip } from '../../model/schema';
 import { tripHref } from '../../router';
-import { convert, fmtMoney } from '../../logic/expenses';
 import { kindIcon } from '../../logic/bookings';
-import { parseAmount } from '../expenses/ExpenseEditor';
 import { dayCentre } from '../itinerary/locate';
 import { FORECAST_DAYS, hourIcon, hoursFor, useForecast, weatherLabel, type DayWeather, type Forecast } from '../../ui/weather';
 import { daysBetween, fmtDate, localToday } from '../../model/util';
@@ -13,51 +11,6 @@ import { BookingCard } from '../bookings/Bookings';
 import { go } from '../../router';
 
 const ext = { target: '_blank', rel: 'noopener' } as const;
-
-/** Quick money conversion with the trip's cash rates (works offline). */
-export function Converter({ trip }: { trip: Trip }) {
-  const base = trip.baseCurrency;
-  const foreign = trip.currencies.filter((c) => c !== base);
-  const withRate = foreign.filter((c) => (trip.rates[c]?.cash ?? 0) > 0 && trip.rates[c].base === base);
-  const [cur, setCur] = useState(withRate[0] ?? foreign[0] ?? '');
-  const [toHome, setToHome] = useState(true);
-  const [text, setText] = useState('');
-  if (!foreign.length) return null;
-
-  const rate = trip.rates[cur]?.base === base ? trip.rates[cur]?.cash ?? 0 : 0;
-  const amount = parseAmount(text);
-  const from = toHome ? cur : base;
-  const to = toHome ? base : cur;
-  const out = !rate || !(amount > 0) ? null : toHome ? convert(amount, rate, base) : convert(amount, 1 / rate, cur);
-
-  return (
-    <div class="sub">
-      <h4>Quick convert</h4>
-      <div class="conv-row">
-        <label class="sr-only" for="cv-amt">Amount in {from}</label>
-        <input id="cv-amt" type="text" inputMode="decimal" placeholder={`Amount in ${from}`} value={text} onInput={(e) => setText(e.currentTarget.value)} />
-        {foreign.length > 1 ? (
-          <select aria-label="Currency" value={cur} onChange={(e) => setCur(e.currentTarget.value)}>
-            {foreign.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        ) : null}
-        <button type="button" class="btn" onClick={() => setToHome(!toHome)} aria-label={`Switch to ${to} to ${from}`}>
-          {from} → {to} ⇄
-        </button>
-      </div>
-      {!rate ? (
-        <p class="hint">
-          Add a cash rate for {cur} in <a href={tripHref(trip.id, 'expenses')}>Expenses → Cash exchange rates</a> to convert.
-        </p>
-      ) : (
-        <>
-          <p class="conv-out" aria-live="polite">{out === null ? ' ' : `${fmtMoney(amount, from)} = ${fmtMoney(out, to)}`}</p>
-          <p class="hint">Cash rate: 1 {base} = {rate} {cur}</p>
-        </>
-      )}
-    </div>
-  );
-}
 
 /**
  * The day's weather as a slim bar (above the map). Shows "now" only for
