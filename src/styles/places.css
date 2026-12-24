@@ -33,6 +33,9 @@
 .pl-main { flex: 1; min-width: 0; }
 .pl-main > a { font-weight: 700; font-size: 16px; }
 .pl-main small { display: block; color: var(--mute); font-size: 14px; }
+.pl-note { display: block; width: 100%; min-height: 32px; padding: 4px 0; border: 0; background: none; color: var(--mute); font-size: 14px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-note.open { white-space: normal; }
+.pl-row .roundbtn { flex: none; }
 .pl-meta { display: flex !important; flex-wrap: wrap; gap: 0 10px; font-size: 12px !important; }
 .pl-near { display: inline-block; margin-left: 6px; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--red-solid); color: #fff; vertical-align: 2px; }
 .pl-edit { padding: 12px; margin: 0 0 12px; border: 1px solid var(--blue2); border-radius: 14px; background: var(--card); }

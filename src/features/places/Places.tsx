@@ -273,6 +273,15 @@ function DayLinks({ trip, areaId }: { trip: Trip; areaId: string }) {
   );
 }
 
+/** A long note shows as one line; tapping it shows the rest. */
+function PlaceNote({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  if (text.length <= 40) return <small>{text}</small>;
+  return (
+    <button type="button" class={`pl-note${open ? ' open' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>{text}</button>
+  );
+}
+
 function PlaceRow({ trip, p, today, onEdit }: { trip: Trip; p: Place; today: boolean; onEdit: () => void }) {
   const toggle = (v: boolean) =>
     updateTrip(trip.id, (t) => {
@@ -285,14 +294,14 @@ function PlaceRow({ trip, p, today, onEdit }: { trip: Trip; p: Place; today: boo
       <div class="pl-main">
         <a href={placeUrl(trip, p)} target="_blank" rel="noopener">{p.name}</a>
         {today && <span class="pl-near">Near today</span>}
-        {p.note && <small>{p.note}</small>}
+        {p.note && <PlaceNote text={p.note} />}
         <small class="pl-meta">
           {p.list && <span>{p.list}</span>}
           {p.areaGuessed && <span>area guessed</span>}
         </small>
       </div>
       {p.lat === null && <AddPinButton name={p.name} onPin={(c) => pinPlace(trip.id, p.id, c)} />}
-      <button type="button" class="btn" onClick={onEdit} aria-label={`Edit ${p.name}`}>Edit</button>
+      <button type="button" class="roundbtn" onClick={onEdit} aria-label={`Edit ${p.name}`} title="Edit">✎</button>
     </li>
   );
 }

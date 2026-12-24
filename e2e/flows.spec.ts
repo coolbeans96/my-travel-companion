@@ -445,3 +445,28 @@ test('areas in Places fold, are remembered, and open when searching', async ({ p
   await expect(page).toHaveURL(/itinerary\/\d+$/);
   await errs.check();
 });
+
+test('a long note in Places is one line until tapped', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'places');
+  const row = page.locator('.pl-row', { hasText: 'Time Out Market Lisboa' });
+  await row.getByRole('button', { name: /^Edit / }).click();
+  const text = 'Food hall with stalls from local chefs. Busy at lunch, so go early or late. Card only at most stalls, and open every day.';
+  await page.getByLabel('Note', { exact: true }).fill(text);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+  const note = row.getByRole('button', { name: text });
+  await expect(note).toHaveAttribute('aria-expanded', 'false');
+  const short = (await note.boundingBox())!.height;
+  expect(short).toBeLessThan(40);
+  await noSideScroll(page);
+  await note.click();
+  await expect(note).toHaveAttribute('aria-expanded', 'true');
+  expect((await note.boundingBox())!.height).toBeGreaterThan(short + 15);
+
+  // The pencil is big enough to tap.
+  const pencil = (await row.getByRole('button', { name: /^Edit / }).boundingBox())!;
+  expect(Math.min(pencil.width, pencil.height)).toBeGreaterThanOrEqual(40);
+  await errs.check();
+});
