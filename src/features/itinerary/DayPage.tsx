@@ -14,6 +14,7 @@ import { KINDS, legKind } from '../../logic/transport';
 import { blankLeg, setStopDone } from '../../logic/stops';
 import { fmtDate, localToday } from '../../model/util';
 import { updateTrip } from '../../db/trips';
+import { isReadOnly } from '../../sync/state';
 import { dayViews, isSwapped, resetDays, swapDays, type DayView } from '../../logic/dayswap';
 import { areaName, dirUrl, placeUrl, placesNear, shoppingNear, stopTarget, stopUrl } from '../../logic/itinerary';
 import { tripHref } from '../../router';
@@ -36,6 +37,7 @@ function Option({ text }: { text: string }) {
 export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onEdit: () => void }) {
   const d = view.content;
   const n = view.slot + 1;
+  const canEdit = !isReadOnly(trip.id);
   const empty = !d.stops.length && !d.title && !d.tips.length && !d.liveLinks.length;
   const [qedit, setQedit] = useState<string | null>(null);
   const [legOpen, setLegOpen] = useState<number | null>(null);
@@ -196,7 +198,13 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                             <span class="lp-more" aria-hidden="true">›</span>
                           </button>
                         )}
+                        {canEdit && (legShown || !legBrief) && legOpen !== k && qedit !== 'after:' + s.id && (
+                          <button type="button" class="btn leg-add" aria-label={`Add a stop between ${s.name} and ${next.name}`} onClick={() => setQedit('after:' + s.id)}>+ Stop</button>
+                        )}
                       </li>
+                    )}
+                    {qedit === 'after:' + s.id && (
+                      <li><StopForm trip={trip} dayId={d.id} stop={null} after={s.id} onDone={() => setQedit(null)} /></li>
                     )}
                   </Fragment>
                 );

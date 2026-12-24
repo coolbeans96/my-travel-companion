@@ -199,7 +199,7 @@ function PlacePicker({ trip, day, value, onPick, id }: { trip: Trip; day: Day; v
   );
 }
 
-/** Edit or add one stop without opening the whole day editor. `after`: a new stop goes somewhere after this one (you've finished it). */
+/** Edit or add one stop without opening the whole day editor. `after`: a new stop goes right after this one ('' for the start of the day), or later if its time says so. */
 export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; dayId: string; stop: Stop | null; after?: string; onDone: () => void }) {
   const [f, setF] = useState<Required<StopPatch>>({
     time: stop?.time ?? '',
@@ -211,15 +211,18 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
   const id = stop?.id ?? 'new';
   const day = trip.days.find((d) => d.id === dayId);
   const others = (day?.stops ?? []).filter((s) => s.id !== stop?.id);
-  const afterPos = after ? others.findIndex((s) => s.id === after) + 1 : 0;
+  const afterPos = after !== undefined ? others.findIndex((s) => s.id === after) + 1 : 0;
   // New stops go before tonight's hotel when the day ends there.
-  const startPos = afterPos ? afterPos : stop ? Math.max(0, day?.stops.findIndex((s) => s.id === stop.id) ?? 0) : others.length - (day && endsAtHotel(others, day.stay) ? 1 : 0);
+  const startPos = after !== undefined ? afterPos : stop ? Math.max(0, day?.stops.findIndex((s) => s.id === stop.id) ?? 0) : others.length - (day && endsAtHotel(others, day.stay) ? 1 : 0);
   const [pos, setPos] = useState(startPos);
   const [posTouched, setPosTouched] = useState(false);
   /** Where a new stop at this time fits: before the first later stop, else at the end (before tonight's hotel if it has no time). */
   const posForTime = (time: string) => {
     const t = parseTime(time);
     if (t === null) return startPos;
+    // It fits where it was asked for, unless it starts after the stop that follows.
+    const follows = others[afterPos] && parseTime(others[afterPos].time);
+    if (after !== undefined && (follows == null || follows >= t)) return afterPos;
     const k = others.findIndex((s) => (parseTime(s.time) ?? -1) > t);
     if (k >= 0) return Math.max(k, afterPos);
     const last = others[others.length - 1];

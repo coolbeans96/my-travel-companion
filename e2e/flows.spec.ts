@@ -742,7 +742,7 @@ test('Today after ticking a stop off: untick it, add a stop, or go back to the h
   const now = page.locator('.td-now');
   const next = page.locator('.td-next');
   const past = page.locator('.td-past');
-  const hotel = page.locator('.td-after').getByRole('link', { name: /^Back to hotel/ });
+  const hotel = page.locator('.td-between').getByRole('link', { name: /^Back to hotel/ });
 
   // Ticking shows no message: the box itself unticks it.
   await now.getByRole('checkbox', { name: /^Done/ }).click();
@@ -794,13 +794,21 @@ test('Today: names open Google Maps, and the way to the next stop shows and can 
   }
   await expect(page.locator('.nextup').getByRole('link', { name: 'Google Maps' })).toHaveCount(0);
 
-  await expect(next.locator('.lp-open')).toContainText('Walk');
+  // Between the two stops, not under the second.
+  const between = page.locator('.td-between');
+  const y = async (sel: string) => (await page.locator(sel).boundingBox())!.y;
+  expect(await y('.td-now')).toBeLessThan(await y('.td-between'));
+  expect(await y('.td-between')).toBeLessThan(await y('.td-next'));
+  await expect(between.locator('.lp-open')).toContainText('Walk');
   await expect(next.getByRole('link', { name: 'Directions to Chiado' })).toHaveAttribute('href', /travelmode=walking/);
-  await next.locator('.lp-open').click();
+  await between.locator('.lp-open').click();
+  await between.getByRole('button', { name: 'Close transport choices' }).click();
+  await expect(between.locator('.legpick')).toHaveCount(0);
+  await between.locator('.lp-open').click();
   await noSideScroll(page);
-  await next.locator('.legpick li', { hasText: 'Taxi' }).getByRole('button', { name: 'Choose' }).click();
-  await next.locator('.legpick').getByRole('button', { name: 'Done' }).click();
-  await expect(next.locator('.lp-open')).toContainText('Taxi');
+  await between.locator('.legpick li', { hasText: 'Taxi' }).getByRole('button', { name: 'Choose' }).click();
+  await between.locator('.legpick').getByRole('button', { name: 'Done' }).click();
+  await expect(between.locator('.lp-open')).toContainText('Taxi');
   await expect(next.getByRole('link', { name: 'Directions to Chiado' })).toHaveAttribute('href', /travelmode=driving/);
   // The same choice on the Full day page.
   await page.getByRole('link', { name: 'Full day' }).click();
@@ -835,5 +843,43 @@ test('adding a stop: type to find a saved place; messages with Undo can be close
   await page.getByRole('button', { name: 'Close this message' }).click();
   await expect(page.locator('.toast')).toHaveCount(0);
   await expect(added).toHaveCount(0);
+  await errs.check();
+});
+
+test('adding a stop in between, on Today without ticking and on the day’s page', async ({ page }) => {
+  const errs = watchErrors(page);
+  await demoDayOne(page);
+  await at(page, 11, 55);
+  const add = async (name: string, time = '') => {
+    if (time) await page.locator('form.qstop input[type="time"]').fill(time);
+    await page.getByLabel('Place', { exact: true }).fill(name);
+    await page.getByRole('button', { name: 'Add stop', exact: true }).click();
+    await expect(page.locator('form.qstop')).toHaveCount(0);
+  };
+  await page.locator('.td-between').getByRole('button', { name: '+ Add a stop' }).click();
+  await add('Corner bakery');
+  await expect(page.locator('.td-now').getByRole('heading')).toHaveText('Praça do Comércio');
+  await expect(page.locator('.td-next').getByRole('heading')).toHaveText('Corner bakery');
+
+  // Before the first stop of the day.
+  await at(page, 8, 0);
+  await expect(page.locator('.td-now')).toHaveCount(0);
+  await page.getByRole('button', { name: '+ Add a stop before this' }).click();
+  await add('Early coffee');
+  await expect(page.locator('.td-next').getByRole('heading')).toHaveText('Early coffee');
+
+  // On the day's page, between any two stops.
+  await page.goto('./' + T + 'itinerary/2');
+  const names = page.locator('.tl .stop h3');
+  await expect(names).toHaveText(['Castelo de São Jorge', 'Miradouro de Santa Luzia', 'Lunch in Alfama', 'Tram 28 to Estrela', 'Fado dinner in Alfama']);
+  await noSideScroll(page);
+  await page.getByRole('button', { name: 'Add a stop between Lunch in Alfama and Tram 28 to Estrela' }).click();
+  await add('Tile shop', '14:00');
+  await page.getByRole('button', { name: 'Add a stop between Castelo de São Jorge and Miradouro de Santa Luzia' }).click();
+  await add('Ice cream');
+  // A later time than the stop that follows goes where its time belongs.
+  await page.getByRole('button', { name: 'Add a stop between Miradouro de Santa Luzia and Lunch in Alfama' }).click();
+  await add('Sunset', '19:00');
+  await expect(names).toHaveText(['Castelo de São Jorge', 'Ice cream', 'Miradouro de Santa Luzia', 'Lunch in Alfama', 'Tile shop', 'Tram 28 to Estrela', 'Sunset', 'Fado dinner in Alfama']);
   await errs.check();
 });

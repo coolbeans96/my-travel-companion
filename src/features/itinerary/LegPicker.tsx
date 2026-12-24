@@ -22,6 +22,7 @@ export function LegPicker({ from, to, leg, onChange, onClose }: {
   const shortlist = leg.shortlist ?? [];
   return (
     <div class="legpick">
+      {onClose && <button type="button" class="lp-x" aria-label="Close transport choices" onClick={onClose}>×</button>}
       <p class="lp-head">
         <b>Getting to {to.name}</b>
         {km !== null && <span>{fmtKm(km)} away in a straight line</span>}

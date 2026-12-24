@@ -51,8 +51,8 @@ export function Today({ trip }: { trip: Trip }) {
 function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayView; tomorrow: DayView | null; nowMin: number }) {
   const d = view.content;
   const n = view.slot + 1;
-  /** Adding a stop after this one (a stop id). Kept here so the clock moving on doesn't close the form. */
-  const [addAfter, setAddAfter] = useState('');
+  /** Adding a stop after this one (a stop id, or '' for the start of the day). Kept here so the clock moving on doesn't close the form. */
+  const [addAfter, setAddAfter] = useState<string | null>(null);
   const p = dayProgress(d.stops, nowMin);
   const bookings = bookingsOn(trip, view.slot);
   const nextStop = p.next >= 0 ? d.stops[p.next] : null;
@@ -104,21 +104,11 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
         <div class={`nextup${finished ? ' done' : ''}`} aria-live="polite">
           {finished && <p class="td-label">Today’s plan is done</p>}
           {nowStop && !nowOpen && (
-            <>
-              <div class="td-past">
-                {canEdit ? <DoneTick key={nowStop.id} trip={trip} dayId={d.id} stop={nowStop} /> : <span aria-hidden="true">✓</span>}
-                <StopName stop={nowStop} />
-              </div>
-              <div class="btnrow td-after">
-                {canEdit && !addAfter && <button type="button" class="btn" onClick={() => setAddAfter(nowStop.id)}>+ Add a stop</button>}
-                {/* Not when you're at the hotel or going there next; once the day is done it's under Tonight. */}
-                {nextStop && stay && !isStay(nowStop) && !isStay(nextStop) && (
-                  <a class="btn" href={dirTo(stay.target)} aria-label={`Back to hotel: directions to ${stay.name}`} {...ext}>Back to hotel</a>
-                )}
-              </div>
-            </>
+            <div class="td-past">
+              {canEdit ? <DoneTick key={nowStop.id} trip={trip} dayId={d.id} stop={nowStop} /> : <span aria-hidden="true">✓</span>}
+              <StopName stop={nowStop} />
+            </div>
           )}
-          {addAfter && canEdit && <StopForm key={addAfter} trip={trip} dayId={d.id} stop={null} after={addAfter} onDone={() => setAddAfter('')} />}
           {nowOpen && (
             <div class="td-now">
               <p class="td-label">{nextStop ? 'Now' : 'Now · last stop today'}</p>
@@ -133,6 +123,23 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
               </div>
             </div>
           )}
+          {/* Between the two stops, as on the day's page: how to get there, or a stop to add on the way. */}
+          {nowStop && (
+            <div class={nextStop ? 'td-between' : ''}>
+              {nextStop && <HowToGetThere key={nowStop.id + '>' + nextStop.id} from={nowStop} to={nextStop} leg={leg} onChange={canEdit ? (x) => saveLeg(trip.id, d.id, p.current, x) : undefined} />}
+              {leave !== null && (
+                <p class="td-leave">Leave by {fmtClock(leave)}{leave > nowMin ? ` · ${fmtUntil(leave - nowMin)}` : ' · now'}</p>
+              )}
+              <div class="btnrow">
+                {canEdit && addAfter === null && <button type="button" class="btn" onClick={() => setAddAfter(nowStop.id)}>+ Add a stop</button>}
+                {/* Not when you're at the hotel or going there next; once the day is done it's under Tonight. */}
+                {!nowOpen && nextStop && stay && !isStay(nowStop) && !isStay(nextStop) && (
+                  <a class="btn" href={dirTo(stay.target)} aria-label={`Back to hotel: directions to ${stay.name}`} {...ext}>Back to hotel</a>
+                )}
+              </div>
+            </div>
+          )}
+          {addAfter !== null && canEdit && <StopForm key={'add-' + addAfter} trip={trip} dayId={d.id} stop={null} after={addAfter} onDone={() => setAddAfter(null)} />}
           {nextStop && (
             <div class="td-next">
               <p class="td-label">{nowStop ? 'Next' : 'First stop'}</p>
@@ -145,17 +152,12 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
                 <StopTime trip={trip} dayId={d.id} stop={nextStop} canEdit={canEdit} />
                 {p.minutesUntil !== null && <span>{fmtUntil(p.minutesUntil)}</span>}
               </p>
-              {nowStop && (
-                <HowToGetThere key={nowStop.id + '>' + nextStop.id} from={nowStop} to={nextStop} leg={leg} onChange={canEdit ? (x) => saveLeg(trip.id, d.id, p.current, x) : undefined} />
-              )}
-              {leave !== null && (
-                <p class="td-leave">Leave by {fmtClock(leave)}{leave > nowMin ? ` · ${fmtUntil(leave - nowMin)}` : ' · now'}</p>
-              )}
               {nextStop.notes && <p class="td-notes">{nextStop.notes}</p>}
               <div class="btnrow">
                 <a class="primary btnlink" href={nowStop && leg?.travelMode ? dirUrl(stopTarget(nowStop), stopTarget(nextStop), leg.travelMode) : directionsHref(nextStop)} aria-label={`Directions to ${nextStop.name}`} {...ext}>
                   Directions
                 </a>
+                {canEdit && !nowStop && addAfter === null && <button type="button" class="btn" onClick={() => setAddAfter('')}>+ Add a stop before this</button>}
               </div>
             </div>
           )}
