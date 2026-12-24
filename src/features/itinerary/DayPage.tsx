@@ -146,7 +146,6 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                           </div>
                           {s.notes && <p>{s.notes}</p>}
                           <div class="links">
-                            <a href={href} {...ext}>Google Maps</a>
                             {s.geo && <a href={directionsTo(s.geo.lat, s.geo.lng)} {...ext}>Directions</a>}
                             {!s.geo && (
                               <AddPinButton
@@ -187,8 +186,6 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                               <>
                                 {l.how.length === 1 && <span>{l.how[0]}</span>}
                                 {l.how.length > 1 && <div class="opts">{l.how.map((o, i) => <Option key={i} text={o} />)}</div>}
-                                {l.travelMode && <a href={dirUrl(stopTarget(s), stopTarget(next), l.travelMode)} {...ext}>Directions</a>}
-                                <button type="button" class="link" onClick={() => setLegOpen(k)} aria-label={`Other ways to get to ${next.name}`}>Other ways</button>
                               </>
                             )}
                           </>
@@ -198,8 +195,16 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                             <span class="lp-more" aria-hidden="true">›</span>
                           </button>
                         )}
-                        {canEdit && (legShown || !legBrief) && legOpen !== k && qedit !== 'after:' + s.id && (
-                          <button type="button" class="btn leg-add" aria-label={`Add a stop between ${s.name} and ${next.name}`} onClick={() => setQedit('after:' + s.id)}>+ Stop</button>
+                        {legShown && legOpen !== k && (
+                          <div class="leg-acts">
+                            {l?.travelMode && <a href={dirUrl(stopTarget(s), stopTarget(next), l.travelMode)} {...ext}>Directions</a>}
+                            {l && (l.mode || l.duration || l.how.length > 0 || l.travelMode) && (
+                              <button type="button" class="link" onClick={() => setLegOpen(k)} aria-label={`Other ways to get to ${next.name}`}>Other ways</button>
+                            )}
+                            {canEdit && qedit !== 'after:' + s.id && (
+                              <button type="button" class="link" aria-label={`Add a stop between ${s.name} and ${next.name}`} onClick={() => setQedit('after:' + s.id)}>+ Add stop</button>
+                            )}
+                          </div>
                         )}
                       </li>
                     )}
@@ -216,7 +221,7 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
             ) : (
               <button type="button" class="ghost addstop" onClick={() => setQedit('new')}>+ Add a stop</button>
             )}
-            <p class="hint">Tap a time to change it, the arrow to open or fold a stop, or ✎ to edit it.</p>
+            <p class="hint">Tap a name to open it in Google Maps, a time to change it, the arrow to open or fold a stop, or ✎ to edit it.</p>
           </div>
           <div class="side">
             <OnTheDay trip={trip} view={view} />

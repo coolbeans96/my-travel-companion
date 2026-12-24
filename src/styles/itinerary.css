@@ -58,7 +58,10 @@
 .legpick { position: relative; }
 .legpick .lp-x { position: absolute; top: 0; right: 0; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--mute); font-size: 24px; line-height: 1; cursor: pointer; }
 .legpick .lp-x + .lp-head { padding-right: 34px; }
-.leg-add { margin-left: auto; min-height: 36px; padding: 4px 12px; font-size: 14px; }
+/* What you can do between two stops, in one row under the journey. */
+.leg-acts { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0 18px; }
+.leg-acts:empty { display: none; }
+.leg-acts > * { display: inline-flex; align-items: center; min-height: 40px; font-size: 14px; }
 .legpick .lp-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 0 0 6px; }
 .legpick .lp-head span { color: var(--mute); font-size: 13px; }
 .legpick ul { list-style: none; margin: 0; padding: 0; }

@@ -871,6 +871,9 @@ test('adding a stop in between, on Today without ticking and on the day’s page
   // On the day's page, between any two stops.
   await page.goto('./' + T + 'itinerary/2');
   const names = page.locator('.tl .stop h3');
+  // The name opens Google Maps, so there's no button for it.
+  await expect(names.first().getByRole('link')).toHaveAttribute('href', /google\.com\/maps\/search/);
+  await expect(page.locator('.tl').getByRole('link', { name: 'Google Maps' })).toHaveCount(0);
   await expect(names).toHaveText(['Castelo de São Jorge', 'Miradouro de Santa Luzia', 'Lunch in Alfama', 'Tram 28 to Estrela', 'Fado dinner in Alfama']);
   await noSideScroll(page);
   await page.getByRole('button', { name: 'Add a stop between Lunch in Alfama and Tram 28 to Estrela' }).click();
