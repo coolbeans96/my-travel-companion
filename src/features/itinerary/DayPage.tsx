@@ -8,7 +8,7 @@ import { directionsTo, type MapPoint } from '../../ui/map/types';
 import { CAT_COLOR, placePoint } from '../places/Places';
 import { locateDay, needsLookup, offerStopPins, pinStop } from './locate';
 import { AddPinButton } from '../../ui/pins';
-import type { Leg, PlaceCategory, Trip } from '../../model/schema';
+import type { Day, Leg, PlaceCategory, Trip } from '../../model/schema';
 import { LegPicker, LegSummary } from './LegPicker';
 import { KINDS, legKind } from '../../logic/transport';
 import { blankLeg, setStopDone } from '../../logic/stops';
@@ -36,7 +36,7 @@ function Option({ text }: { text: string }) {
 export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onEdit: () => void }) {
   const d = view.content;
   const n = view.slot + 1;
-  const empty = !d.stops.length && !d.title && !d.tips.length;
+  const empty = !d.stops.length && !d.title && !d.tips.length && !d.liveLinks.length;
   const [qedit, setQedit] = useState<string | null>(null);
   const [legOpen, setLegOpen] = useState<number | null>(null);
   // Compact: just times and names, for seeing the shape of the day while planning. Remembered on this phone.
@@ -221,6 +221,11 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
           </div>
           <div class="side">
             <OnTheDay trip={trip} view={view} />
+            {d.liveLinks.length > 0 && (
+              <Fold name="td-check" title="Check on the day">
+                <div class="links">{d.liveLinks.map((l, i) => <a key={i} href={l.url} {...ext}>{l.label}</a>)}</div>
+              </Fold>
+            )}
             <NearbyPlaces trip={trip} view={view} />
             <NearbyShopping trip={trip} view={view} />
             {d.infoBoxes.map((b, i) => (
@@ -449,14 +454,29 @@ export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayVie
 
 const GROUPS: [PlaceCategory, string][] = [['food', 'Restaurants'], ['sight', 'Sights'], ['shop', 'Shops']];
 
-export function NearbyPlaces({ trip, view }: { trip: Trip; view: DayView }) {
+const nearbyGroups = (trip: Trip, d: Day) =>
+  GROUPS.map(([c, label]) => [label, placesNear(trip, d, c)] as const).filter(([, ps]) => ps.length);
+const nearbyMaps = (trip: Trip, d: Day) => trip.mapLists.filter((m) => m.dayIds.includes(d.id));
+
+export const nearbyCount = (trip: Trip, d: Day) => nearbyGroups(trip, d).reduce((n, [, ps]) => n + ps.length, 0);
+export const hasNearbyPlaces = (trip: Trip, d: Day) => trip.places.length > 0 || nearbyMaps(trip, d).length > 0;
+
+function NearbyPlaces({ trip, view }: { trip: Trip; view: DayView }) {
   const d = view.content;
-  const maps = trip.mapLists.filter((m) => m.dayIds.includes(d.id));
-  const groups = GROUPS.map(([c, label]) => [label, placesNear(trip, d, c)] as const).filter(([, ps]) => ps.length);
-  if (!trip.places.length && !maps.length) return null;
-  const total = groups.reduce((n, [, ps]) => n + ps.length, 0);
+  if (!hasNearbyPlaces(trip, d)) return null;
   return (
-    <Fold name="placesnear" class="gm" title="From your Google Maps near today" extra={total || ''}>
+    <Fold name="placesnear" class="gm" title="From your Google Maps near today" extra={nearbyCount(trip, d) || ''}>
+      <NearbyPlacesList trip={trip} view={view} />
+    </Fold>
+  );
+}
+
+/** Saved places in the day's areas, without a box around them (also used on Today). */
+export function NearbyPlacesList({ trip, view }: { trip: Trip; view: DayView }) {
+  const maps = nearbyMaps(trip, view.content);
+  const groups = nearbyGroups(trip, view.content);
+  return (
+    <>
       {maps.length > 0 && (
         <div class="links" style="margin:0 0 8px">
           {maps.map((m, i) => <a key={i} href={m.url} {...ext}>Open map: {m.name}</a>)}
@@ -480,16 +500,25 @@ export function NearbyPlaces({ trip, view }: { trip: Trip; view: DayView }) {
       ) : (
         <p class="empty">None of your saved places are in today’s areas.</p>
       )}
+    </>
+  );
+}
+
+function NearbyShopping({ trip, view }: { trip: Trip; view: DayView }) {
+  if (!trip.shopping.items.length) return null;
+  return (
+    <Fold name="shopnear" class="hot" title="On your shopping list near today" extra={shoppingNear(trip, view.content).length || ''}>
+      <NearbyShoppingList trip={trip} view={view} />
     </Fold>
   );
 }
 
-export function NearbyShopping({ trip, view }: { trip: Trip; view: DayView }) {
-  if (!trip.shopping.items.length) return null;
+/** The shopping list for the day's areas, without a box around it (also used on Today). */
+export function NearbyShoppingList({ trip, view }: { trip: Trip; view: DayView }) {
   const d = view.content;
   const near = shoppingNear(trip, d);
   return (
-    <Fold name="shopnear" class="hot" title="On your shopping list near today" extra={near.length || ''}>
+    <>
       {near.length ? (
         <ul>
           {near.map((it) => (
@@ -508,7 +537,7 @@ export function NearbyShopping({ trip, view }: { trip: Trip; view: DayView }) {
         <p class="empty">Nothing on your list for today’s areas.</p>
       )}
       <a class="btn" href={tripHref(trip.id, 'shopping')}>Shopping list</a>
-    </Fold>
+    </>
   );
 }
 

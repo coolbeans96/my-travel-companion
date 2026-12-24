@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { addDemo, noSideScroll, today, watchErrors } from './helpers';
 
 const T = '#/trip/demo-lisbon-porto/';
@@ -581,4 +581,154 @@ test('the day map shows only the kinds of pin chosen, and remembers them', async
   await expect(stops).toHaveCount(total);
   await expect(line).toHaveCount(1);
   await errs.check();
+});
+
+/** The demo's Day 1 made today, at 10:00: 09:00 airport, ~10:20 hotel, 11:50 square, 13:20 Chiado, 15:50 dinner. */
+async function demoDayOne(page: Page) {
+  await page.clock.install({ time: new Date(2027, 2, 3, 10, 0) });
+  await addDemo(page);
+  await page.goto('./' + T + 'today');
+  await page.getByRole('button', { name: 'Start the demo now' }).click();
+  await expect(page.getByRole('heading', { name: /^Today · Day 1/ })).toBeVisible();
+}
+const at = (page: Page, h: number, m: number) => page.clock.setSystemTime(new Date(2027, 2, 3, h, m)).then(() => page.reload());
+
+test('Today: late for a stop, moving it, and undoing', async ({ page }) => {
+  const errs = watchErrors(page);
+  await demoDayOne(page);
+  const now = page.locator('.td-now');
+  const next = page.locator('.td-next');
+  await expect(now.getByRole('heading')).toHaveText('Lisbon Airport, Terminal 1');
+  await expect(next.getByRole('heading')).toHaveText('Example Hotel Baixa');
+  // Ticked off: one line, and Done moves to the next stop.
+  await expect(next.getByRole('button', { name: /^Done/ })).toHaveCount(0);
+  await now.getByRole('button', { name: /^Done/ }).click();
+  await expect(now).toHaveCount(0);
+  await expect(page.locator('.td-past')).toHaveText('✓ Lisbon Airport, Terminal 1');
+  await expect(next.getByRole('button', { name: 'Done: Example Hotel Baixa' })).toBeVisible();
+  // Nothing to be late for but what's next.
+  await page.getByRole('button', { name: 'Running late?' }).click();
+  await expect(page.getByLabel(/I’m not at/)).toHaveCount(0);
+
+  // Past its time but not there yet: still on screen, with the way to get there.
+  await at(page, 10, 25);
+  await expect(now.getByRole('heading')).toHaveText('Example Hotel Baixa');
+  await expect(now.getByRole('link', { name: /^Directions/ })).toHaveAttribute('href', /google\.com\/maps\/dir/);
+  await expect(next.getByRole('heading')).toHaveText('Praça do Comércio');
+  await expect(page.getByRole('button', { name: '+15 min' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Running late?' }).click();
+  const notYet = page.getByLabel('I’m not at Example Hotel Baixa yet, move it too');
+  await expect(notYet).not.toBeChecked();
+  await expect(page.getByText('Move the next 3 stops:')).toBeVisible();
+  await notYet.check();
+  await expect(page.getByText('Move the next 4 stops:')).toBeVisible();
+  await page.getByRole('button', { name: '+15 min' }).click();
+  // It becomes Next again.
+  await expect(next.getByRole('heading')).toHaveText('Example Hotel Baixa');
+  await expect(next.locator('.td-when')).toContainText('10:35');
+  await page.getByRole('button', { name: 'Undo time change' }).click();
+  await expect(now.getByRole('heading')).toHaveText('Example Hotel Baixa');
+  await expect(now.locator('.td-when')).toContainText('10:20');
+  await expect(next.locator('.td-when')).toContainText('11:50');
+  await expect(page.getByRole('button', { name: 'Undo time change' })).toHaveCount(0);
+  await expect(notYet).not.toBeChecked();
+
+  // Without the tick, only the later stops move.
+  await page.getByRole('button', { name: '+30' }).click();
+  await expect(next.locator('.td-when')).toContainText('12:20');
+  await expect(now.locator('.td-when')).toContainText('10:20');
+  // Never past midnight: +1 h from 16:20 is fine 7 times, then stops.
+  for (let i = 0; i < 9; i++) await page.getByRole('button', { name: '+1 h' }).click();
+  await expect(page.locator('.toast')).toContainText('past midnight');
+  await noSideScroll(page);
+  await errs.check();
+});
+
+test('Today: the last stop stays until ticked off, then tonight’s stay', async ({ page }) => {
+  await demoDayOne(page);
+  await at(page, 16, 0);
+  const now = page.locator('.td-now');
+  await expect(now.getByRole('heading')).toHaveText('Dinner in Bairro Alto');
+  await expect(now).toContainText('last stop today');
+  await expect(page.getByText('Today’s plan is done')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Running late?' })).toHaveCount(0);
+  const stay = page.locator('.td-tonight');
+  await expect(stay).toContainText('Example Hotel Baixa');
+  await expect(stay.getByRole('link')).toHaveAttribute('href', /maps\/dir\/\?api=1&destination=38\.\d+%2C-9\.\d+/);
+  await now.getByRole('button', { name: /^Done/ }).click();
+  await expect(page.getByText('Today’s plan is done')).toBeVisible();
+  await expect(now).toHaveCount(0);
+  await expect(stay).toBeVisible();
+});
+
+test('Today: the order of the page, and boxes that fold and are remembered', async ({ page }) => {
+  await demoDayOne(page);
+  const top = async (sel: string) => (await page.locator(sel).first().boundingBox())!.y;
+  const box = (title: string) => page.locator('.today details.fold', { has: page.locator('summary h3', { hasText: title }) });
+  const order = [await top('.dayhead'), await top('.nextup'), await top('.daymap')];
+  for (const t of ['Today’s tickets and bookings', 'Near today', 'Money', 'Tomorrow']) order.push((await box(t).boundingBox())!.y);
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  await expect(page.locator('.today details.fold')).toHaveCount(4);
+
+  await expect(box('Today’s tickets and bookings')).toHaveAttribute('open', '');
+  for (const t of ['Near today', 'Money', 'Tomorrow']) await expect(box(t)).not.toHaveAttribute('open', '');
+  await expect(box('Near today').locator('summary')).toContainText('place');
+  await expect(box('Tomorrow').locator('summary')).toContainText('09:00 Castelo de São Jorge');
+
+  await box('Money').locator('summary').click();
+  await expect(box('Money').getByRole('link', { name: 'Add expense' })).toBeVisible();
+  await expect(box('Money').getByText('Quick convert')).toBeVisible();
+  await box('Near today').locator('summary').click();
+  await box('Today’s tickets and bookings').locator('summary').click();
+  await page.reload();
+  await expect(box('Money')).toHaveAttribute('open', '');
+  await expect(box('Today’s tickets and bookings')).not.toHaveAttribute('open', '');
+  await noSideScroll(page);
+
+  // Tips and links to check are on the Full day page, whose own boxes still start open.
+  await expect(page.getByText('Good to know')).toHaveCount(0);
+  await expect(page.getByText('Check on the day')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Full day' }).click();
+  await expect(page.getByRole('heading', { name: 'Good to know' })).toBeVisible();
+  const check = page.locator('details.fold', { hasText: 'Check on the day' });
+  await expect(check.getByRole('link')).toHaveCount(2);
+  await expect(page.locator('details.fold.gm')).toHaveAttribute('open', '');
+  await noSideScroll(page);
+});
+
+test('Today before the trip: countdown, to-do list, packing, then the hint and demo box', async ({ page }) => {
+  await addDemo(page);
+  await page.goto('./' + T + 'today');
+  await expect(page.locator('.nextup')).toContainText('Your trip starts');
+  const kids = await page.locator('.today > *').evaluateAll((els) => els.map((e) => (e.textContent ?? '').replace(/^\W+/, '').slice(0, 10)));
+  expect(kids).toEqual(['Your trip ', 'To-do list', 'Packing: 5', 'During the', 'Try the To']);
+  await page.locator('summary', { hasText: 'To-do list' }).click();
+  await page.locator('summary', { hasText: 'Packing' }).click();
+  await page.reload();
+  await expect(page.locator('.today details.fold')).toHaveCount(2);
+  await expect(page.locator('.today details.fold[open]')).toHaveCount(0);
+});
+
+test('Today for someone who can only view: no buttons that change the plan', async ({ page }) => {
+  await page.route(/googleapis\.com|firebase/, (r) => r.abort());
+  await demoDayOne(page);
+  await expect(page.getByRole('button', { name: 'Running late?' })).toBeVisible();
+  await page.evaluate(() => new Promise<void>((done, fail) => {
+    const open = indexedDB.open('travel-companion');
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('meta', 'readwrite');
+      tx.objectStore('meta').put({ key: 'share:demo-lisbon-porto', value: { shareId: 'test', role: 'viewer', ownerName: 'Ana' } });
+      tx.oncomplete = () => { open.result.close(); done(); };
+      tx.onerror = () => fail(tx.error);
+    };
+  }));
+  await page.reload();
+  await expect(page.locator('.td-now').getByRole('link', { name: /^Directions/ })).toBeVisible();
+  await expect(page.locator('.nextup').getByRole('button', { name: /Done|Running late/ })).toHaveCount(0);
+  await expect(page.locator('.nextup .twrap, .nextup .tbtn')).toHaveCount(0);
+  await expect(page.locator('.td-now .td-when')).toHaveText('09:00');
+  await page.locator('summary', { hasText: 'Money' }).click();
+  await expect(page.getByText('Quick convert')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Add expense' })).toHaveCount(0);
 });

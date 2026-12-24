@@ -31,8 +31,8 @@ export function Converter({ trip }: { trip: Trip }) {
   const out = !rate || !(amount > 0) ? null : toHome ? convert(amount, rate, base) : convert(amount, 1 / rate, cur);
 
   return (
-    <div class="box">
-      <h3>Quick convert</h3>
+    <div class="sub">
+      <h4>Quick convert</h4>
       <div class="conv-row">
         <label class="sr-only" for="cv-amt">Amount in {from}</label>
         <input id="cv-amt" type="text" inputMode="decimal" placeholder={`Amount in ${from}`} value={text} onInput={(e) => setText(e.currentTarget.value)} />

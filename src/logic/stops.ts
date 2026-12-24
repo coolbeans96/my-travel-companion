@@ -1,7 +1,8 @@
-import type { Day, Leg, Stop, Trip } from '../model/schema';
+import type { Booking, Day, Leg, Stop, Trip } from '../model/schema';
 import { newId } from '../model/util';
 import { coordsFromText } from './places';
-import { currentOrder } from './dayswap';
+import { currentOrder, type DayView } from './dayswap';
+import { stopTarget } from './itinerary';
 import { parseTime, shiftTimeText } from './today';
 
 /*
@@ -143,4 +144,55 @@ export function fitDayToNow(day: Day, nowMin: number, lead = 20): number {
 /** Shift the times of stops from `fromIndex` onwards ("running late"). */
 export function shiftStops(day: Day, fromIndex: number, delta: number): Day {
   return { ...day, stops: day.stops.map((s, i) => (i >= fromIndex ? { ...s, time: shiftTimeText(s.time, delta) } : s)) };
+}
+
+/** True when moving those times would push one past midnight (either way), where it would read as another part of today. */
+export function crossesMidnight(stops: Stop[], fromIndex: number, delta: number): boolean {
+  return stops.slice(fromIndex).some((s) => {
+    const t = parseTime(s.time);
+    return t !== null && (t + delta < 0 || t + delta >= 1440);
+  });
+}
+
+/** One stop's time before and after a move, to undo it later. */
+export interface TimeMove { id: string; was: string; now: string }
+
+export function timeMoves(before: Day, after: Day): TimeMove[] {
+  return before.stops.flatMap((s) => {
+    const now = after.stops.find((x) => x.id === s.id)?.time;
+    return now === undefined || now === s.time ? [] : [{ id: s.id, was: s.time, now }];
+  });
+}
+
+/** Put moved times back exactly as they were, except any changed again since. */
+export function undoMoves(day: Day, moves: TimeMove[]): Day {
+  return {
+    ...day,
+    stops: day.stops.map((s) => {
+      const m = moves.find((x) => x.id === s.id && x.now === s.time);
+      return m ? { ...s, time: m.was } : s;
+    }),
+  };
+}
+
+/**
+ * Tonight's stay and what to give Google for directions, or null when the
+ * day has no stay. The plan may call the hotel something other than its
+ * booking does ("Hotel near the station"), so without a booking by that name
+ * it's the hotel booked for tonight: not one you check out of today.
+ */
+export function tonightStay(trip: Trip, view: DayView): { name: string; target: string } | null {
+  const stay = view.content.stay.trim();
+  if (!stay) return null;
+  const starts = (b: Booking) => trip.days.findIndex((d) => b.dayIds.includes(d.id));
+  const covers = (b: Booking, slot: number) => !!trip.days[slot] && b.dayIds.includes(trip.days[slot].id);
+  const hotels = trip.bookings.filter((b) => HOTEL.test(b.kind));
+  const booked = hotels.find((b) => same(b.title, stay))
+    ?? hotels
+      .filter((b) => covers(b, view.slot) && (starts(b) === view.slot || covers(b, view.slot + 1)))
+      .sort((a, b) => starts(b) - starts(a))[0];
+  const name = booked?.title.trim() || stay;
+  const s = hotelStop(trip, name);
+  const searchable = !!s.geo || (!!s.mapQuery && !/^https?:/i.test(s.mapQuery));
+  return { name, target: searchable ? stopTarget(s) : [name, view.content.base.trim()].filter(Boolean).join(', ') };
 }

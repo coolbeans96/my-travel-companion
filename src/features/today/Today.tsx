@@ -2,12 +2,13 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Stop, Trip } from '../../model/schema';
 import { fmtDate } from '../../model/util';
 import { tripHref } from '../../router';
-import { dirUrl, stopTarget, stopUrl } from '../../logic/itinerary';
-import { bookingsOn, dayProgress, fmtClock, fmtDur, fmtUntil, legLeaveBy, nowMinutes, tripPhase } from '../../logic/today';
+import { dirUrl, shoppingNear, stopTarget, stopUrl } from '../../logic/itinerary';
+import { bookingsOn, dayProgress, fmtClock, fmtDur, fmtUntil, legLeaveBy, nowMinutes, planDone, tripPhase } from '../../logic/today';
 import { Converter, TodayBooking, TomorrowWeather, WeatherBox } from './Extras';
 import { RunningLate } from './RunningLate';
 import { TimeButton, saveDay } from '../itinerary/QuickStop';
-import { setStopDone } from '../../logic/stops';
+import { setStopDone, tonightStay } from '../../logic/stops';
+import { isReadOnly } from '../../sync/state';
 import { toast } from '../../ui/dialogs';
 import { isDemo, startDemoNow } from '../trips/actions';
 import { packProgress } from '../../logic/packing';
@@ -15,7 +16,7 @@ import type { DayView } from '../../logic/dayswap';
 import { directionsTo } from '../../ui/map/types';
 import { Checklist } from '../itinerary/Overview';
 import { Fold } from '../../ui/Fold';
-import { DayMap, NearbyPlaces, NearbyShopping } from '../itinerary/DayPage';
+import { DayMap, NearbyPlacesList, NearbyShoppingList, hasNearbyPlaces, nearbyCount } from '../itinerary/DayPage';
 
 const ext = { target: '_blank', rel: 'noopener' } as const;
 
@@ -55,6 +56,22 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
   const nowStop = p.current >= 0 ? d.stops[p.current] : null;
   const leg = p.current >= 0 && nextStop ? d.legs[p.current] : null;
   const leave = leg && nextStop ? legLeaveBy(leg.mode, leg.duration, nextStop.time, nowStop?.time) : null;
+  // View-only members can't change the plan, so they don't get the buttons that do.
+  const canEdit = !isReadOnly(trip.id);
+  const nowOpen = !!nowStop && !nowStop.done;
+  const finished = planDone(d.stops, p);
+  const stay = p.next < 0 ? tonightStay(trip, view) : null;
+  // Still at (or on the way to) tonight's hotel as the last stop: it's already on screen as Now.
+  const atStay = nowOpen && !!stay && [stay.name, d.stay].some((x) => x.trim().toLowerCase() === nowStop.name.trim().toLowerCase());
+  const tonight = stay && !atStay && (
+    <div class="td-tonight">
+      <p class="td-label">Tonight</p>
+      <p class="td-stay">{stay.name}</p>
+      <div class="btnrow">
+        <a class="primary btnlink" href={dirTo(stay.target)} aria-label={`Directions to ${stay.name}`} {...ext}>Directions</a>
+      </div>
+    </div>
+  );
 
   return (
     <section aria-labelledby="td-h" class="today">
@@ -70,99 +87,113 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
         <a class="btn" href={tripHref(trip.id, 'itinerary', String(n))}>Full day</a>
       </div>
 
+      <WeatherBox trip={trip} day={d} date={view.date} />
+
       {!d.stops.length ? (
-        <div class="placeholder">
-          <p>Nothing planned for today.</p>
-          <a class="primary btnlink" href={tripHref(trip.id, 'itinerary', String(n))}>Plan today</a>
-        </div>
-      ) : nextStop ? (
-        <div class="nextup" aria-live="polite">
-          {nowStop && <p class="td-now">Now: <b>{nowStop.name}</b></p>}
-          <p class="td-label">{nowStop ? 'Next' : 'First stop'}</p>
-          <h3>{nextStop.name}</h3>
-          <p class="td-when">
-            <TimeButton trip={trip} dayId={d.id} stop={nextStop} />
-            {p.minutesUntil !== null && <span>{fmtUntil(p.minutesUntil)}</span>}
-          </p>
-          {leg && (leg.mode || leg.duration) && (
-            <p class="td-leg">{[leg.mode, fmtDur(leg.duration)].filter(Boolean).join(' · ')}{leg.how[0] ? ` — ${leg.how[0]}` : ''}</p>
-          )}
-          {leave !== null && (
-            <p class="td-leave">Leave by {fmtClock(leave)}{leave > nowMin ? ` · ${fmtUntil(leave - nowMin)}` : ' · now'}</p>
-          )}
-          {nextStop.notes && <p class="td-notes">{nextStop.notes}</p>}
-          <div class="btnrow">
-            <a class="primary btnlink" href={nowStop && leg?.travelMode ? dirUrl(stopTarget(nowStop), stopTarget(nextStop), leg.travelMode) : directionsHref(nextStop)} {...ext}>
-              Directions
-            </a>
-            <a class="btn" href={stopUrl(nextStop)} {...ext}>Google Maps</a>
-            <button
-              type="button"
-              class="btn"
-              onClick={async () => {
-                await saveDay(trip.id, d.id, (x) => setStopDone(x, nextStop.id, true));
-                toast(`${nextStop.name} ticked off`, { label: 'Undo', run: () => void saveDay(trip.id, d.id, (x) => setStopDone(x, nextStop.id, false)) });
-              }}
-            >
-              ✓ Done
-            </button>
-          </div>
-          <Later stops={d.stops} from={p.next + 1} />
-          <RunningLate trip={trip} dayId={d.id} stops={d.stops} from={p.next} />
-        </div>
-      ) : (
-        <div class="nextup done">
-          <p class="td-label">Today’s plan is done</p>
-          <h3>{nowStop?.name ?? 'Enjoy the evening'}</h3>
-          {d.stay && <p class="td-notes">Tonight: {d.stay}</p>}
-        </div>
-      )}
-      {p.next < 0 && <DemoToday trip={trip} again />}
-
-      {bookings.length > 0 && (
         <>
-          <h3 class="sec">Today’s tickets and bookings</h3>
-          <div class="td-bookings">
-            {bookings.map((b) => (
-              <TodayBooking key={b.id} trip={trip} b={b} dayId={trip.days[view.slot].id} />
-            ))}
+          <div class="placeholder">
+            <p>Nothing planned for today.</p>
+            {canEdit && <a class="primary btnlink" href={tripHref(trip.id, 'itinerary', String(n))}>Plan today</a>}
           </div>
+          {tonight && <div class="nextup done">{tonight}</div>}
         </>
-      )}
-
-      <div class="grid">
-        <div>
-          <WeatherBox trip={trip} day={d} date={view.date} />
-          <DayMap trip={trip} view={view} />
+      ) : (
+        <div class={`nextup${finished ? ' done' : ''}`} aria-live="polite">
+          {finished && <p class="td-label">Today’s plan is done</p>}
+          {nowStop && !nowOpen && <p class="td-past">✓ {nowStop.name}</p>}
+          {nowOpen && (
+            <div class="td-now">
+              <p class="td-label">{nextStop ? 'Now' : 'Now · last stop today'}</p>
+              <h3>{nowStop.name}</h3>
+              <p class="td-when"><StopTime trip={trip} dayId={d.id} stop={nowStop} canEdit={canEdit} /></p>
+              {nowStop.notes && <p class="td-notes">{nowStop.notes}</p>}
+              <div class="btnrow">
+                <a class="btn" href={directionsHref(nowStop)} aria-label={`Directions to ${nowStop.name}`} {...ext}>Directions</a>
+                <a class="btn" href={stopUrl(nowStop)} {...ext}>Google Maps</a>
+                {canEdit && <DoneButton trip={trip} dayId={d.id} stop={nowStop} />}
+              </div>
+            </div>
+          )}
+          {nextStop && (
+            <div class="td-next">
+              <p class="td-label">{nowStop ? 'Next' : 'First stop'}</p>
+              <h3>{nextStop.name}</h3>
+              <p class="td-when">
+                <StopTime trip={trip} dayId={d.id} stop={nextStop} canEdit={canEdit} />
+                {p.minutesUntil !== null && <span>{fmtUntil(p.minutesUntil)}</span>}
+              </p>
+              {leg && (leg.mode || leg.duration) && (
+                <p class="td-leg">{[leg.mode, fmtDur(leg.duration)].filter(Boolean).join(' · ')}{leg.how[0] ? ` — ${leg.how[0]}` : ''}</p>
+              )}
+              {leave !== null && (
+                <p class="td-leave">Leave by {fmtClock(leave)}{leave > nowMin ? ` · ${fmtUntil(leave - nowMin)}` : ' · now'}</p>
+              )}
+              {nextStop.notes && <p class="td-notes">{nextStop.notes}</p>}
+              <div class="btnrow">
+                <a class="primary btnlink" href={nowStop && leg?.travelMode ? dirUrl(stopTarget(nowStop), stopTarget(nextStop), leg.travelMode) : directionsHref(nextStop)} aria-label={`Directions to ${nextStop.name}`} {...ext}>
+                  Directions
+                </a>
+                <a class="btn" href={stopUrl(nextStop)} {...ext}>Google Maps</a>
+                {/* One Done button at a time: on Now until it's ticked off, then here. */}
+                {canEdit && !nowOpen && <DoneButton trip={trip} dayId={d.id} stop={nextStop} />}
+              </div>
+            </div>
+          )}
+          {nextStop && <Later stops={d.stops} from={p.next + 1} />}
+          {canEdit && <RunningLate key={d.id} trip={trip} dayId={d.id} stops={d.stops} next={p.next} here={nowOpen ? p.current : -1} />}
+          {tonight}
         </div>
+      )}
+      <div class="grid">
+        <DayMap trip={trip} view={view} />
         <div class="side">
-          {d.liveLinks.length > 0 && (
-            <Fold name="td-check" title="Check on the day">
-              <div class="links">{d.liveLinks.map((l, i) => <a key={i} href={l.url} {...ext}>{l.label}</a>)}</div>
+          {bookings.length > 0 && (
+            <Fold name="td-bookings" title="Today’s tickets and bookings" extra={bookings.length}>
+              <div class="td-bookings">
+                {bookings.map((b) => (
+                  <TodayBooking key={b.id} trip={trip} b={b} dayId={trip.days[view.slot].id} />
+                ))}
+              </div>
             </Fold>
           )}
-          {d.tips.length > 0 && (
-            <Fold name="td-tips" title="Good to know" extra={d.tips.length}>
-              <ul>{d.tips.map((t, i) => <li key={i}>{t}</li>)}</ul>
-            </Fold>
-          )}
-          <NearbyPlaces trip={trip} view={view} />
-          <NearbyShopping trip={trip} view={view} />
-          <div class="box">
-            <h3>Spent something?</h3>
-            <a class="primary btnlink" href={tripHref(trip.id, 'expenses', 'new')}>Add expense</a>
-          </div>
-          <Converter trip={trip} />
+          <NearToday trip={trip} view={view} />
+          <Money trip={trip} canEdit={canEdit} />
+          {tomorrow && <Tomorrow trip={trip} view={tomorrow} />}
         </div>
       </div>
-
-      {tomorrow && <Tomorrow trip={trip} view={tomorrow} />}
+      {p.next < 0 && <DemoToday trip={trip} again />}
     </section>
   );
 }
 
+/** Directions from wherever you are. */
+const dirTo = (target: string) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(target)}`;
+
 const directionsHref = (s: Stop) =>
-  s.geo ? directionsTo(s.geo.lat, s.geo.lng) : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(stopTarget(s))}`;
+  s.geo ? directionsTo(s.geo.lat, s.geo.lng) : dirTo(stopTarget(s));
+
+/** A stop's time: tap to change it, or plain text for view-only members. */
+function StopTime({ trip, dayId, stop, canEdit }: { trip: Trip; dayId: string; stop: Stop; canEdit: boolean }) {
+  // Keyed by stop, so a time still settling in the picker is saved to its own stop.
+  return canEdit ? <TimeButton key={stop.id} trip={trip} dayId={dayId} stop={stop} /> : stop.time ? <b>{stop.time}</b> : null;
+}
+
+function DoneButton({ trip, dayId, stop }: { trip: Trip; dayId: string; stop: Stop }) {
+  const set = (done: boolean) => saveDay(trip.id, dayId, (x) => setStopDone(x, stop.id, done));
+  return (
+    <button
+      type="button"
+      class="btn"
+      aria-label={`Done: ${stop.name}`}
+      onClick={async () => {
+        await set(true);
+        toast(`${stop.name} ticked off`, { label: 'Undo', run: () => void set(false) });
+      }}
+    >
+      ✓ Done
+    </button>
+  );
+}
 
 function Later({ stops, from }: { stops: Stop[]; from: number }) {
   const rest = stops.slice(from);
@@ -179,13 +210,46 @@ function Later({ stops, from }: { stops: Stop[]; from: number }) {
   );
 }
 
+/** Saved places, then shopping, in today's areas. Its own box, so the Full day page's boxes keep their own folding. */
+function NearToday({ trip, view }: { trip: Trip; view: DayView }) {
+  const d = view.content;
+  const places = hasNearbyPlaces(trip, d);
+  const shopping = trip.shopping.items.length > 0;
+  if (!places && !shopping) return null;
+  const nPlaces = nearbyCount(trip, d);
+  const nBuy = shoppingNear(trip, d).length;
+  const extra = [nPlaces && `${nPlaces} place${nPlaces === 1 ? '' : 's'}`, nBuy && `${nBuy} to buy`].filter(Boolean).join(' · ');
+  return (
+    <Fold name="td-near" startClosed title="Near today" extra={extra || 'nothing saved'}>
+      {places && <div class="sub"><NearbyPlacesList trip={trip} view={view} /></div>}
+      {shopping && (
+        <div class="sub">
+          <h4>On your shopping list</h4>
+          <NearbyShoppingList trip={trip} view={view} />
+        </div>
+      )}
+    </Fold>
+  );
+}
+
+function Money({ trip, canEdit }: { trip: Trip; canEdit: boolean }) {
+  const converts = trip.currencies.some((c) => c !== trip.baseCurrency);
+  if (!canEdit && !converts) return null;
+  return (
+    <Fold name="td-money" startClosed title="Money" extra={[canEdit && 'Add expense', converts && 'Convert'].filter(Boolean).join(' · ')}>
+      {canEdit && <div class="sub"><a class="primary btnlink" href={tripHref(trip.id, 'expenses', 'new')}>Add expense</a></div>}
+      <Converter trip={trip} />
+    </Fold>
+  );
+}
+
 function Tomorrow({ trip, view }: { trip: Trip; view: DayView }) {
   const d = view.content;
   const first = d.stops[0];
   const bs = bookingsOn(trip, view.slot);
   return (
-    <div class="box td-tomorrow">
-      <h3>Tomorrow · Day {view.slot + 1}{d.title ? `: ${d.title}` : ''}</h3>
+    <Fold name="td-tomorrow" class="td-tomorrow" startClosed title="Tomorrow" extra={first ? [first.time, first.name].filter(Boolean).join(' ') : d.title || undefined}>
+      <h4>Day {view.slot + 1}{d.title ? `: ${d.title}` : ''}</h4>
       <p>
         {fmtDate(view.date, { weekday: 'long', day: 'numeric', month: 'long' })}
         {d.base && ` · ${d.base}`}
@@ -195,7 +259,7 @@ function Tomorrow({ trip, view }: { trip: Trip; view: DayView }) {
       {d.international && <p class="intl">{d.international}</p>}
       {bs.length > 0 && <p>Bookings: {bs.map((b) => b.title).join(', ')}</p>}
       <a class="btn" href={tripHref(trip.id, 'itinerary', String(view.slot + 1))}>See tomorrow</a>
-    </div>
+    </Fold>
   );
 }
 
@@ -248,10 +312,10 @@ function BeforeTrip({ trip, daysToGo }: { trip: Trip; daysToGo: number }) {
           <a class="btn" href={tripHref(trip.id, 'bookings')}>Bookings</a>
         </div>
       </div>
-      <p class="hint">During the trip this screen shows where you’re going next, today’s tickets and a map.</p>
-      <PackingLine trip={trip} />
-      <DemoToday trip={trip} />
       <Checklist trip={trip} fold="todo" />
+      <PackingLine trip={trip} />
+      <p class="hint">During the trip this screen shows where you’re going next, today’s tickets and a map.</p>
+      <DemoToday trip={trip} />
     </section>
   );
 }

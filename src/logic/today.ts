@@ -74,6 +74,9 @@ export function dayProgress(stops: Stop[], nowMin: number): Progress {
   return { current, next, minutesUntil: t !== null && t >= nowMin ? t - nowMin : null };
 }
 
+/** The day is finished once nothing is next and the stop you're at is ticked off. */
+export const planDone = (stops: Stop[], p: Progress): boolean => p.next < 0 && !!stops[p.current]?.done;
+
 /** "in 5 min", "in 1 h 20 min", "now". */
 export function fmtUntil(min: number): string {
   if (min <= 0) return 'now';
