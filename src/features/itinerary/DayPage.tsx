@@ -341,12 +341,16 @@ function PinPicker({ counts, hidden, onChange }: { counts: Record<PinKind, numbe
     return () => document.removeEventListener('pointerdown', away, true);
   }, [open]);
   const kinds = PIN_KINDS.filter(([k]) => counts[k] > 0);
-  const some = kinds.some(([k]) => hidden.includes(k));
+  const off = kinds.filter(([k]) => hidden.includes(k)).length;
   return (
     <div class="pinpick" ref={box}>
-      <button type="button" class="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{some ? 'Some pins' : 'Pins'} <span aria-hidden="true">{open ? '▴' : '▾'}</span></button>
+      <button type="button" class="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 4H15M3.5 8H12.5M6 12H10" /></svg>
+        {off ? `Filter · ${off} hidden` : 'Filter'}
+      </button>
       {open && (
-        <div class="pinlist" role="group" aria-label="Pins to show">
+        <div class="pinlist" role="group" aria-labelledby="pinlist-h">
+          <p id="pinlist-h">Show on map</p>
           {kinds.map(([k, label, color]) => (
             <label key={k}>
               <input type="checkbox" checked={!hidden.includes(k)} onChange={(e) => onChange(e.currentTarget.checked ? hidden.filter((x) => x !== k) : [...hidden, k])} />

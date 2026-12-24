@@ -530,14 +530,27 @@ test('the day map shows only the kinds of pin chosen, and remembers them', async
   await expect(line).toHaveCount(1);
   const total = await stops.count();
 
-  // Hiding the stops hides their line too; the places stay.
-  const button = map.getByRole('button', { name: /pins/i });
+  // Arrows show the order, and are drawn again after zooming (closer in, at least as many fit).
+  const arrows = map.locator('.mk-arrow');
+  await expect(arrows.first()).toBeVisible();
+  const some = await arrows.count();
+  const src = await map.locator('.leaflet-tile-pane img').first().getAttribute('src');
+  const zoom = Number(src!.split('/')[3]);
+  await map.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(map.locator(`.leaflet-tile-pane img[src*="org/${zoom + 1}/"]`).first()).toBeAttached();
+  await expect.poll(() => arrows.count()).toBeGreaterThanOrEqual(some);
+
+  // Hiding the stops hides their line and arrows too; the places stay.
+  const button = map.getByRole('button', { name: /^Filter/ });
+  await expect(button).toHaveText('Filter');
   await button.click();
-  const list = page.getByRole('group', { name: 'Pins to show' });
+  const list = page.getByRole('group', { name: 'Show on map' });
   await expect(list).not.toContainText(/\b0\b/);
   await list.getByLabel('Stops').uncheck();
   await expect(stops).toHaveCount(0);
   await expect(line).toHaveCount(0);
+  await expect(arrows).toHaveCount(0);
+  await expect(button).toHaveText('Filter · 1 hidden');
   await expect(places.first()).toBeVisible();
   await noSideScroll(page);
 

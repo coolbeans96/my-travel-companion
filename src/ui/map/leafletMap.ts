@@ -1,6 +1,7 @@
 /* Loaded on demand: Leaflet and its CSS only download when a map is first shown. */
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { routeArrows } from './arrows';
 import type { MapPoint } from './types';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -33,6 +34,27 @@ export function createMap(
     crossOrigin: true,
   }).addTo(map);
   const layer = L.layerGroup().addTo(map);
+  // Arrows along the day's line, in the order of the stops. Which ones fit depends on the zoom.
+  const arrows = L.layerGroup().addTo(map);
+  let stops: L.LatLngTuple[] = [];
+  const drawArrows = () => {
+    arrows.clearLayers();
+    if (!placed) return;
+    for (const a of routeArrows(stops.map((s) => map.project(s)))) {
+      L.marker(map.unproject([a.x, a.y]), {
+        icon: L.divIcon({
+          className: 'mk-arrow',
+          html: `<svg viewBox="-10 -10 20 20" style="transform:rotate(${a.angle.toFixed(1)}deg)" aria-hidden="true"><path d="M-7 -7.5L9 0L-7 7.5L-3.5 0Z"/></svg>`,
+          iconSize: [20, 20],
+          iconAnchor: [10, 10],
+        }),
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: -10000, // under the numbers
+      }).addTo(arrows);
+    }
+  };
+  map.on('zoomend', drawArrows);
   let fitted = '';
   let placed = false;
   const fit = (pts: MapPoint[]) => {
@@ -74,6 +96,8 @@ export function createMap(
         fitted = key;
         fit(pts);
       } else if (!placed && area.length) fit(area);
+      stops = line ? pts.filter((p) => p.kind === 'stop').map((p) => [p.lat, p.lng]) : [];
+      drawArrows();
       setTimeout(() => map.invalidateSize(), 0);
     },
     destroy() {
