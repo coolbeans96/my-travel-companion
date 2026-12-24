@@ -584,6 +584,10 @@ test('the day map shows only the kinds of pin chosen, and remembers them', async
 });
 
 /** The demo's Day 1 made today, at 10:00: 09:00 airport, ~10:20 hotel, 11:50 square, 13:20 Chiado, 15:50 dinner. */
+/** The browser reports a fold just after the tap, so wait until this many boxes are saved before reloading. */
+const foldsSaved = (page: Page, n: number) =>
+  expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('tc.folded') ?? '[]').length)).toBe(n);
+
 async function demoDayOne(page: Page) {
   await page.clock.install({ time: new Date(2027, 2, 3, 10, 0) });
   await addDemo(page);
@@ -680,6 +684,7 @@ test('Today: the order of the page, and boxes that fold and are remembered', asy
   await expect(box('Tomorrow').getByRole('link', { name: 'See tomorrow' })).toBeVisible();
   await box('Near today').locator('summary').click();
   await box('Today’s tickets and bookings').locator('summary').click();
+  await foldsSaved(page, 3);
   await page.reload();
   await expect(box('Tomorrow')).toHaveAttribute('open', '');
   await expect(box('Today’s tickets and bookings')).not.toHaveAttribute('open', '');
@@ -704,6 +709,7 @@ test('Today before the trip: countdown, to-do list, packing, then the hint and d
   expect(kids).toEqual(['Your trip ', 'To-do list', 'Packing: 5', 'During the', 'Try the To']);
   await page.locator('summary', { hasText: 'To-do list' }).click();
   await page.locator('summary', { hasText: 'Packing' }).click();
+  await foldsSaved(page, 2);
   await page.reload();
   await expect(page.locator('.today details.fold')).toHaveCount(2);
   await expect(page.locator('.today details.fold[open]')).toHaveCount(0);
