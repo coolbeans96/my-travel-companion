@@ -4,7 +4,7 @@ import { addStop, fitDayToNow, removeStop, reorderStop, shiftStops, sortOrderByT
 import { moveTrip, shiftDateText } from '../src/model/factory';
 import { normalizeTrip } from '../src/model/validate';
 import demo from '../src/model/demo-trip.json';
-import { hourIcon, hoursFor, parseForecast, weatherLabel } from '../src/ui/weather';
+import { hourIcon, hoursFor, parseForecast, weatherLabel, withTemps } from '../src/ui/weather';
 import { convert } from '../src/logic/expenses';
 import type { Day, Leg, Stop } from '../src/model/schema';
 
@@ -205,6 +205,19 @@ describe('weather and converter', () => {
     expect(parseForecast({})).toBeNull();
     expect(weatherLabel(61).text).toBe('Rain');
     expect(weatherLabel(1234).text).toBe('Weather');
+  });
+  it('leaves out days and hours that come back without temperatures', () => {
+    const f = parseForecast({
+      daily: { time: ['2027-05-13', '2027-05-14'], weather_code: [2, null], temperature_2m_max: [21, null], temperature_2m_min: [0, null] },
+      hourly: { time: ['2027-05-13T09:00', '2027-05-14T09:00'], temperature_2m: [0, null], weather_code: [1, null] },
+    })!;
+    expect(f.days.map((d) => d.date)).toEqual(['2027-05-13']);
+    expect(f.hours.map((h) => h.time)).toEqual(['2027-05-13T09:00']);
+    // One saved by an earlier version: the missing temperatures were saved as null.
+    const day = { date: '2027-05-14', code: -1, max: NaN, min: NaN, rain: null };
+    const saved = JSON.parse(JSON.stringify({ ...f, days: [...f.days, day] }));
+    expect(saved.days[1].max).toBeNull();
+    expect(withTemps(saved).days.map((d) => d.date)).toEqual(['2027-05-13']);
   });
   it('converts both ways with a cash rate', () => {
     // 1 BND = 115 JPY

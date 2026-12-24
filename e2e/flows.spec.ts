@@ -374,3 +374,28 @@ test('stops and travel details open and fold, in the detailed and compact views'
   await expect(page.locator('.tl .leave')).toHaveCount(1);
   await noSideScroll(page);
 });
+
+test('a day whose forecast has no temperatures shows a dash', async ({ page }) => {
+  const errs = watchErrors(page);
+  await page.route('https://api.open-meteo.com/**', (route) => {
+    const time = Array.from({ length: 16 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() + i);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    });
+    // The demo starts tomorrow: its Day 3 comes back empty.
+    const temps = (n: number) => time.map((_, i) => (i === 3 ? null : n));
+    return route.fulfill({ json: { daily: { time, weather_code: temps(2), temperature_2m_max: temps(17), temperature_2m_min: temps(10) } } });
+  });
+  await addDemo(page);
+  await page.goto('./' + T + 'itinerary');
+  const cells = page.locator('.wxdays .tt');
+  await expect(cells.nth(1)).toHaveText('17° / 10°');
+  await expect(cells.nth(2)).toHaveText('—');
+  // The same from the forecast saved on the phone.
+  await page.reload();
+  await expect(cells.nth(1)).toHaveText('17° / 10°');
+  await expect(cells.nth(2)).toHaveText('—');
+  await expect(page.getByText('NaN')).toHaveCount(0);
+  await errs.check();
+});

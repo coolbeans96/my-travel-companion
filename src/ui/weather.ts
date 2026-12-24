@@ -85,6 +85,21 @@ export function hoursFor(f: Forecast | null, date: string, today = false, now = 
   return (f?.hours ?? []).filter((h) => h.time.startsWith(date) && Number(h.time.slice(11, 13)) >= from);
 }
 
+const isTemp = (n: unknown) => typeof n === 'number' && Number.isFinite(n);
+
+/**
+ * Leaves out days and hours without temperatures: the last day of the
+ * forecast can come back empty. (An empty one is saved on the phone as null,
+ * which would show as 0°.)
+ */
+export function withTemps(f: Forecast): Forecast {
+  return {
+    ...f,
+    days: (f.days ?? []).filter((d) => isTemp(d.max) && isTemp(d.min)),
+    hours: (f.hours ?? []).filter((h) => isTemp(h.temp)),
+  };
+}
+
 /** Turn Open-Meteo's response into our shape. Exported for tests. */
 export function parseForecast(j: unknown, now = Date.now()): Forecast | null {
   const o = j as {
@@ -95,7 +110,7 @@ export function parseForecast(j: unknown, now = Date.now()): Forecast | null {
   const d = o?.daily;
   if (!d?.time?.length) return null;
   const h = o.hourly;
-  return {
+  return withTemps({
     hours: (h?.time ?? []).map((time, i) => ({
       time,
       temp: h?.temperature_2m?.[i] ?? NaN,
@@ -114,7 +129,7 @@ export function parseForecast(j: unknown, now = Date.now()): Forecast | null {
       min: d.temperature_2m_min?.[i] ?? NaN,
       rain: d.precipitation_probability_max?.[i] ?? null,
     })),
-  };
+  });
 }
 
 async function fetchForecast(lat: number, lng: number): Promise<Forecast | null> {
@@ -138,7 +153,8 @@ export function useForecast(pos: { lat: number; lng: number } | undefined): { da
   const read = (): Forecast | null => {
     if (!key) return null;
     try {
-      return JSON.parse(localStorage.getItem(key) ?? 'null');
+      const saved: Forecast | null = JSON.parse(localStorage.getItem(key) ?? 'null');
+      return saved && withTemps(saved);
     } catch {
       return null;
     }
