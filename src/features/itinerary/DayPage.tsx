@@ -20,6 +20,7 @@ import { tripHref } from '../../router';
 import { shopUrl } from '../../logic/shopping';
 import { toast } from '../../ui/dialogs';
 import { Fold } from '../../ui/Fold';
+import { Linked } from '../../ui/Linked';
 import { TicketCard } from './TicketTimes';
 import { StatusTag } from '../bookings/StatusTag';
 import { clockMinutes, ticketTimes, travelBookings } from '../../logic/bookings';
@@ -252,7 +253,7 @@ function OnTheDay({ trip, view }: { trip: Trip; view: DayView }) {
             {bs.map((b) => (
               <li key={b.id}>
                 <a href={tripHref(trip.id, 'bookings', b.id)}><b>{b.title}</b></a>{' '}<StatusTag status={b.status} />
-                {b.details && <><br /><span>{b.details}</span></>}
+                {b.details && <><br /><span><Linked text={b.details} /></span></>}
                 {b.ref && <><br />Ref: <b>{b.ref}</b></>}
               </li>
             ))}

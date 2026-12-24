@@ -470,3 +470,22 @@ test('a long note in Places is one line until tapped', async ({ page }) => {
   expect(Math.min(pencil.width, pencil.height)).toBeGreaterThanOrEqual(40);
   await errs.check();
 });
+
+test('web links in a booking can be tapped', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'bookings');
+  await page.getByRole('button', { name: 'Edit XY101 to Lisbon (fictional)' }).click();
+  await page.getByLabel('Details').fill('Check in at https://example.com/check-in.');
+  await page.getByLabel('Notes').fill('Bags: www.example.com/bags');
+  await page.getByRole('button', { name: 'Save', exact: false }).first().click();
+  const card = page.locator('article.bk', { hasText: 'XY101' });
+  await expect(card.getByRole('link', { name: 'https://example.com/check-in' })).toHaveAttribute('href', 'https://example.com/check-in');
+  await expect(card.getByRole('link', { name: 'www.example.com/bags' })).toHaveAttribute('href', 'https://www.example.com/bags');
+  await noSideScroll(page);
+
+  // Also under "On the day" in the plan.
+  await page.goto('./' + T + 'itinerary/1');
+  await expect(page.getByRole('link', { name: 'https://example.com/check-in' })).toBeVisible();
+  await errs.check();
+});

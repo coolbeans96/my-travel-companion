@@ -5,6 +5,7 @@ import { updateTrip } from '../../db/trips';
 import { bookingSummary, kindIcon, listBookings, moveBooking, pinBooking } from '../../logic/bookings';
 import { mapUrl } from '../../logic/itinerary';
 import { toast } from '../../ui/dialogs';
+import { Linked } from '../../ui/Linked';
 import { AttachmentStrip, useAttachmentMeta } from './Attachments';
 import { BookingEditor } from './BookingEditor';
 import { StatusTag } from './StatusTag';
@@ -177,9 +178,9 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
             <button type="button" class="roundbtn" aria-label={`Edit ${b.title}`} title="Edit" onClick={onEdit}>✎</button>
           </span>
         </div>
-        {b.details && <p>{b.details}</p>}
+        {b.details && <p><Linked text={b.details} /></p>}
         {b.seat && <p class="more">Seat, room or terminal: <b>{b.seat}</b></p>}
-        {b.notes && <p class="more">{b.notes}</p>}
+        {b.notes && <p class="more"><Linked text={b.notes} /></p>}
       </div>
       <div class="bk-stub">
         {b.ref ? (
