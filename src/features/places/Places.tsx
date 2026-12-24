@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Place, PlaceCategory, Trip } from '../../model/schema';
 import { newId, safeUrl } from '../../model/util';
 import { updateTrip } from '../../db/trips';
@@ -17,6 +17,16 @@ import { AreasPanel } from './AreasPanel';
 export const CAT_COLOR: Record<PlaceCategory, string> = { food: '#d9480f', sight: '#2f6db0', shop: '#7b2cbf', stay: '#2b8a3e' };
 export const CAT_EMOJI: Record<PlaceCategory, string> = { food: '🍜', sight: '📸', shop: '🛍️', stay: '🏨' };
 const CATS = Object.keys(CATEGORY_LABEL) as PlaceCategory[];
+
+/** A remembered list of folded headings. */
+function readFolded(key: string): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
 
 export function placePoint(trip: Trip, p: Place, dim = false): MapPoint | null {
   if (p.lat === null || p.lng === null) return null;
@@ -43,23 +53,34 @@ export function Places({ trip }: { trip: Trip }) {
   const [todo, setTodo] = useState(false);
   const [q, setQ] = useState('');
   const [showMap, setShowMap] = useState(() => localStorage.getItem('tc.plmap') === 'on');
-  const [closed, setClosed] = useState<string[]>(() => {
-    try {
-      const v = JSON.parse(localStorage.getItem('tc.plclosed') ?? '[]');
-      return Array.isArray(v) ? v : [];
-    } catch {
-      return [];
-    }
-  });
+  // Folded categories, and folded areas within them (see areaKey). Remembered on this device.
+  const [closed, setClosed] = useState(() => readFolded('tc.plclosed'));
+  const [closedAreas, setClosedAreas] = useState(() => readFolded('tc.plareas'));
+  // While searching or filtering everything with a match starts open, and folding is not remembered.
+  const [closedNow, setClosedNow] = useState<string[]>([]);
+  const filtering = cat !== 'all' || !!area || todo || !!q.trim();
+  useEffect(() => setClosedNow([]), [cat, area, todo, q]);
+  const areaKey = (c: PlaceCategory, areaId: string) => `${trip.id}/${c}/${areaId}`;
+  const catOpen = (c: string) => !(filtering ? closedNow : closed).includes(c);
+  const areaOpen = (key: string) => !(filtering ? closedNow : closedAreas).includes(key);
   const flipMap = () => {
     localStorage.setItem('tc.plmap', showMap ? 'off' : 'on');
     setShowMap(!showMap);
   };
-  const setOpen = (c: string, open: boolean) => {
-    const next = open ? closed.filter((x) => x !== c) : [...new Set([...closed, c])];
-    if (next.length === closed.length && next.every((x) => closed.includes(x))) return;
+  const folded = (was: string[], names: string[], open: boolean) =>
+    open ? was.filter((x) => !names.includes(x)) : [...new Set([...was, ...names])];
+  const setOpen = (cs: string[], open: boolean) => {
+    if (cs.every((c) => catOpen(c) === open)) return;
+    if (filtering) return setClosedNow((was) => folded(was, cs, open));
+    const next = folded(closed, cs, open);
     setClosed(next);
     localStorage.setItem('tc.plclosed', JSON.stringify(next));
+  };
+  const setAreasOpen = (keys: string[], open: boolean) => {
+    if (filtering) return setClosedNow((was) => folded(was, keys, open));
+    const next = folded(closedAreas, keys, open);
+    setClosedAreas(next);
+    localStorage.setItem('tc.plareas', JSON.stringify(next));
   };
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -116,6 +137,11 @@ export function Places({ trip }: { trip: Trip }) {
         .map(([id, ps]) => [id, ps.sort((x, y) => Number(x.visited) - Number(y.visited) || x.name.localeCompare(y.name))] as const),
     };
   }).filter((g) => g.areas.length);
+  const anyOpen = groups.some((g) => catOpen(g.c) && g.areas.some(([id]) => areaOpen(areaKey(g.c, id))));
+  const foldAll = () => {
+    if (!anyOpen) setOpen(groups.map((g) => g.c), true);
+    setAreasOpen(groups.flatMap((g) => g.areas.map(([id]) => areaKey(g.c, id))), !anyOpen);
+  };
 
   return (
     <section aria-labelledby="pl-h">
@@ -191,19 +217,29 @@ export function Places({ trip }: { trip: Trip }) {
           )}
 
           {!shown.length && <p class="placeholder">Nothing matches. Try Everywhere or another category.</p>}
+          {groups.length > 0 && (
+            <div class="pl-foldall"><button type="button" class="btn" onClick={foldAll}>{anyOpen ? 'Fold all' : 'Open all'}</button></div>
+          )}
           {groups.map((g) => (
-              <details key={g.c} class="pl-group" open={!closed.includes(g.c)} onToggle={(e) => setOpen(g.c, e.currentTarget.open)}>
+              <details key={g.c} class="pl-group" open={catOpen(g.c)} onToggle={(e) => setOpen([g.c], e.currentTarget.open)}>
                 <summary class="pl-cat">
                   <span aria-hidden="true">{CAT_EMOJI[g.c]}</span> {CATEGORY_LABEL[g.c]}
                   <small>{g.areas.reduce((n, [, ps]) => n + ps.length, 0)}</small>
                 </summary>
-                {g.areas.map(([aid, ps]) => (
+                {g.areas.map(([aid, ps]) => {
+                  const key = areaKey(g.c, aid);
+                  const open = areaOpen(key);
+                  return (
                   <div key={aid || 'none'} class="pl-area">
                     <h4>
-                      {aid ? areaName(trip, aid) : 'No area yet'}
+                      <button type="button" class="pl-fold" aria-expanded={open} onClick={() => setAreasOpen([key], !open)}>
+                        <span class="mark" aria-hidden="true">{open ? '▾' : '▸'}</span>
+                        {aid ? areaName(trip, aid) : 'No area yet'} <small>{ps.length}</small>
+                      </button>
                       <DayLinks trip={trip} areaId={aid} />
                     </h4>
-                    <ul class="pl-list">
+                    {/* Hidden rather than removed, so a half-typed edit isn't lost by folding. */}
+                    <ul class="pl-list" hidden={!open}>
                       {ps.map((p) =>
                         editing === p.id ? (
                           <li key={p.id}><PlaceEditor trip={trip} place={p} onDone={() => setEditing(null)} /></li>
@@ -213,7 +249,8 @@ export function Places({ trip }: { trip: Trip }) {
                       )}
                     </ul>
                   </div>
-                ))}
+                  );
+                })}
               </details>
             ))}
         </>

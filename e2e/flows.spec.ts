@@ -399,3 +399,49 @@ test('a day whose forecast has no temperatures shows a dash', async ({ page }) =
   await expect(page.getByText('NaN')).toHaveCount(0);
   await errs.check();
 });
+
+test('areas in Places fold, are remembered, and open when searching', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'places');
+  const areas = page.locator('.pl-fold');
+  await expect(areas.first()).toBeVisible();
+  expect(await areas.count()).toBeGreaterThan(1);
+  const rows = page.locator('.pl-row:visible');
+  const places = await rows.count();
+
+  // One area folds by itself, and stays folded after coming back.
+  const market = page.locator('.pl-row', { hasText: 'Time Out Market Lisboa' });
+  const its = page.locator('.pl-area', { has: market }).locator('.pl-fold');
+  await its.click();
+  await expect(market).toBeHidden();
+  expect(await rows.count()).toBeGreaterThan(0);
+  await page.reload();
+  await expect(its).toHaveAttribute('aria-expanded', 'false');
+  await expect(market).toBeHidden();
+
+  // Searching shows matches in folded areas and categories; clearing it folds them again.
+  await page.locator('.pl-cat').first().click();
+  await expect(its).toBeHidden();
+  await page.getByLabel('Search places').fill('time out');
+  await expect(market).toBeVisible();
+  await its.click();
+  await expect(market).toBeHidden();
+  await page.getByLabel('Search places').fill('time');
+  await expect(market).toBeVisible();
+  await page.getByLabel('Search places').fill('');
+  await expect(market).toBeHidden();
+
+  // All at once.
+  await page.getByRole('button', { name: 'Fold all' }).click();
+  await expect(rows).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: 'Open all' }).click();
+  await expect(rows).toHaveCount(places);
+  await noSideScroll(page);
+
+  // The day links beside a heading still open the day.
+  await page.locator('.pl-area h4 .pl-days a').first().click();
+  await expect(page).toHaveURL(/itinerary\/\d+$/);
+  await errs.check();
+});

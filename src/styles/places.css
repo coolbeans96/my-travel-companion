@@ -18,7 +18,11 @@
 .pl-cat::after { content: '▾'; margin-left: auto; color: var(--mute); font-size: 16px; }
 .pl-group:not([open]) > .pl-cat::after { content: '▸'; }
 .pl-cat small { font-size: 13px; color: var(--mute); font-weight: 800; }
-.pl-area h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 12px 0 6px; font-size: 14px; color: var(--mute); text-transform: uppercase; letter-spacing: 0.04em; }
+.pl-area h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 4px 0; font-size: 14px; color: var(--mute); text-transform: uppercase; letter-spacing: 0.04em; }
+.pl-fold { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px 0 0; border: 0; background: none; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; text-align: left; }
+.pl-fold .mark { width: 14px; font-size: 16px; }
+.pl-fold small { font-size: 13px; }
+.pl-foldall { display: flex; justify-content: flex-end; }
 .pl-days { display: inline-flex; gap: 6px; text-transform: none; letter-spacing: 0; }
 .pl-days a { font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--snow); text-decoration: none; color: var(--ink); }
 .pl-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
