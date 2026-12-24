@@ -292,7 +292,8 @@ test('forms and their messages show on screen, and nothing is lost by a stray ta
   });
   const x = page.getByRole('button', { name: 'Remove ticket.pdf' });
   await x.click();
-  await page.getByRole('button', { name: 'Cancel' }).last().click();
+  // In the message itself: the form behind it has a Cancel too, and is there first.
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(x).toBeVisible();
   await x.click();
   await page.getByRole('button', { name: 'Delete file' }).click();
