@@ -6,8 +6,8 @@ import { dirUrl, shoppingNear, stopTarget, stopUrl } from '../../logic/itinerary
 import { bookingsOn, dayProgress, fmtClock, fmtDur, fmtUntil, legLeaveBy, nowMinutes, planDone, tripPhase } from '../../logic/today';
 import { Converter, TodayBooking, TomorrowWeather, WeatherBox } from './Extras';
 import { RunningLate } from './RunningLate';
-import { TimeButton, saveDay } from '../itinerary/QuickStop';
-import { setStopDone, tonightStay } from '../../logic/stops';
+import { StopForm, TimeButton, saveDay } from '../itinerary/QuickStop';
+import { isTonightStay, setStopDone, tonightStay } from '../../logic/stops';
 import { isReadOnly } from '../../sync/state';
 import { toast } from '../../ui/dialogs';
 import { isDemo, startDemoNow } from '../trips/actions';
@@ -50,6 +50,8 @@ export function Today({ trip }: { trip: Trip }) {
 function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayView; tomorrow: DayView | null; nowMin: number }) {
   const d = view.content;
   const n = view.slot + 1;
+  /** Adding a stop after this one (a stop id). Kept here so the clock moving on doesn't close the form. */
+  const [addAfter, setAddAfter] = useState('');
   const p = dayProgress(d.stops, nowMin);
   const bookings = bookingsOn(trip, view.slot);
   const nextStop = p.next >= 0 ? d.stops[p.next] : null;
@@ -60,15 +62,15 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
   const canEdit = !isReadOnly(trip.id);
   const nowOpen = !!nowStop && !nowStop.done;
   const finished = planDone(d.stops, p);
-  const stay = p.next < 0 ? tonightStay(trip, view) : null;
+  const stay = tonightStay(trip, view);
+  const isStay = (s: Stop | null) => !!s && !!stay && isTonightStay(s, stay, d.stay);
   // Still at (or on the way to) tonight's hotel as the last stop: it's already on screen as Now.
-  const atStay = nowOpen && !!stay && [stay.name, d.stay].some((x) => x.trim().toLowerCase() === nowStop.name.trim().toLowerCase());
-  const tonight = stay && !atStay && (
+  const tonight = stay && !nextStop && !(nowOpen && isStay(nowStop)) && (
     <div class="td-tonight">
       <p class="td-label">Tonight</p>
       <p class="td-stay">{stay.name}</p>
       <div class="btnrow">
-        <a class="primary btnlink" href={dirTo(stay.target)} aria-label={`Directions to ${stay.name}`} {...ext}>Directions</a>
+        <a class="primary btnlink" href={dirTo(stay.target)} aria-label={`Back to hotel: directions to ${stay.name}`} {...ext}>Back to hotel</a>
       </div>
     </div>
   );
@@ -100,7 +102,24 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
       ) : (
         <div class={`nextup${finished ? ' done' : ''}`} aria-live="polite">
           {finished && <p class="td-label">Today’s plan is done</p>}
-          {nowStop && !nowOpen && <p class="td-past">✓ {nowStop.name}</p>}
+          {nowStop && !nowOpen && (
+            <>
+              <div class="td-past">
+                <span>✓ {nowStop.name}</span>
+                {canEdit && (
+                  <button type="button" class="btn" aria-label={`Untick ${nowStop.name}`} onClick={() => saveDay(trip.id, d.id, (x) => setStopDone(x, nowStop.id, false))}>Untick</button>
+                )}
+              </div>
+              <div class="btnrow td-after">
+                {canEdit && !addAfter && <button type="button" class="btn" onClick={() => setAddAfter(nowStop.id)}>+ Add a stop</button>}
+                {/* Not when you're at the hotel or going there next; once the day is done it's under Tonight. */}
+                {nextStop && stay && !isStay(nowStop) && !isStay(nextStop) && (
+                  <a class="btn" href={dirTo(stay.target)} aria-label={`Back to hotel: directions to ${stay.name}`} {...ext}>Back to hotel</a>
+                )}
+              </div>
+            </>
+          )}
+          {addAfter && canEdit && <StopForm key={addAfter} trip={trip} dayId={d.id} stop={null} after={addAfter} onDone={() => setAddAfter('')} />}
           {nowOpen && (
             <div class="td-now">
               <p class="td-label">{nextStop ? 'Now' : 'Now · last stop today'}</p>

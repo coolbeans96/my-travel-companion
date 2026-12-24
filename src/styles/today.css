@@ -6,7 +6,10 @@
 .td-label { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--red); }
 .nextup.done .td-label { color: var(--mute); }
 .td-now:not(:last-child) { margin: 0 0 14px; padding-bottom: 14px; border-bottom: 1px dashed var(--line); }
-.td-past { margin: 0 0 10px; color: var(--mute); font-weight: 700; }
+.td-past { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; color: var(--mute); font-weight: 700; }
+.td-past .btn { flex: none; }
+.nextup .td-after { margin: 8px 0 14px; }
+.nextup .qstop { margin: 0 0 14px; }
 .td-stay { margin: 2px 0 0; font-size: 18px; font-weight: 800; }
 * + .td-tonight { margin-top: 12px; }
 .td-when { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin: 0 0 6px; font-size: 18px; }
@@ -71,6 +74,7 @@
 
 .toast.withaction { display: flex; align-items: center; gap: 12px; padding: 4px 6px 4px 18px; }
 .toast.withaction button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: #f4f7fb; color: #1d2633; font-weight: 900; cursor: pointer; flex: none; }
+.toast.withaction .x { min-width: 40px; padding: 0; margin-left: -8px; background: none; color: inherit; font-size: 22px; font-weight: 500; }
 
 /* Trip currency chips (settings) */
 .curchips { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -85,6 +89,8 @@
 .late .btnrow { margin-top: 0; }
 .late-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); color: var(--mute); }
 .late-opts > span { flex-basis: 100%; }
+.late-by { flex-basis: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; max-width: 420px; }
+.late .late-by .btn { justify-content: center; padding: 4px 2px; }
 .late-here { flex-basis: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ink); cursor: pointer; }
 .late-here input { flex: none; width: 22px; height: 22px; }
 .late .btn { min-height: 40px; padding: 4px 12px; font-size: 14px; }

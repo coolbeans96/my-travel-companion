@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dayProgress, planDone } from '../src/logic/today';
-import { crossesMidnight, setStopDone, shiftStops, timeMoves, tonightStay, undoMoves } from '../src/logic/stops';
+import { crossesMidnight, isTonightStay, setStopDone, shiftStops, timeMoves, tonightStay, undoMoves } from '../src/logic/stops';
 import { dayViews } from '../src/logic/dayswap';
 import { normalizeTrip } from '../src/model/validate';
 import demo from '../src/model/demo-trip.json';
@@ -115,6 +115,17 @@ describe('tonight’s stay', () => {
     t.bookings = t.bookings.filter((b) => b.kind !== 'Hotel').concat({ ...t.bookings.find((b) => b.kind === 'Hotel')!, dayIds: t.days.slice(0, 4).map((d) => d.id) });
     t.days[3].stay = 'Ana’s flat';
     expect(tonight(t, 3)).toEqual({ name: 'Ana’s flat', target: 'Ana’s flat, Porto' });
+  });
+
+  it('knows a stop is the hotel by name, or by being at the same spot', () => {
+    const stay = { name: 'Example Hotel', target: '38.7100,-9.1400' };
+    const s = (name: string, lat?: number, lng?: number): Stop => ({ ...stop(name, ''), geo: lat === undefined ? null : { lat, lng: lng!, query: '', manual: false } });
+    expect(isTonightStay(s('example hotel '), stay, 'Our hotel')).toBe(true);
+    expect(isTonightStay(s('Our hotel'), stay, 'Our hotel')).toBe(true);
+    expect(isTonightStay(s('Check in', 38.7103, -9.1403), stay, 'Our hotel')).toBe(true);
+    expect(isTonightStay(s('Café', 38.7100, -9.1420), stay, 'Our hotel')).toBe(false);
+    expect(isTonightStay(s('Café'), stay, 'Our hotel')).toBe(false);
+    expect(isTonightStay(s('Café', 38.71, -9.14), { name: 'Flat', target: 'Flat, Porto' }, 'Flat')).toBe(false);
   });
 
   it('is nothing when no stay is set', () => {

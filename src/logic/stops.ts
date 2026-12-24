@@ -196,3 +196,13 @@ export function tonightStay(trip: Trip, view: DayView): { name: string; target: 
   const searchable = !!s.geo || (!!s.mapQuery && !/^https?:/i.test(s.mapQuery));
   return { name, target: searchable ? stopTarget(s) : [name, view.content.base.trim()].filter(Boolean).join(', ') };
 }
+
+/** Whether a stop is tonight's stay: by name (the booking's or the plan's), or within about 100 m of it on the map. */
+export function isTonightStay(stop: Stop, stay: { name: string; target: string }, planName: string): boolean {
+  if (same(stop.name, stay.name) || same(stop.name, planName)) return true;
+  const at = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(stay.target);
+  if (!at || !stop.geo) return false;
+  const north = (stop.geo.lat - +at[1]) * 111_000;
+  const east = (stop.geo.lng - +at[2]) * 111_000 * Math.cos((+at[1] * Math.PI) / 180);
+  return Math.hypot(north, east) < 100;
+}

@@ -604,7 +604,7 @@ test('Today: late for a stop, moving it, and undoing', async ({ page }) => {
   await expect(next.getByRole('button', { name: /^Done/ })).toHaveCount(0);
   await now.getByRole('button', { name: /^Done/ }).click();
   await expect(now).toHaveCount(0);
-  await expect(page.locator('.td-past')).toHaveText('✓ Lisbon Airport, Terminal 1');
+  await expect(page.locator('.td-past')).toContainText('✓ Lisbon Airport, Terminal 1');
   await expect(next.getByRole('button', { name: 'Done: Example Hotel Baixa' })).toBeVisible();
   // Nothing to be late for but what's next.
   await page.getByRole('button', { name: 'Running late?' }).click();
@@ -615,14 +615,15 @@ test('Today: late for a stop, moving it, and undoing', async ({ page }) => {
   await expect(now.getByRole('heading')).toHaveText('Example Hotel Baixa');
   await expect(now.getByRole('link', { name: /^Directions/ })).toHaveAttribute('href', /google\.com\/maps\/dir/);
   await expect(next.getByRole('heading')).toHaveText('Praça do Comércio');
-  await expect(page.getByRole('button', { name: '+15 min' })).toHaveCount(0);
+  await expect(page.getByText('+15m')).toHaveCount(0);
   await page.getByRole('button', { name: 'Running late?' }).click();
   const notYet = page.getByLabel('I’m not at Example Hotel Baixa yet, move it too');
   await expect(notYet).not.toBeChecked();
   await expect(page.getByText('Move the next 3 stops:')).toBeVisible();
   await notYet.check();
   await expect(page.getByText('Move the next 4 stops:')).toBeVisible();
-  await page.getByRole('button', { name: '+15 min' }).click();
+  await expect(page.locator('.late-by .btn')).toHaveText(['+15m', '+30m', '+1hr', '−15m', '−30m']);
+  await page.getByRole('button', { name: '15 minutes later' }).click();
   // It becomes Next again.
   await expect(next.getByRole('heading')).toHaveText('Example Hotel Baixa');
   await expect(next.locator('.td-when')).toContainText('10:35');
@@ -634,11 +635,11 @@ test('Today: late for a stop, moving it, and undoing', async ({ page }) => {
   await expect(notYet).not.toBeChecked();
 
   // Without the tick, only the later stops move.
-  await page.getByRole('button', { name: '+30' }).click();
+  await page.getByRole('button', { name: '30 minutes later' }).click();
   await expect(next.locator('.td-when')).toContainText('12:20');
   await expect(now.locator('.td-when')).toContainText('10:20');
   // Never past midnight: +1 h from 16:20 is fine 7 times, then stops.
-  for (let i = 0; i < 9; i++) await page.getByRole('button', { name: '+1 h' }).click();
+  for (let i = 0; i < 9; i++) await page.getByRole('button', { name: '1 hour later' }).click();
   await expect(page.locator('.toast')).toContainText('past midnight');
   await noSideScroll(page);
   await errs.check();
@@ -731,4 +732,51 @@ test('Today for someone who can only view: no buttons that change the plan', asy
   await page.locator('summary', { hasText: 'Money' }).click();
   await expect(page.getByText('Quick convert')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Add expense' })).toHaveCount(0);
+});
+
+test('Today after ticking a stop off: untick it, add a stop, or go back to the hotel', async ({ page }) => {
+  const errs = watchErrors(page);
+  await demoDayOne(page);
+  const now = page.locator('.td-now');
+  const next = page.locator('.td-next');
+  const past = page.locator('.td-past');
+  const hotel = page.locator('.td-after').getByRole('link', { name: /^Back to hotel/ });
+
+  // The message with Undo can be closed, and the stop stays ticked.
+  await now.getByRole('button', { name: /^Done/ }).click();
+  await expect(page.locator('.toast')).toContainText('ticked off');
+  await page.getByRole('button', { name: 'Close this message' }).click();
+  await expect(page.locator('.toast')).toHaveCount(0);
+  await expect(past).toContainText('Lisbon Airport');
+  // The hotel is next anyway, so no second way there.
+  await expect(hotel).toHaveCount(0);
+
+  // Ticked by accident: untick, long after the message has gone.
+  await past.getByRole('button', { name: /^Untick/ }).click();
+  await expect(now.getByRole('heading')).toHaveText('Lisbon Airport, Terminal 1');
+  await expect(past).toHaveCount(0);
+
+  await at(page, 11, 55);
+  await now.getByRole('button', { name: 'Done: Praça do Comércio' }).click();
+  await expect(hotel).toHaveAttribute('href', /maps\/dir\/\?api=1&destination=38\.\d+%2C-9\.\d+/);
+
+  // Added right after the ticked stop, so it's Next, also without a time.
+  await page.getByRole('button', { name: '+ Add a stop' }).click();
+  await noSideScroll(page);
+  await page.getByLabel('Place', { exact: true }).fill('Corner bakery');
+  await page.getByRole('button', { name: 'Add stop', exact: true }).click();
+  await expect(next.getByRole('heading')).toHaveText('Corner bakery');
+  await expect(page.locator('form.qstop')).toHaveCount(0);
+
+  // After the last stop too, where the hotel is under Tonight.
+  await at(page, 16, 0);
+  await now.getByRole('button', { name: /^Done/ }).click();
+  await expect(page.getByText('Today’s plan is done')).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Back to hotel/ })).toHaveCount(1);
+  await page.getByRole('button', { name: '+ Add a stop' }).click();
+  await page.getByLabel('Place', { exact: true }).fill('Late dessert');
+  await page.getByRole('button', { name: 'Add stop', exact: true }).click();
+  await expect(next.getByRole('heading')).toHaveText('Late dessert');
+  await expect(page.getByText('Today’s plan is done')).toHaveCount(0);
+  await errs.check();
 });

@@ -62,6 +62,13 @@ export function toast(msg: string, action?: { label: string; run: () => void }) 
   notify?.();
 }
 
+function closeToast() {
+  clearTimeout(toastTimer);
+  toastMsg = '';
+  toastAction = null;
+  notify?.();
+}
+
 export function DialogHost() {
   const [, force] = useState(0);
   const ref = useRef<HTMLDialogElement>(null);
@@ -140,15 +147,13 @@ export function DialogHost() {
             type="button"
             onClick={() => {
               const a = toastAction;
-              clearTimeout(toastTimer);
-              toastMsg = '';
-              toastAction = null;
-              notify?.();
+              closeToast();
               a?.run();
             }}
           >
             {toastAction.label}
           </button>
+          <button type="button" class="x" aria-label="Close this message" onClick={closeToast}>×</button>
         </div>
       )}
     </>

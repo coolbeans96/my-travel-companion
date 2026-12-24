@@ -5,6 +5,14 @@ import { parseTime } from '../../logic/today';
 import { saveDay } from '../itinerary/QuickStop';
 import { toast } from '../../ui/dialogs';
 
+const MOVES: [number, string, string][] = [
+  [15, '+15m', '15 minutes later'],
+  [30, '+30m', '30 minutes later'],
+  [60, '+1hr', '1 hour later'],
+  [-15, '−15m', '15 minutes earlier'],
+  [-30, '−30m', '30 minutes earlier'],
+];
+
 /**
  * Move the rest of today's plan later (or earlier) in one tap, with undo,
  * behind one small button. `here` is the stop the clock says you're at, when
@@ -51,10 +59,11 @@ export function RunningLate({ trip, dayId, stops, next, here }: { trip: Trip; da
       {open && canMove && (
         <div id="late-opts" class="late-opts" role="group" aria-label="Move the rest of today’s times">
           <span>Move the next {timed === 1 ? 'stop' : `${timed} stops`}:</span>
-          <button type="button" class="btn" onClick={() => shift(15)}>+15 min</button>
-          <button type="button" class="btn" onClick={() => shift(30)}>+30</button>
-          <button type="button" class="btn" onClick={() => shift(60)}>+1 h</button>
-          <button type="button" class="btn" onClick={() => shift(-15)} aria-label="15 minutes earlier">−15</button>
+          <div class="late-by">
+            {MOVES.map(([delta, label, spoken]) => (
+              <button key={delta} type="button" class="btn" aria-label={spoken} onClick={() => shift(delta)}>{label}</button>
+            ))}
+          </div>
           {hereStop && (
             <label class="late-here">
               <input type="checkbox" checked={include} onChange={(e) => setNotAt(e.currentTarget.checked ? hereStop.id : '')} />
