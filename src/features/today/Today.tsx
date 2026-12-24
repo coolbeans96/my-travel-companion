@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Stop, Trip } from '../../model/schema';
+import type { Leg, Stop, Trip } from '../../model/schema';
 import { fmtDate } from '../../model/util';
 import { tripHref } from '../../router';
 import { dirUrl, shoppingNear, stopTarget, stopUrl } from '../../logic/itinerary';
 import { bookingsOn, dayProgress, fmtClock, fmtDur, fmtUntil, legLeaveBy, nowMinutes, planDone, tripPhase } from '../../logic/today';
 import { Converter, TodayBooking, TomorrowWeather, WeatherBox } from './Extras';
 import { RunningLate } from './RunningLate';
-import { StopForm, TimeButton, saveDay } from '../itinerary/QuickStop';
-import { isTonightStay, setStopDone, tonightStay } from '../../logic/stops';
+import { StopForm, TimeButton, saveDay, saveLeg } from '../itinerary/QuickStop';
+import { blankLeg, isTonightStay, setStopDone, tonightStay } from '../../logic/stops';
 import { isReadOnly } from '../../sync/state';
-import { toast } from '../../ui/dialogs';
 import { isDemo, startDemoNow } from '../trips/actions';
 import { packProgress } from '../../logic/packing';
 import type { DayView } from '../../logic/dayswap';
 import { directionsTo } from '../../ui/map/types';
+import { LegPicker, LegSummary } from '../itinerary/LegPicker';
+import { KINDS, legKind } from '../../logic/transport';
 import { Checklist } from '../itinerary/Overview';
 import { Fold } from '../../ui/Fold';
 import { DayMap, NearbyPlacesList, NearbyShoppingList, hasNearbyPlaces, nearbyCount } from '../itinerary/DayPage';
@@ -56,7 +57,7 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
   const bookings = bookingsOn(trip, view.slot);
   const nextStop = p.next >= 0 ? d.stops[p.next] : null;
   const nowStop = p.current >= 0 ? d.stops[p.current] : null;
-  const leg = p.current >= 0 && nextStop ? d.legs[p.current] : null;
+  const leg = p.current >= 0 && nextStop ? d.legs[p.current] : undefined;
   const leave = leg && nextStop ? legLeaveBy(leg.mode, leg.duration, nextStop.time, nowStop?.time) : null;
   // View-only members can't change the plan, so they don't get the buttons that do.
   const canEdit = !isReadOnly(trip.id);
@@ -106,7 +107,7 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
             <>
               <div class="td-past">
                 {canEdit ? <DoneTick key={nowStop.id} trip={trip} dayId={d.id} stop={nowStop} /> : <span aria-hidden="true">✓</span>}
-                <span>{nowStop.name}</span>
+                <StopName stop={nowStop} />
               </div>
               <div class="btnrow td-after">
                 {canEdit && !addAfter && <button type="button" class="btn" onClick={() => setAddAfter(nowStop.id)}>+ Add a stop</button>}
@@ -123,13 +124,12 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
               <p class="td-label">{nextStop ? 'Now' : 'Now · last stop today'}</p>
               <div class="st-row">
                 {canEdit && <DoneTick key={nowStop.id} trip={trip} dayId={d.id} stop={nowStop} />}
-                <h3>{nowStop.name}</h3>
+                <h3><StopName stop={nowStop} /></h3>
               </div>
               <p class="td-when"><StopTime trip={trip} dayId={d.id} stop={nowStop} canEdit={canEdit} /></p>
               {nowStop.notes && <p class="td-notes">{nowStop.notes}</p>}
               <div class="btnrow">
                 <a class="btn" href={directionsHref(nowStop)} aria-label={`Directions to ${nowStop.name}`} {...ext}>Directions</a>
-                <a class="btn" href={stopUrl(nowStop)} {...ext}>Google Maps</a>
               </div>
             </div>
           )}
@@ -139,14 +139,14 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
               <div class="st-row">
                 {/* One box to tick at a time: on Now until it's ticked off, then here. */}
                 {canEdit && !nowOpen && <DoneTick key={nextStop.id} trip={trip} dayId={d.id} stop={nextStop} />}
-                <h3>{nextStop.name}</h3>
+                <h3><StopName stop={nextStop} /></h3>
               </div>
               <p class="td-when">
                 <StopTime trip={trip} dayId={d.id} stop={nextStop} canEdit={canEdit} />
                 {p.minutesUntil !== null && <span>{fmtUntil(p.minutesUntil)}</span>}
               </p>
-              {leg && (leg.mode || leg.duration) && (
-                <p class="td-leg">{[leg.mode, fmtDur(leg.duration)].filter(Boolean).join(' · ')}{leg.how[0] ? ` — ${leg.how[0]}` : ''}</p>
+              {nowStop && (
+                <HowToGetThere key={nowStop.id + '>' + nextStop.id} from={nowStop} to={nextStop} leg={leg} onChange={canEdit ? (x) => saveLeg(trip.id, d.id, p.current, x) : undefined} />
               )}
               {leave !== null && (
                 <p class="td-leave">Leave by {fmtClock(leave)}{leave > nowMin ? ` · ${fmtUntil(leave - nowMin)}` : ' · now'}</p>
@@ -156,7 +156,6 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
                 <a class="primary btnlink" href={nowStop && leg?.travelMode ? dirUrl(stopTarget(nowStop), stopTarget(nextStop), leg.travelMode) : directionsHref(nextStop)} aria-label={`Directions to ${nextStop.name}`} {...ext}>
                   Directions
                 </a>
-                <a class="btn" href={stopUrl(nextStop)} {...ext}>Google Maps</a>
               </div>
             </div>
           )}
@@ -199,6 +198,36 @@ function StopTime({ trip, dayId, stop, canEdit }: { trip: Trip; dayId: string; s
   return canEdit ? <TimeButton key={stop.id} trip={trip} dayId={dayId} stop={stop} /> : stop.time ? <b>{stop.time}</b> : null;
 }
 
+/** The name opens the place in Google Maps, as on the day's page. */
+const StopName = ({ stop }: { stop: Stop }) => <a class="td-name" href={stopUrl(stop)} {...ext}>{stop.name}</a>;
+
+/** The way chosen to the next stop, with a tap to choose another (view-only members just see it). */
+function HowToGetThere({ from, to, leg, onChange }: { from: Stop; to: Stop; leg: Leg | undefined; onChange?: (leg: Leg) => void }) {
+  const [open, setOpen] = useState(false);
+  if (open && onChange) return <LegPicker from={from} to={to} leg={leg ?? blankLeg()} onChange={onChange} onClose={() => setOpen(false)} />;
+  const kind = leg && legKind(leg);
+  const mode = leg?.mode || (kind ? KINDS[kind].label : '');
+  const chosen = !!(mode || leg?.duration);
+  const way = chosen && (
+    <>
+      {kind && <span aria-hidden="true">{KINDS[kind].icon}</span>}
+      {mode && <b>{mode}</b>}
+      {leg?.duration && <span>{fmtDur(leg.duration)}</span>}
+    </>
+  );
+  return (
+    <div class="td-leg">
+      {onChange ? (
+        <button type="button" class="lp-open" onClick={() => setOpen(true)} aria-label={chosen ? `${[mode, leg?.duration].filter(Boolean).join(', ')}: change how you get to ${to.name}` : `Ways to get to ${to.name}`}>
+          {way ? <>{way}<span class="lp-label">· Change</span></> : <LegSummary from={from} to={to} leg={leg} />}
+          <span class="lp-more" aria-hidden="true">›</span>
+        </button>
+      ) : way && <p class="td-way">{way}</p>}
+      {leg?.how[0] && <p>{leg.how[0]}</p>}
+    </div>
+  );
+}
+
 /** The same tick box as on the day's page. Key it by stop, so a tick never carries over to the next one. */
 function DoneTick({ trip, dayId, stop }: { trip: Trip; dayId: string; stop: Stop }) {
   const set = (done: boolean) => saveDay(trip.id, dayId, (x) => setStopDone(x, stop.id, done));
@@ -209,11 +238,7 @@ function DoneTick({ trip, dayId, stop }: { trip: Trip; dayId: string; stop: Stop
         class="st-tick"
         checked={!!stop.done}
         aria-label={`Done: ${stop.name}`}
-        onChange={async (e) => {
-          const done = e.currentTarget.checked;
-          await set(done);
-          if (done) toast(`${stop.name} ticked off`, { label: 'Undo', run: () => void set(false) });
-        }}
+        onChange={(e) => set(e.currentTarget.checked)}
       />
     </label>
   );
@@ -227,7 +252,7 @@ function Later({ stops, from }: { stops: Stop[]; from: number }) {
       <summary>Later today ({rest.length})</summary>
       <ol>
         {rest.map((s) => (
-          <li key={s.id}>{s.time && <time>{s.time}</time>} {s.name}</li>
+          <li key={s.id}>{s.time && <time>{s.time}</time>} <StopName stop={s} /></li>
         ))}
       </ol>
     </details>

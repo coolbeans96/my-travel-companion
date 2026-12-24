@@ -1,6 +1,6 @@
 import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { StopForm, TimeButton, saveDay } from './QuickStop';
+import { StopForm, TimeButton, saveDay, saveLeg } from './QuickStop';
 import { WeatherBox } from '../today/Extras';
 import { fmtClock, fmtDur, legLeaveBy } from '../../logic/today';
 import { TripMap } from '../../ui/map/TripMap';
@@ -8,7 +8,7 @@ import { directionsTo, type MapPoint } from '../../ui/map/types';
 import { CAT_COLOR, placePoint } from '../places/Places';
 import { locateDay, needsLookup, offerStopPins, pinStop } from './locate';
 import { AddPinButton } from '../../ui/pins';
-import type { Day, Leg, PlaceCategory, Trip } from '../../model/schema';
+import type { Day, PlaceCategory, Trip } from '../../model/schema';
 import { LegPicker, LegSummary } from './LegPicker';
 import { KINDS, legKind } from '../../logic/transport';
 import { blankLeg, setStopDone } from '../../logic/stops';
@@ -59,15 +59,6 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
     // Ticking folds the stop, unticking opens it again. After saving, so the tick doesn't flicker.
     setUnfolded(({ [stopId]: _, ...rest }) => rest);
   };
-
-  /** Save the journey from stop k to stop k+1. */
-  const saveLeg = (k: number, leg: Leg) =>
-    updateTrip(trip.id, (t) => {
-      const day = t.days.find((x) => x.id === d.id);
-      if (!day) return;
-      while (day.legs.length <= k) day.legs.push(blankLeg());
-      day.legs[k] = leg;
-    });
 
   // Flights and trains sit among the stops by departure time: after the last stop that starts before it.
   // Bookings belong to dates, so use the date's own day id, not the moved plan.
@@ -182,7 +173,7 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                             </>
                           ) : null
                         ) : legOpen === k ? (
-                          <LegPicker from={s} to={next} leg={l ?? blankLeg()} onChange={(x) => saveLeg(k, x)} onClose={() => setLegOpen(null)} />
+                          <LegPicker from={s} to={next} leg={l ?? blankLeg()} onChange={(x) => saveLeg(trip.id, d.id, k, x)} onClose={() => setLegOpen(null)} />
                         ) : l && (l.mode || l.duration || l.how.length || l.travelMode) ? (
                           <>
                             {legKind(l) && <span aria-hidden="true">{KINDS[legKind(l) || 'walk'].icon}</span>}

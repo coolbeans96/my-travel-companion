@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Day, Place, PlaceCategory, Stop, Trip } from '../../model/schema';
+import type { Day, Leg, Place, PlaceCategory, Stop, Trip } from '../../model/schema';
 import { newId } from '../../model/util';
 import { CATEGORY_LABEL, areaName } from '../../logic/itinerary';
 import { SHOP_LIST } from '../../logic/shopping';
 import { CAT_EMOJI } from '../places/Places';
 import { updateTrip } from '../../db/trips';
-import { addStop, dayEnds, endsAtHotel, hotelStop, removeStop, reorderStop, updateStop, type StopPatch } from '../../logic/stops';
-import { coordsFromText, readMapText } from '../../logic/places';
+import { addStop, blankLeg, dayEnds, endsAtHotel, hotelStop, removeStop, reorderStop, updateStop, type StopPatch } from '../../logic/stops';
+import { coordsFromText, matchPlaces, readMapText } from '../../logic/places';
 import { fmtClock, parseTime } from '../../logic/today';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { locateAndOffer, needsLookup, stopQuery } from './locate';
@@ -20,6 +20,15 @@ export async function saveDay(tripId: string, dayId: string, fn: (d: Day) => Day
   });
   if (after?.stops.some(needsLookup)) locateAndOffer(tripId, dayId);
 }
+
+/** Save the journey from stop k to stop k+1. */
+export const saveLeg = (tripId: string, dayId: string, k: number, leg: Leg) =>
+  updateTrip(tripId, (t) => {
+    const day = t.days.find((x) => x.id === dayId);
+    if (!day) return;
+    while (day.legs.length <= k) day.legs.push(blankLeg());
+    day.legs[k] = leg;
+  });
 
 /**
  * The stop's time, editable in place. Clock times (and no time yet) are a
@@ -228,6 +237,10 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
     setPicked(p);
     if (p) setF((old) => ({ ...old, name: p.name, mapQuery: p.url, notes: old.notes || (p.list === SHOP_LIST ? '' : p.note) }));
   };
+  // A new stop's name finds saved places as you type, until one is picked.
+  const matches = stop || !day || f.name === picked?.name
+    ? []
+    : matchPlaces(placesByType(trip, day.areaIds).flatMap((g) => g.places).sort((a, b) => Number(b.near) - Number(a.near)).map((x) => x.place), f.name);
   const bind = (k: keyof typeof f) => ({
     id: `qs-${k}-${id}`,
     value: f[k],
@@ -315,9 +328,21 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
         </div>
         <div class="field">
           <label for={`qs-name-${id}`}>Place</label>
-          <input type="text" ref={first} placeholder="e.g. Belém Tower" {...bind('name')} />
+          <input type="text" ref={first} autoComplete="off" placeholder={!stop && trip.places.length ? 'Type to search' : 'e.g. Belém Tower'} {...bind('name')} />
         </div>
       </div>
+      {matches.length > 0 && (
+        <ul class="qs-matches" aria-label="Your saved places">
+          {matches.map((p) => (
+            <li key={p.id}>
+              <button type="button" onClick={() => pickPlace(p.id)}>
+                <span aria-hidden="true">{CAT_EMOJI[p.category]}</span> <b>{p.name}</b>
+                {p.areaId && <small>{areaName(trip, p.areaId)}</small>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div class="field">
         <label for={`qs-mapQuery-${id}`}>Google Maps search or link (optional)</label>
         <input type="text" placeholder="Leave empty to search for the place name" {...bind('mapQuery')} />

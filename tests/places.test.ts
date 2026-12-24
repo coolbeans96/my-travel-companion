@@ -7,6 +7,7 @@ import {
   guessCategory,
   km,
   matchArea,
+  matchPlaces,
   parsePlacesText,
   PlacesFileError,
   rematchAreas,
@@ -15,6 +16,22 @@ import {
 import { normalizeTrip } from '../src/model/validate';
 import demo from '../src/model/demo-trip.json';
 import type { Area } from '../src/model/schema';
+
+describe('finding a saved place by typing', () => {
+  const list = ['Old Café', 'Jerónimos Monastery', 'Café Central', 'Cafeteria', 'MAAT museum'].map((name) => ({ name }));
+  const names = (q: string, max?: number) => matchPlaces(list, q, max).map((p) => p.name);
+  it('ignores accents and capitals, and puts names that start with it first', () => {
+    expect(names('jeronimos')).toEqual(['Jerónimos Monastery']);
+    expect(names('CAFE')).toEqual(['Café Central', 'Cafeteria', 'Old Café']);
+    expect(names('café', 2)).toEqual(['Café Central', 'Cafeteria']);
+    expect(names('monast')).toEqual(['Jerónimos Monastery']);
+  });
+  it('waits for two letters', () => {
+    expect(names('c')).toEqual([]);
+    expect(names('  ')).toEqual([]);
+    expect(names('zzz')).toEqual([]);
+  });
+});
 
 describe('coordinates from links', () => {
   it('reads full Google Maps links and plain "lat, lng"', () => {

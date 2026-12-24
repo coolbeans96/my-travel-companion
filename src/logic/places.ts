@@ -277,6 +277,16 @@ export function parsePlacesText(fileName: string, text: string): RawPlace[] {
 
 const FOOD = /restaurant|food|eat|ramen|sushi|udon|soba|izakaya|yakitori|curry|cafe|café|coffee|kaffee|bakery|patisserie|pastelaria|tasca|bistro|brasserie|pizza|burger|bar\b|pub\b|beer|wine|tea\b|dessert|ice cream|gelato|noodle|dumpling|bbq|grill|diner|kitchen|食堂|ラーメン|寿司|カフェ|居酒屋|レストラン|喫茶/i;
 const SHOP = /shop|store|market|mall|outlet|boutique|souvenir|department|don quijote|uniqlo|daiso|loft|tokyu hands|muji|pharmacy|drugstore|supermarket|bookstore|ショップ|店|市場|ドラッグ/i;
+const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Saved places matching what's typed, accents or not ("jeronimos"): names that start with it first, then the given order. */
+export function matchPlaces<T extends { name: string }>(places: T[], text: string, max = 5): T[] {
+  const q = plain(text);
+  if (q.length < 2) return [];
+  const at = places.map((p) => ({ p, i: plain(p.name).indexOf(q) })).filter((x) => x.i >= 0);
+  return [...at.filter((x) => x.i === 0), ...at.filter((x) => x.i > 0)].slice(0, max).map((x) => x.p);
+}
+
 const STAY = /hotel|hostel|inn\b|ryokan|resort|lodge|guest ?house|apartment|airbnb|airport|station|terminal|bus stop|ホテル|旅館|空港|駅/i;
 
 function catFromTags(tags: string): PlaceCategory | '' {

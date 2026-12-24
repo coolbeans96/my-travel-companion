@@ -728,7 +728,8 @@ test('Today for someone who can only view: no buttons that change the plan', asy
   await expect(page.locator('.td-now').getByRole('link', { name: /^Directions/ })).toBeVisible();
   await expect(page.locator('.nextup').getByRole('button', { name: 'Running late?' })).toHaveCount(0);
   await expect(page.locator('.nextup').getByRole('checkbox')).toHaveCount(0);
-  await expect(page.locator('.nextup .twrap, .nextup .tbtn')).toHaveCount(0);
+  await expect(page.locator('.nextup .twrap, .nextup .tbtn, .nextup .lp-open')).toHaveCount(0);
+  await expect(page.locator('.td-way')).toBeVisible();
   await expect(page.locator('.td-now .td-when')).toHaveText('09:00');
   await page.locator('summary', { hasText: 'Money' }).click();
   await expect(page.getByText('Quick convert')).toBeVisible();
@@ -743,18 +744,16 @@ test('Today after ticking a stop off: untick it, add a stop, or go back to the h
   const past = page.locator('.td-past');
   const hotel = page.locator('.td-after').getByRole('link', { name: /^Back to hotel/ });
 
-  // The message with Undo can be closed, and the stop stays ticked.
+  // Ticking shows no message: the box itself unticks it.
   await now.getByRole('checkbox', { name: /^Done/ }).click();
-  await expect(page.locator('.toast')).toContainText('ticked off');
-  await page.getByRole('button', { name: 'Close this message' }).click();
-  await expect(page.locator('.toast')).toHaveCount(0);
   await expect(past).toContainText('Lisbon Airport');
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   // The tick doesn't carry over to the next stop.
   await expect(next.getByRole('checkbox')).not.toBeChecked();
   // The hotel is next anyway, so no second way there.
   await expect(hotel).toHaveCount(0);
 
-  // Ticked by accident: untick, long after the message has gone.
+  // Ticked by accident: untick.
   await expect(past.getByRole('checkbox')).toBeChecked();
   await past.getByRole('checkbox').click();
   await expect(now.getByRole('heading')).toHaveText('Lisbon Airport, Terminal 1');
@@ -782,5 +781,59 @@ test('Today after ticking a stop off: untick it, add a stop, or go back to the h
   await page.getByRole('button', { name: 'Add stop', exact: true }).click();
   await expect(next.getByRole('heading')).toHaveText('Late dessert');
   await expect(page.getByText('Today’s plan is done')).toHaveCount(0);
+  await errs.check();
+});
+
+test('Today: names open Google Maps, and the way to the next stop shows and can be changed', async ({ page }) => {
+  const errs = watchErrors(page);
+  await demoDayOne(page);
+  await at(page, 11, 55);
+  const next = page.locator('.td-next');
+  for (const [where, name] of [['.td-now', 'Praça do Comércio'], ['.td-next', 'Chiado']]) {
+    await expect(page.locator(where).getByRole('heading').getByRole('link', { name })).toHaveAttribute('href', /google\.com\/maps\/search/);
+  }
+  await expect(page.locator('.nextup').getByRole('link', { name: 'Google Maps' })).toHaveCount(0);
+
+  await expect(next.locator('.lp-open')).toContainText('Walk');
+  await expect(next.getByRole('link', { name: 'Directions to Chiado' })).toHaveAttribute('href', /travelmode=walking/);
+  await next.locator('.lp-open').click();
+  await noSideScroll(page);
+  await next.locator('.legpick li', { hasText: 'Taxi' }).getByRole('button', { name: 'Choose' }).click();
+  await next.locator('.legpick').getByRole('button', { name: 'Done' }).click();
+  await expect(next.locator('.lp-open')).toContainText('Taxi');
+  await expect(next.getByRole('link', { name: 'Directions to Chiado' })).toHaveAttribute('href', /travelmode=driving/);
+  // The same choice on the Full day page.
+  await page.getByRole('link', { name: 'Full day' }).click();
+  await expect(page.locator('.leg', { has: page.locator('b', { hasText: 'Taxi' }) })).toHaveCount(1);
+  await errs.check();
+});
+
+test('adding a stop: type to find a saved place; messages with Undo can be closed', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'itinerary/1');
+  await page.getByRole('button', { name: '+ Add a stop' }).click();
+  const form = page.locator('form.qstop');
+  const matches = form.locator('.qs-matches');
+  await expect(form.getByLabel('From your places')).toBeVisible();
+  await expect(matches).toHaveCount(0);
+  await form.getByLabel('Place', { exact: true }).fill('majestic cafe');
+  await matches.getByRole('button', { name: /Majestic Café/ }).click();
+  await expect(form.getByLabel('Place', { exact: true })).toHaveValue('Majestic Café');
+  await expect(form.getByLabel('From your places')).not.toHaveValue('');
+  await expect(matches).toHaveCount(0);
+  await noSideScroll(page);
+  await form.getByRole('button', { name: 'Add stop', exact: true }).click();
+  const added = page.locator('li.stop', { hasText: 'Majestic Café' });
+  // It brought its pin along.
+  await expect(added.getByRole('link', { name: 'Directions' })).toBeVisible();
+
+  await added.getByRole('button', { name: 'Edit Majestic Café' }).click();
+  await form.getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('button', { name: 'Remove stop' }).click();
+  await expect(page.locator('.toast')).toContainText('Stop removed');
+  await page.getByRole('button', { name: 'Close this message' }).click();
+  await expect(page.locator('.toast')).toHaveCount(0);
+  await expect(added).toHaveCount(0);
   await errs.check();
 });
