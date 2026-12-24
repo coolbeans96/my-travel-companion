@@ -6,8 +6,8 @@
 .td-label { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--red); }
 .nextup.done .td-label { color: var(--mute); }
 .td-now:not(:last-child) { margin: 0 0 14px; padding-bottom: 14px; border-bottom: 1px dashed var(--line); }
-.td-past { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; color: var(--mute); font-weight: 700; }
-.td-past .btn { flex: none; }
+.td-past { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--mute); font-weight: 700; }
+.nextup .st-row .hit { margin-top: -5px; }
 .nextup .td-after { margin: 8px 0 14px; }
 .nextup .qstop { margin: 0 0 14px; }
 .td-stay { margin: 2px 0 0; font-size: 18px; font-weight: 800; }

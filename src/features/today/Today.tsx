@@ -105,10 +105,8 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
           {nowStop && !nowOpen && (
             <>
               <div class="td-past">
-                <span>✓ {nowStop.name}</span>
-                {canEdit && (
-                  <button type="button" class="btn" aria-label={`Untick ${nowStop.name}`} onClick={() => saveDay(trip.id, d.id, (x) => setStopDone(x, nowStop.id, false))}>Untick</button>
-                )}
+                {canEdit ? <DoneTick key={nowStop.id} trip={trip} dayId={d.id} stop={nowStop} /> : <span aria-hidden="true">✓</span>}
+                <span>{nowStop.name}</span>
               </div>
               <div class="btnrow td-after">
                 {canEdit && !addAfter && <button type="button" class="btn" onClick={() => setAddAfter(nowStop.id)}>+ Add a stop</button>}
@@ -123,20 +121,26 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
           {nowOpen && (
             <div class="td-now">
               <p class="td-label">{nextStop ? 'Now' : 'Now · last stop today'}</p>
-              <h3>{nowStop.name}</h3>
+              <div class="st-row">
+                {canEdit && <DoneTick key={nowStop.id} trip={trip} dayId={d.id} stop={nowStop} />}
+                <h3>{nowStop.name}</h3>
+              </div>
               <p class="td-when"><StopTime trip={trip} dayId={d.id} stop={nowStop} canEdit={canEdit} /></p>
               {nowStop.notes && <p class="td-notes">{nowStop.notes}</p>}
               <div class="btnrow">
                 <a class="btn" href={directionsHref(nowStop)} aria-label={`Directions to ${nowStop.name}`} {...ext}>Directions</a>
                 <a class="btn" href={stopUrl(nowStop)} {...ext}>Google Maps</a>
-                {canEdit && <DoneButton trip={trip} dayId={d.id} stop={nowStop} />}
               </div>
             </div>
           )}
           {nextStop && (
             <div class="td-next">
               <p class="td-label">{nowStop ? 'Next' : 'First stop'}</p>
-              <h3>{nextStop.name}</h3>
+              <div class="st-row">
+                {/* One box to tick at a time: on Now until it's ticked off, then here. */}
+                {canEdit && !nowOpen && <DoneTick key={nextStop.id} trip={trip} dayId={d.id} stop={nextStop} />}
+                <h3>{nextStop.name}</h3>
+              </div>
               <p class="td-when">
                 <StopTime trip={trip} dayId={d.id} stop={nextStop} canEdit={canEdit} />
                 {p.minutesUntil !== null && <span>{fmtUntil(p.minutesUntil)}</span>}
@@ -153,8 +157,6 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
                   Directions
                 </a>
                 <a class="btn" href={stopUrl(nextStop)} {...ext}>Google Maps</a>
-                {/* One Done button at a time: on Now until it's ticked off, then here. */}
-                {canEdit && !nowOpen && <DoneButton trip={trip} dayId={d.id} stop={nextStop} />}
               </div>
             </div>
           )}
@@ -197,20 +199,23 @@ function StopTime({ trip, dayId, stop, canEdit }: { trip: Trip; dayId: string; s
   return canEdit ? <TimeButton key={stop.id} trip={trip} dayId={dayId} stop={stop} /> : stop.time ? <b>{stop.time}</b> : null;
 }
 
-function DoneButton({ trip, dayId, stop }: { trip: Trip; dayId: string; stop: Stop }) {
+/** The same tick box as on the day's page. Key it by stop, so a tick never carries over to the next one. */
+function DoneTick({ trip, dayId, stop }: { trip: Trip; dayId: string; stop: Stop }) {
   const set = (done: boolean) => saveDay(trip.id, dayId, (x) => setStopDone(x, stop.id, done));
   return (
-    <button
-      type="button"
-      class="btn"
-      aria-label={`Done: ${stop.name}`}
-      onClick={async () => {
-        await set(true);
-        toast(`${stop.name} ticked off`, { label: 'Undo', run: () => void set(false) });
-      }}
-    >
-      ✓ Done
-    </button>
+    <label class="hit">
+      <input
+        type="checkbox"
+        class="st-tick"
+        checked={!!stop.done}
+        aria-label={`Done: ${stop.name}`}
+        onChange={async (e) => {
+          const done = e.currentTarget.checked;
+          await set(done);
+          if (done) toast(`${stop.name} ticked off`, { label: 'Undo', run: () => void set(false) });
+        }}
+      />
+    </label>
   );
 }
 
