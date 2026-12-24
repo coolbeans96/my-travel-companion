@@ -47,9 +47,35 @@ test('add an expense', async ({ page }) => {
   await page.goto('./' + T + 'expenses');
   await page.getByRole('button', { name: 'Add expense' }).first().click();
   await page.getByLabel('Amount', { exact: true }).fill('12.50');
-  await page.getByLabel('What for').fill('Test lunch');
+  // The category comes first; "What for" is only there for older expenses.
+  await expect(page.getByLabel('What for')).toHaveCount(0);
+  await page.getByRole('group', { name: 'Category' }).getByRole('button', { name: /Food/ }).click();
+  await page.getByLabel('Note', { exact: true }).fill('Test lunch');
   await page.getByRole('button', { name: 'Add expense' }).last().click();
-  await expect(page.getByText('Test lunch')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Edit Test lunch/ })).toBeVisible();
+
+  // Without a note, the category names it.
+  await page.getByRole('button', { name: 'Add expense' }).first().click();
+  await page.getByLabel('Amount', { exact: true }).fill('8');
+  await page.getByRole('group', { name: 'Category' }).getByRole('button', { name: /Food/ }).click();
+  await page.getByRole('button', { name: 'Add expense' }).last().click();
+  await expect(page.getByRole('button', { name: /^Edit Food/ })).toBeVisible();
+  await noSideScroll(page);
+  await errs.check();
+});
+
+test('an older expense keeps its What for and business when edited', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'expenses');
+  const row = page.getByRole('button', { name: /^Edit Metro cards/ });
+  await expect(row).toContainText('Metro Lisboa');
+  await row.click();
+  await expect(page.getByLabel('What for')).toHaveValue('Metro cards');
+  await expect(page.getByLabel('Note', { exact: true })).toHaveValue('Metro Lisboa');
+  await page.getByLabel('Note', { exact: true }).fill('Metro Lisboa, two cards');
+  await page.getByRole('button', { name: /^Save/ }).last().click();
+  await expect(row).toContainText('Metro Lisboa, two cards');
   await errs.check();
 });
 

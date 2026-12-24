@@ -185,7 +185,7 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
 
   const remove = async () => {
     if (!expense) return;
-    const ok = await confirmDialog('Delete this expense?', <p>“{expense.what || 'Expense'}”, {fmtMoney(expense.amount, expense.currency)}, will be removed and the balances recalculated.</p>, 'Delete expense', true);
+    const ok = await confirmDialog('Delete this expense?', <p>“{expense.what || expense.business || cats.find((c) => c.id === expense.category)?.name || 'Expense'}”, {fmtMoney(expense.amount, expense.currency)}, will be removed and the balances recalculated.</p>, 'Delete expense', true);
     if (!ok) return;
     await updateTrip(trip.id, (t) => {
       t.expenses = t.expenses.filter((x) => x.id !== expense.id);
@@ -243,17 +243,6 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
         </div>
       )}
 
-      <div class="field">
-        <label for="ex-what">What for</label>
-        <input id="ex-what" type="text" placeholder="e.g. Lunch, metro card top-up" value={what} onInput={(e) => setWhat(e.currentTarget.value)} />
-      </div>
-
-      <div class="field">
-        <label for="ex-biz">Business</label>
-        <input id="ex-biz" type="text" list="ex-bizs" placeholder="e.g. Time Out Market, CP trains" value={business} onInput={(e) => setBusiness(e.currentTarget.value)} />
-        <datalist id="ex-bizs">{businesses.map((b) => <option key={b} value={b} />)}</datalist>
-      </div>
-
       <fieldset>
         <legend>Category</legend>
         <div class="chips" role="group" aria-label="Category">
@@ -300,6 +289,20 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
           </div>
         )}
       </fieldset>
+
+      {/* Older expenses have a "What for": it stays editable there. New ones use the category and a note. */}
+      {expense?.what && (
+        <div class="field">
+          <label for="ex-what">What for</label>
+          <input id="ex-what" type="text" value={what} onInput={(e) => setWhat(e.currentTarget.value)} />
+        </div>
+      )}
+
+      <div class="field">
+        <label for="ex-biz">Note</label>
+        <input id="ex-biz" type="text" list="ex-bizs" maxLength={80} placeholder="e.g. Time Out Market, metro cards" value={business} onInput={(e) => setBusiness(e.currentTarget.value)} />
+        <datalist id="ex-bizs">{businesses.map((b) => <option key={b} value={b} />)}</datalist>
+      </div>
 
       <fieldset>
         <legend>Payment method</legend>

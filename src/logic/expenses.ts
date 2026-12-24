@@ -321,7 +321,7 @@ export function rateLines(trip: Trip): string[] {
     const r = rateFor(trip, e);
     if (!r) continue;
     const own = e.rate && e.rate.base === trip.baseCurrency;
-    seen.add(`1 ${trip.baseCurrency} = ${fmtRate(r)} ${e.currency} (cash${own ? `, ${e.what || 'one payment'}` : ''})`);
+    seen.add(`1 ${trip.baseCurrency} = ${fmtRate(r)} ${e.currency} (cash${own ? `, ${e.what || e.business || 'one payment'}` : ''})`);
   }
   return [...seen];
 }
@@ -338,7 +338,7 @@ export function expensesCsv(trip: Trip): string {
   const base = trip.baseCurrency;
   const bd = minorDigits(base);
   const head = [
-    'Date', 'What for', 'Business', 'Category', 'Currency', 'Amount', 'Method', `Rate (1 ${base} =)`, `Amount ${base}`, 'Paid by',
+    'Date', 'What for', 'Note', 'Category', 'Currency', 'Amount', 'Method', `Rate (1 ${base} =)`, `Amount ${base}`, 'Paid by',
     ...trip.travellers.map((t) => `${t.name} share ${base}`), 'Receipts',
   ];
   const rows = sortExpenses(trip.expenses).map((e) => {

@@ -251,6 +251,7 @@ export interface PackingIdeaGroup {
 export interface Expense {
   id: Id;
   date: IsoDate | '';
+  /** Older expenses only; new ones go by their note or category. */
   what: string;
   currency: string;
   amount: number;
@@ -259,7 +260,7 @@ export interface Expense {
   shares: Record<Id, number>;
   receiptIds: Id[];
   createdAt: number;
-  /** Shop, restaurant or company paid. */
+  /** Shown as "Note": the shop paid, or anything else worth noting. */
   business: string;
   /** An ExpenseCategory id, or '' for none. */
   category: string;

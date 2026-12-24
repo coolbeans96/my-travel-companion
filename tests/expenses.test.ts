@@ -210,7 +210,7 @@ describe('CSV', () => {
     const csv = expensesCsv(t);
     const lines = csv.trim().split('\r\n');
     expect(lines[0]).toBe(
-      'Date,What for,Business,Category,Currency,Amount,Method,Rate (1 BND =),Amount BND,Paid by,Ana share BND,Ben share BND,Receipts',
+      'Date,What for,Note,Category,Currency,Amount,Method,Rate (1 BND =),Amount BND,Paid by,Ana share BND,Ben share BND,Receipts',
     );
     expect(csv).toContain('"Lunch, ""bifana""",Tasca,Food & Drink,BND,10.00,card,1,10.00,Ana,5.00,5.00,0');
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
