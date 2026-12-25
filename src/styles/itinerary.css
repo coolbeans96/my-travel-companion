@@ -141,7 +141,7 @@ th { font-size: 14px; color: var(--mute); font-weight: 700; }
 .editor legend { font-weight: 900; padding: 0 6px; }
 .ed-stop { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; background: var(--card); }
 .ed-stop .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
-.ed-stop .head b { font-size: 15px; }
+.ed-title { margin: -12px -12px 4px; padding: 12px 12px 8px; border-radius: 12px 12px 0 0; background: var(--card); font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-leg { margin: -2px 0 10px 18px; border-left: 3px dashed var(--line); padding: 6px 0 6px 16px; }
 .ed-leg > .lp-open { width: 100%; margin-bottom: 4px; }
 .ed-leg summary { cursor: pointer; color: var(--blue2); font-weight: 700; min-height: 40px; display: flex; align-items: center; }

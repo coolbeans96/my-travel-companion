@@ -911,3 +911,26 @@ test('a stop’s time is picked, and a typed range stays until another is picked
   await expect(form.locator('.tp-shown')).toHaveText('15:10');
   await errs.check();
 });
+
+test('Edit day shows which stop you are editing, also further down the stop', async ({ page }) => {
+  const errs = watchErrors(page);
+  await addDemo(page);
+  await page.goto('./' + T + 'itinerary/1');
+  await page.getByRole('button', { name: 'Edit day' }).first().click();
+  const card = page.locator('.ed-stop').nth(2);
+  const title = card.locator('.ed-title');
+  await expect(title).toHaveText('3. Praça do Comércio');
+  // Scroll until the stop's notes are near the top: its title is still in view above them.
+  const notes = card.getByLabel('Notes');
+  await notes.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 90));
+  await expect(title).toBeInViewport({ ratio: 0.95 });
+  const [t, n] = [(await title.boundingBox())!, (await notes.boundingBox())!];
+  expect(t.y + t.height).toBeLessThanOrEqual(n.y);
+  // It follows what you type.
+  await card.getByLabel('Place').fill('A new name');
+  await expect(title).toHaveText('3. A new name');
+  await card.getByLabel('Place').fill('');
+  await expect(title).toHaveText('3. New stop');
+  await noSideScroll(page);
+  await errs.check();
+});

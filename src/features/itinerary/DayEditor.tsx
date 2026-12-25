@@ -247,8 +247,9 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
         {rows.map((r, i) => (
           <div key={r.stop.id} id={'ed-' + r.stop.id}>
             <div class="ed-stop">
+              {/* Stays at the top of the screen while you scroll through this stop. */}
+              <h3 class="ed-title">{i + 1}. {r.stop.name.trim() || 'New stop'}</h3>
               <div class="head">
-                <b>Stop {i + 1}</b>
                 <div class="btnrow">
                   {rows.length > 2 && (
                     <select class="moveto" aria-label={`Move stop ${i + 1} to position`} value={i} onChange={(e) => moveTo(i, Number(e.currentTarget.value))}>
