@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import type { Area, Day, InfoBox, Leg, LinkItem, Stop, TravelMode, Trip } from '../../model/schema';
 import { fmtDate, newId, safeUrl } from '../../model/util';
 import { updateTrip } from '../../db/trips';
+import { mergeDay } from '../../logic/formMerge';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { coordsFromText } from '../../logic/places';
 import { locateAndOffer, needsLookup, pinFromText, stopQuery } from './locate';
@@ -36,6 +37,8 @@ const MODES: [TravelMode, string][] = [
 ];
 
 export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: Day; slot: number; date: string; onDone: () => void }) {
+  // The day as it was when the form opened, to tell my changes from others' on saving.
+  const [opened] = useState(day);
   const [f, setF] = useState({
     title: day.title, base: day.base, stay: day.stay, plan: day.plan,
     international: day.international, local: day.local,
@@ -145,7 +148,7 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
     const badLink = links.find((l) => (l.url.trim() || l.label.trim()) && !safeUrl(l.url));
     if (badLink) return setErr('Links must start with https:// or http://');
     const next: Day = {
-      ...day,
+      ...opened,
       title: f.title.trim(),
       base: f.base.trim(),
       stay: f.stay.trim(),
@@ -159,7 +162,7 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
         const linked = pinFromText(s);
         if (linked) return { ...s, geo: linked };
         // The link that pinned it was removed: look it up by name instead.
-        const hadLink = !!coordsFromText(day.stops.find((x) => x.id === s.id)?.mapQuery ?? '');
+        const hadLink = !!coordsFromText(opened.stops.find((x) => x.id === s.id)?.mapQuery ?? '');
         return { ...s, geo: hadLink ? null : s.geo };
       }),
       legs: stops.slice(0, -1).map((r) => ({ ...r.leg, how: r.howText.split('\n').map((x) => x.trim()).filter(Boolean) })),
@@ -167,14 +170,19 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
       liveLinks: links.filter((l) => safeUrl(l.url)).map((l) => ({ label: l.label.trim() || l.url, url: safeUrl(l.url) })),
       infoBoxes: boxes.filter((b) => b.title.trim() || b.body.trim()),
     };
+    // By the day that was opened: the days may have been swapped meanwhile.
+    let found = false;
     await updateTrip(trip.id, (t) => {
+      found = t.days.some((d) => d.id === opened.id);
+      if (!found) return;
       t.areas.push(...newAreas.filter((a) => !t.areas.some((x) => x.id === a.id)));
-      t.days = t.days.map((d) => (d.id === day.id ? next : d));
+      t.days = t.days.map((d) => (d.id === opened.id ? mergeDay(opened, next, d) : d));
     });
+    if (!found) return setErr('Not saved: this day was removed from the trip while you were editing.');
     toast('Day saved');
     onDone();
     // Put new or renamed stops on the map in the background.
-    if (next.stops.some(needsLookup)) locateAndOffer(trip.id, day.id);
+    if (next.stops.some(needsLookup)) locateAndOffer(trip.id, opened.id);
   };
 
   const cancel = async () => {

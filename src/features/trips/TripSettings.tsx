@@ -1,9 +1,10 @@
 import { TabOrderPanel } from '../trip/TabOrderPanel';
-import { useEffect, useState } from 'preact/hooks';
-import type { Trip } from '../../model/schema';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { MAX_TRAVELLERS, type Trip } from '../../model/schema';
 import { daysBetween, fmtDate, isIsoDate } from '../../model/util';
-import { daysLostByResize, makeTraveller, removeTraveller, resizeDays, travellerInUse } from '../../model/factory';
+import { daysLostByResize, resizeDays, travellerInUse } from '../../model/factory';
 import { updateTrip } from '../../db/trips';
+import { applyPeople, blockedRemovals, fieldNow } from '../../logic/formMerge';
 import { ask, confirmDialog, toast } from '../../ui/dialogs';
 import { go, tripHref } from '../../router';
 import { CurrencyChips, CurrencyList, TravellersEditor, isCurrency, type TravellerDraft } from './fields';
@@ -19,24 +20,28 @@ const draftsOf = (t: Trip): TravellerDraft[] => t.travellers.map((x) => ({ id: x
 export function TripSettings({ trip }: { trip: Trip }) {
   const [name, setName] = useState(trip.name);
   const [subtitle, setSubtitle] = useState(trip.subtitle);
-  const [start, setStart] = useState(trip.startDate);
-  const [end, setEnd] = useState(trip.endDate);
-  const [cur, setCur] = useState(trip.baseCurrency);
+  const [startIn, setStart] = useState(trip.startDate);
+  const [endIn, setEnd] = useState(trip.endDate);
+  const [curIn, setCur] = useState(trip.baseCurrency);
   const [others, setOthers] = useState(trip.currencies.filter((c) => c !== trip.baseCurrency).join(', '));
   const [people, setPeople] = useState(draftsOf(trip));
   const [err, setErr] = useState('');
 
-  // Reset the form when switching trips.
-  useEffect(() => {
-    setName(trip.name);
-    setSubtitle(trip.subtitle);
-    setStart(trip.startDate);
-    setEnd(trip.endDate);
-    setCur(trip.baseCurrency);
-    setOthers(trip.currencies.filter((c) => c !== trip.baseCurrency).join(', '));
-    setPeople(draftsOf(trip));
+  // The trip as it was when the form was filled in, to tell my changes from others' on saving.
+  const [opened, setOpened] = useState(trip);
+  const fill = (t: Trip) => {
+    setOpened(t);
+    setName(t.name);
+    setSubtitle(t.subtitle);
+    setStart(t.startDate);
+    setEnd(t.endDate);
+    setCur(t.baseCurrency);
+    setOthers(t.currencies.filter((c) => c !== t.baseCurrency).join(', '));
+    setPeople(draftsOf(t));
     setErr('');
-  }, [trip.id]);
+  };
+  // Reset the form when switching trips.
+  useEffect(() => fill(trip), [trip.id]);
 
   const onRemove = (i: number) => {
     const id = people[i].id;
@@ -61,17 +66,39 @@ export function TripSettings({ trip }: { trip: Trip }) {
     toast(kept.length ? `${kept.join(', ')} kept: expenses use it` : 'Trip currencies saved');
   };
 
-  const save = async (e: Event) => {
+  // A double tap must not save (and add people) twice.
+  const busy = useRef(false);
+  const onSubmit = async (e: Event) => {
     e.preventDefault();
+    if (busy.current) return;
+    busy.current = true;
+    try { await save(); } finally { busy.current = false; }
+  };
+
+  const save = async () => {
     setErr('');
     const ppl = people.filter((p) => p.name.trim());
     if (!name.trim()) return setErr('Give the trip a name.');
+    // Fields I didn't touch keep their newest value.
+    const start = fieldNow(opened.startDate, startIn, trip.startDate);
+    const end = fieldNow(opened.endDate, endIn, trip.endDate);
+    const cur = fieldNow(opened.baseCurrency, curIn, trip.baseCurrency);
     if (!isIsoDate(start) || !isIsoDate(end) || end < start) return setErr('Check the dates: the last day must be on or after the first.');
     if (daysBetween(start, end) >= 120) return setErr('Trips can be at most 120 days long.');
     if (!isCurrency(cur)) return setErr('Use a 3-letter currency code, like BND.');
     const extra = others.split(/[\s,]+/).map((c) => c.trim().toUpperCase()).filter(Boolean);
     if (extra.some((c) => !isCurrency(c))) return setErr('Trip currencies must be 3-letter codes.');
     if (!ppl.length) return setErr('Add at least one traveller.');
+    const blocked = blockedRemovals(draftsOf(opened), ppl, trip);
+    if (blocked.length) {
+      const back = draftsOf({ ...trip, travellers: blocked });
+      const inForm = new Set(people.map((p) => p.id));
+      setPeople([...people.map((p) => back.find((b) => b.id === p.id) ?? p), ...back.filter((b) => !inForm.has(b.id))]);
+      return setErr(`${blocked.map((b) => b.name).join(', ')} can’t be removed: they’re on an expense.`);
+    }
+    if (applyPeople(trip, draftsOf(opened), ppl).travellers.length > MAX_TRAVELLERS) {
+      return setErr(`A trip can have at most ${MAX_TRAVELLERS} travellers, counting people others just added.`);
+    }
 
     if (start !== trip.startDate || end !== trip.endDate) {
       const lost = daysLostByResize(trip, start, end);
@@ -108,23 +135,18 @@ export function TripSettings({ trip }: { trip: Trip }) {
       }
     }
 
-    await updateTrip(trip.id, (d) => {
+    const saved = await updateTrip(trip.id, (d) => {
       let t: Trip = d;
-      t.name = name.trim().slice(0, 80);
-      t.subtitle = subtitle.trim();
+      t.name = fieldNow(opened.name, name.trim().slice(0, 80), t.name);
+      t.subtitle = fieldNow(opened.subtitle, subtitle.trim(), t.subtitle);
       if (start !== t.startDate || end !== t.endDate) t = resizeDays(t, start, end);
       t.baseCurrency = cur.toUpperCase();
       const used = t.expenses.map((x) => x.currency);
-      t.currencies = [...new Set([t.baseCurrency, ...extra, ...used])];
-      const keep = new Set(ppl.map((p) => p.id).filter(Boolean));
-      for (const old of t.travellers) if (!keep.has(old.id)) t = removeTraveller(t, old.id);
-      t.travellers = ppl.map((p) => {
-        const base = p.id ? t.travellers.find((x) => x.id === p.id) : undefined;
-        const tv = base ?? makeTraveller(p.name);
-        return { ...tv, name: p.name.trim().slice(0, 40), short: (p.short.trim() || p.name.trim()).slice(0, 3) };
-      });
-      return t;
+      const addedByOthers = t.currencies.filter((c) => !opened.currencies.includes(c));
+      t.currencies = [...new Set([t.baseCurrency, ...extra, ...addedByOthers, ...used])];
+      return applyPeople(t, draftsOf(opened), ppl);
     });
+    fill(saved);
     toast('Trip settings saved');
   };
 
@@ -132,7 +154,7 @@ export function TripSettings({ trip }: { trip: Trip }) {
     <section aria-labelledby="set-h">
       <h2 class="sec" id="set-h">Trip settings</h2>
       <div style="max-width:640px"><CoverPicker trip={trip} /></div>
-      <form onSubmit={save} noValidate style="max-width:640px">
+      <form onSubmit={onSubmit} noValidate style="max-width:640px">
         <div class="field">
           <label for="ts-name">Trip name</label>
           <input id="ts-name" type="text" value={name} maxLength={80} onInput={(e) => setName(e.currentTarget.value)} />
@@ -144,20 +166,20 @@ export function TripSettings({ trip }: { trip: Trip }) {
         <div class="row2">
           <div class="field">
             <label for="ts-start">First day</label>
-            <input id="ts-start" type="date" value={start} onInput={(e) => setStart(e.currentTarget.value)} />
+            <input id="ts-start" type="date" value={startIn} onInput={(e) => setStart(e.currentTarget.value)} />
           </div>
           <div class="field">
             <label for="ts-end">Last day</label>
-            <input id="ts-end" type="date" value={end} min={start} onInput={(e) => setEnd(e.currentTarget.value)} />
+            <input id="ts-end" type="date" value={endIn} min={startIn} onInput={(e) => setEnd(e.currentTarget.value)} />
           </div>
         </div>
         <div class="row2">
           <div class="field">
             <label for="ts-cur">Home currency</label>
-            <input id="ts-cur" type="text" list="currency-list" maxLength={3} value={cur} onInput={(e) => setCur(e.currentTarget.value.toUpperCase())} />
+            <input id="ts-cur" type="text" list="currency-list" maxLength={3} value={curIn} onInput={(e) => setCur(e.currentTarget.value.toUpperCase())} />
             <p class="hint">What your card is charged in. Settle-up is shown in it.</p>
           </div>
-          <CurrencyChips base={cur} value={others} onChange={saveCurrencies} />
+          <CurrencyChips base={curIn} value={others} onChange={saveCurrencies} />
         </div>
         <CurrencyList />
         <TravellersEditor value={people} onChange={setPeople} onRemove={onRemove} />
