@@ -112,6 +112,14 @@ export class ReadOnlyError extends Error {
   }
 }
 
+/** The phone refused to save, usually because its storage is full. */
+export class SaveError extends Error {
+  constructor(cause: unknown) {
+    super('Not saved. Close the app, open it and try again. Your phone may be out of space.', { cause });
+    this.name = 'SaveError';
+  }
+}
+
 /* ---------- startup and loading the engine ---------- */
 
 type Engine = typeof import('./engine');
@@ -143,6 +151,8 @@ export async function startSync() {
       e.preventDefault();
       toast('The trip owner has made this trip view-only for you.');
     }
+    // With a button, it stays on screen long enough to read.
+    if (e.reason instanceof SaveError) toast(e.reason.message, { label: 'OK', run: () => {} });
   });
   const shares = await allShares();
   for (const [id, s] of shares) setReadOnly(id, s.role === 'viewer' && !s.ended);

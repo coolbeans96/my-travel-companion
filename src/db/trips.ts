@@ -3,7 +3,7 @@ import type { Attachment, Trip } from '../model/schema';
 import { duplicateTrip } from '../model/factory';
 import { normalizeTrip } from '../model/validate';
 import { newId } from '../model/util';
-import { isReadOnly, ReadOnlyError } from '../sync/state';
+import { isReadOnly, ReadOnlyError, SaveError } from '../sync/state';
 
 export async function listTrips(): Promise<Trip[]> {
   const all = await db.trips.toArray();
@@ -24,17 +24,21 @@ export async function saveTrip(trip: Trip): Promise<void> {
  * or replace; return a new trip to replace it.
  */
 export async function updateTrip(id: string, fn: (draft: Trip) => Trip | void): Promise<Trip> {
-  // A trip shared with this phone is updated only by its owner (stage 7a).
+  // A shared trip that's view-only for this phone can't be changed here.
   if (isReadOnly(id)) throw new ReadOnlyError();
+  let refused = false; // our own reasons, as opposed to the phone's
   return db.transaction('rw', db.trips, async () => {
     const cur = await db.trips.get(id);
+    refused = true;
     if (!cur) throw new Error('Trip not found');
     const draft = structuredClone(cur);
     const next = fn(draft) ?? draft;
+    refused = false;
     next.updatedAt = Date.now();
     await db.trips.put(next);
     return next;
-  });
+    // The phone can refuse to open its storage, the write itself or, at the end, the whole transaction.
+  }).catch((e) => { throw refused ? e : new SaveError(e); });
 }
 
 export async function deleteTrip(id: string): Promise<void> {
