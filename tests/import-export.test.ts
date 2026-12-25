@@ -127,6 +127,19 @@ describe('zip export and import (with photos)', () => {
     expect([...new Uint8Array(await stored!.blob.arrayBuffer())]).toEqual([1, 2, 3, 4]);
   });
 
+  it('a copy from a file without photos gets its own copies of the ones here', async () => {
+    const t = normalizeTrip({ ...structuredClone(demo), id: 'orig' });
+    t.bookings[0].attachmentIds = ['ticket'];
+    await db.trips.put(t);
+    await db.attachments.put({ id: 'ticket', tripId: 'orig', name: 'a.png', type: 'image/png', size: 3, blob: new Blob(['abc'], { type: 'image/png' }), createdAt: 1 });
+    const copy = await saveImport({ trip: structuredClone(t), attachments: [] }, 'copy');
+    const id = copy.bookings[0].attachmentIds[0];
+    expect(id).not.toBe('ticket');
+    expect((await db.attachments.get(id))?.tripId).toBe(copy.id);
+    // Deleting it in one trip leaves the other's alone.
+    expect((await db.attachments.get('ticket'))?.tripId).toBe('orig');
+  });
+
   it('includes the cover photo and remaps it on copy', async () => {
     const t = await addTrip(normalizeTrip(demo));
     const cov = await addAttachment(t.id, new Blob(['jpeg'], { type: 'image/jpeg' }), 'cover.jpg');

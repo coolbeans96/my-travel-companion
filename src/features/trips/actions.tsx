@@ -12,7 +12,7 @@ import { addDays, localToday } from '../../model/util';
 import { fitDayToNow, shiftStops } from '../../logic/stops';
 import { nowMinutes } from '../../logic/today';
 import { beforeRemove, engine, getShare, shareMetaKeys } from '../../sync/state';
-import { findSnapshot, mergeIntoShared, rememberExport } from '../../sync/importMerge';
+import { findSnapshot, isUnchangedBackup, mergeIntoShared, rememberExport } from '../../sync/importMerge';
 
 export const isDemo = (t: Trip) => t.id.startsWith((demo as { id: string }).id);
 
@@ -68,11 +68,20 @@ export async function importTrip() {
     if (existing && share && !share.ended) {
       const snapshot = await findSnapshot(existing.id, parsed.trip.updatedAt);
       const canEdit = share.role !== 'viewer';
+      const backup = isUnchangedBackup(parsed.trip, snapshot);
       const r = await ask(
-        'This trip is shared',
+        backup ? 'This is a backup of a shared trip' : 'This trip is shared',
         <>
           <p>“{existing.name}” is shared with your travel group.</p>
-          {canEdit ? (
+          {canEdit && backup ? (
+            <>
+              <p><b>Keep both</b> opens the backup as a separate trip, only on this phone. Nothing changes for the others.</p>
+              <p>
+                <b>Restore for everyone</b> puts the shared trip back exactly as it was in the backup. Anything the group
+                added or changed since then is lost, expenses included.
+              </p>
+            </>
+          ) : canEdit ? (
             <p>
               <b>Update the shared trip</b> adds the file’s changes for everyone.{' '}
               {snapshot
@@ -85,15 +94,19 @@ export async function importTrip() {
         </>,
         [
           { label: 'Cancel', value: null, kind: 'ghost' },
-          { label: 'Keep both', value: 'copy', kind: 'ghost' },
-          ...(canEdit ? [{ label: 'Update the shared trip', value: 'update', kind: 'primary' as const }] : []),
+          { label: 'Keep both', value: 'copy', kind: backup ? 'primary' : 'ghost' },
+          ...(canEdit
+            ? [backup
+                ? { label: 'Restore for everyone', value: 'update', kind: 'danger' as const }
+                : { label: 'Update the shared trip', value: 'update', kind: 'primary' as const }]
+            : []),
         ],
       );
       if (!r) return;
       if (r === 'update') {
-        const t = await saveImport({ ...parsed, trip: mergeIntoShared(existing, parsed.trip, snapshot) }, 'replace');
+        const t = await saveImport({ ...parsed, trip: mergeIntoShared(existing, parsed.trip, backup ? null : snapshot) }, 'replace');
         (await engine()).syncNow(t.id);
-        toast(`Updated “${t.name}” for everyone`);
+        toast(backup ? `Restored “${t.name}” for everyone` : `Updated “${t.name}” for everyone`);
         go(tripHref(t.id));
         return;
       }

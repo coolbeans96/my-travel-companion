@@ -8,7 +8,7 @@
  */
 import type { Trip } from '../model/schema';
 import { getMeta, setMeta } from '../db/db';
-import { merge3 } from './merge';
+import { deepEqual, merge3 } from './merge';
 import { joinTrip, splitTrip, type Sections } from './model';
 import { getShare, snapKey } from './state';
 
@@ -27,6 +27,17 @@ export async function rememberExport(trip: Trip) {
 export async function findSnapshot(tripId: string, updatedAt: number): Promise<Sections | null> {
   const list = (await getMeta<Snapshot[]>(snapKey(tripId))) ?? [];
   return list.find((x) => x.updatedAt === updatedAt)?.sections ?? null;
+}
+
+/**
+ * True when the file is exactly what this phone exported: a backup, not an
+ * edited trip. Merging it would find no changes and bring nothing back.
+ */
+export function isUnchangedBackup(file: Trip, snapshot: Sections | null): boolean {
+  if (!snapshot) return false;
+  const was = splitTrip(joinTrip(file.id, snapshot));
+  const is = splitTrip(file);
+  return [...new Set([...Object.keys(was), ...Object.keys(is)])].every((k) => deepEqual(parse(was[k]), parse(is[k])));
 }
 
 /** The trip as it should be after taking in the file's changes. */

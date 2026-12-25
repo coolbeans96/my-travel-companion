@@ -105,6 +105,11 @@ export async function saveImport(parsed: ParsedImport, mode: ImportMode): Promis
   let atts = parsed.attachments;
 
   if (mode === 'copy') {
+    // A file without photos still points at the ones on this phone: the copy
+    // gets its own, so deleting one trip's never touches the other's.
+    const inFile = new Set(atts.map((a) => a.id));
+    const here = await db.attachments.bulkGet(referencedAttachmentIds(trip).filter((id) => !inFile.has(id)));
+    atts = [...atts, ...here.flatMap((a) => (a ? [{ id: a.id, name: a.name, type: a.type, blob: a.blob }] : []))];
     const map = new Map(atts.map((a) => [a.id, newId('f')]));
     trip = remapAttachmentIds({ ...trip, id: newId('trip'), name: `${trip.name} (imported)` }, map);
     atts = atts.map((a) => ({ ...a, id: map.get(a.id)! }));
