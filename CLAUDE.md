@@ -15,12 +15,35 @@ no app store, no accounts. Live at https://coolbeans96.github.io/my-travel-compa
 - **Don't deploy until the owner says so** ("put it live").
 - Check changes in the browser with text (page text, measurements), not
   screenshots, unless asked.
-- **Feature freeze from 29 December 2026** until the trip ends (11 January
-  2027): bug fixes only. Note new feature ideas for after the trip instead
-  of building them, and say so if the owner asks for one.
+- **Feature freeze from 29 December 2026** until the owner says it is over:
+  bug fixes only, and only for things that are broken. Add no new saved
+  fields. Note new ideas for later, and say so if the owner asks for one.
 - **One chat at a time changes the app.** Before editing app code, check
   that no other chat is changing it (`git status`, and ask the owner if
   unsure). Editing trip data through the app is fine alongside.
+- **Bugs:** make the bug happen first, then fix it, then show it is gone. If
+  you can't make it happen, say so. After two failed tries at the same fix,
+  stop and explain the options.
+- **Sharing, saved data, money or access rules:** before building, tell the
+  owner the worst case, how it is undone, and what an older app version does
+  with the change. Have a fresh agent try to break it before going live.
+- Problems found but not fixed go on the fixes list, never only in a chat.
+
+### Habits to hold the owner to
+
+The owner asked (25 December 2026) to be reminded of these and pushed on them.
+Say it in one line at the moment it applies, then do what they decide.
+
+- **Publish at most once a day.** Collect fixes on the list, choose the few that
+  matter, build and test them one at a time, then publish them together. If they
+  ask to publish again the same day, say so and suggest waiting. Two exceptions
+  go out alone: urgent faults, and changes to sharing or saved data.
+- **"Put it live" is its own message.** If new requests come with it, publish
+  what was tested first, and take the new requests afterwards.
+- **"Fix all" or "build all":** first suggest which few matter and why.
+- **Before they approve anything risky,** give the worst case and the way back
+  without waiting to be asked.
+- After each publish, remind them to update every phone.
 
 ## Privacy rules (the repository is public)
 
@@ -92,6 +115,9 @@ publish. Only push when the owner asks.
 - Confirm a deploy by checking the latest Actions run for the commit, then
   that the live `assets/*.js` file contains a new piece of text.
 - Commit author: coolbeans96 (already set in git config).
+- **Going back:** prefer a small fix. Otherwise re-run the last good publish
+  in GitHub Actions. Never go back to before 691f36f: older versions drop
+  the "To buy" status for the whole group.
 
 ## Not built yet
 
