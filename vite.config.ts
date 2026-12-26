@@ -50,7 +50,13 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [preact(), serviceWorker()],
-  server: { host: true, port: 5173 },
+  server: {
+    host: true,
+    port: 5173,
+    // The dev server is open to the whole Wi-Fi (for phone previews): never hand out private trips.
+    // Setting this replaces Vite's own list, so its entries are repeated first.
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**', '**/reference/**', '*.trip.json', '*.trip.zip'] },
+  },
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
