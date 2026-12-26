@@ -137,3 +137,11 @@ test('Edit day: the new area box still fills its row beside Add area', async ({ 
   const row = (await box.locator('..').boundingBox())!;
   expect(b.width + add.width).toBeGreaterThan(row.width - 12);
 });
+
+test('the expense form stays as wide as the phone, even with wide lettering', async ({ page }) => {
+  await page.addStyleTag({ content: '* { letter-spacing: 0.08em !important; }' });
+  await addExpense(page);
+  await expect(page.locator('#ex-rc')).toBeVisible();
+  // A page that is too wide zooms out on a phone, and window.innerWidth grows with it: compare with the phone's own width.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
