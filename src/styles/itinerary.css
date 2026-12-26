@@ -1,5 +1,7 @@
 /* Day strip */
 .days { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x mandatory; }
+/* On a phone the cut-off button shows there is more; the scroll bar only crowds the title. */
+@media (pointer: coarse) { .days { scrollbar-width: none; } }
 .days button { flex: none; scroll-snap-align: start; min-width: 64px; min-height: 56px; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 6px 10px; line-height: 1.2; }
 .days button small { display: block; color: var(--mute); font-size: 13px; }
 .days button[aria-pressed='true'] { background: var(--blue); border-color: var(--blue); color: #fff; }
@@ -10,6 +12,17 @@
 .dayhead { margin: 8px 0 16px; display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: flex-end; }
 .dayhead h2 { margin: 0; font-size: clamp(24px, 4.5vw, 34px); line-height: 1.15; }
 .dayhead .meta { color: var(--mute); }
+/* The title's panel: title, date and hotel, plan and weather together, tinted like the header. */
+.dayhero { margin: 4px 0 14px; padding: 14px 16px; border: 1px solid light-dark(#c9dbef, #2b4766); border-radius: 16px; background: light-dark(#e8f1fb, #15273b); }
+.dayhero .dayhead { margin: 0; }
+.dayhero h2 { text-wrap: balance; }
+.dayhero h2 .dn { display: block; margin-bottom: 4px; font-size: 14px; color: var(--blue2); }
+.dayhero .meta { margin-top: 4px; font-size: 15px; line-height: 1.4; color: light-dark(#4b5a6b, #a9b9ca); }
+.dayplan { margin: 10px 0 0; }
+.dayhero .wxwrap { margin: 12px 0 0; }
+.dayhero .wxbar { padding: 12px 0 0; border: 0; border-top: 1px solid light-dark(#c9dbef, #2b4766); border-radius: 0; background: none; }
+.dayhero .wxbar small { color: light-dark(#4b5a6b, #a9b9ca); }
+.dayhero .wxhours { margin-top: 10px; border-top: 1px solid var(--line); border-radius: 12px; }
 .moved { display: inline-block; margin-top: 6px; font-size: 14px; font-weight: 700; color: var(--red); }
 
 .grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; align-items: start; }

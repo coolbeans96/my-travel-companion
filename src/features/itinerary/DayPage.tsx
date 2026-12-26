@@ -1,7 +1,7 @@
 import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { StopForm, TimeButton, saveDay, saveLeg } from './QuickStop';
-import { WeatherBox } from '../today/Extras';
+import { DayTitle, WeatherBox } from '../today/Extras';
 import { fmtClock, fmtDur, legLeaveBy } from '../../logic/today';
 import { TripMap } from '../../ui/map/TripMap';
 import { directionsTo, type MapPoint } from '../../ui/map/types';
@@ -76,16 +76,20 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
 
   return (
     <>
-      <div class="dayhead">
-        <div>
-          <h2>Day {n}{d.title ? `: ${d.title}` : ''}</h2>
-          <div class="meta">
-            {fmtDate(view.date, { weekday: 'long', day: 'numeric', month: 'long' })}
-            {d.base && ` · Base: ${d.base}`}
-            {d.stay && ` · Stay: ${d.stay}`}
+      <div class="dayhero">
+        <div class="dayhead">
+          <div>
+            <DayTitle label={`Day ${n}`} title={d.title} />
+            <div class="meta">
+              {fmtDate(view.date, { weekday: 'long', day: 'numeric', month: 'long' })}
+              {d.base && ` · Base: ${d.base}`}
+            </div>
+            {d.stay && <div class="meta">Stay: {d.stay}</div>}
+            {view.movedFrom && <span class="moved">Plan moved here from Day {view.movedFrom}</span>}
           </div>
-          {view.movedFrom && <span class="moved">Plan moved here from Day {view.movedFrom}</span>}
         </div>
+        {!empty && d.plan && <p class="dayplan">{d.plan}</p>}
+        {!empty && <WeatherBox trip={trip} day={d} date={view.date} />}
       </div>
       {empty && tickets.map((b) => <TicketCard key={b.id} trip={trip} b={b} />)}
 
@@ -104,8 +108,6 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
       ) : (
         <div class="grid">
           <div>
-            {d.plan && <p style="margin:0 0 8px">{d.plan}</p>}
-            <WeatherBox trip={trip} day={d} date={view.date} />
             <DayMap trip={trip} view={view} onEdit={onEdit} tools={<button type="button" class="btn" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>} />
             {onTheDay && <p class="tl-count">{doneCount} of {d.stops.length} done</p>}
             <ol class={`tl${compact ? ' compact' : ''}`}>

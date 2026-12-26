@@ -4,7 +4,7 @@ import { fmtDate } from '../../model/util';
 import { tripHref } from '../../router';
 import { dirUrl, shoppingNear, stopTarget, stopUrl } from '../../logic/itinerary';
 import { bookingsOn, dayProgress, fmtClock, fmtDur, fmtUntil, legLeaveBy, nowMinutes, planDone, tripPhase } from '../../logic/today';
-import { TodayBooking, TomorrowWeather, WeatherBox } from './Extras';
+import { DayTitle, TodayBooking, TomorrowWeather, WeatherBox } from './Extras';
 import { RunningLate } from './RunningLate';
 import { StopForm, TimeButton, saveDay, saveLeg } from '../itinerary/QuickStop';
 import { blankLeg, isTonightStay, setStopDone, tonightStay } from '../../logic/stops';
@@ -78,19 +78,20 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
 
   return (
     <section aria-labelledby="td-h" class="today">
-      <div class="dayhead">
-        <div>
-          <h2 id="td-h">Today · Day {n}{d.title ? `: ${d.title}` : ''}</h2>
-          <div class="meta">
-            {fmtDate(view.date, { weekday: 'long', day: 'numeric', month: 'long' })}
-            {d.base && ` · ${d.base}`}
-            {d.stay && ` · Stay: ${d.stay}`}
+      <div class="dayhero">
+        <div class="dayhead">
+          <div>
+            <DayTitle id="td-h" label={`Today · Day ${n}`} title={d.title} />
+            <div class="meta">
+              {fmtDate(view.date, { weekday: 'long', day: 'numeric', month: 'long' })}
+              {d.base && ` · ${d.base}`}
+            </div>
+            {d.stay && <div class="meta">Stay: {d.stay}</div>}
           </div>
+          <a class="btn" href={tripHref(trip.id, 'itinerary', String(n))}>Full day</a>
         </div>
-        <a class="btn" href={tripHref(trip.id, 'itinerary', String(n))}>Full day</a>
+        <WeatherBox trip={trip} day={d} date={view.date} />
       </div>
-
-      <WeatherBox trip={trip} day={d} date={view.date} />
 
       {!d.stops.length ? (
         <>

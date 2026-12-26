@@ -1,18 +1,11 @@
 import { useState } from 'preact/hooks';
 import { MAX_TRAVELLERS } from '../../model/schema';
+import { ChoiceBox } from '../../ui/ChoiceBox';
 
 export const COMMON_CURRENCIES = [
   'BND', 'SGD', 'MYR', 'JPY', 'KRW', 'THB', 'IDR', 'PHP', 'VND', 'CNY', 'HKD', 'TWD',
   'USD', 'EUR', 'GBP', 'AUD', 'NZD', 'CAD', 'CHF', 'INR', 'AED', 'SAR', 'TRY',
 ];
-
-export function CurrencyList() {
-  return (
-    <datalist id="currency-list">
-      {COMMON_CURRENCIES.map((c) => <option key={c} value={c} />)}
-    </datalist>
-  );
-}
 
 export const isCurrency = (s: string) => /^[A-Za-z]{3}$/.test(s.trim());
 
@@ -49,15 +42,15 @@ export function CurrencyChips({ base, value, onChange }: { base: string; value: 
         </ul>
       )}
       <div class="addrow">
-        <input
+        <ChoiceBox
           id="ts-others"
-          type="text"
-          list="currency-list"
+          label="Trip currencies"
+          options={COMMON_CURRENCIES}
           maxLength={3}
           autoCapitalize="characters"
           value={text}
           placeholder={list.length ? 'Add another, e.g. SGD' : 'e.g. JPY'}
-          onInput={(e) => setText(e.currentTarget.value.toUpperCase())}
+          onChange={(v) => setText(v.toUpperCase())}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
         />
         <button type="button" class="ghost" onClick={add}>Add</button>

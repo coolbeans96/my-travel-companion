@@ -4,7 +4,8 @@ import { addCategory, myCategories } from '../../logic/packing';
 import { addTrip } from '../../db/trips';
 import { addDays, daysBetween, isIsoDate, localToday } from '../../model/util';
 import { go, tripHref } from '../../router';
-import { CurrencyList, TravellersEditor, isCurrency, type TravellerDraft } from './fields';
+import { ChoiceBox } from '../../ui/ChoiceBox';
+import { COMMON_CURRENCIES, TravellersEditor, isCurrency, type TravellerDraft } from './fields';
 
 export function NewTrip() {
   const start0 = addDays(localToday(), 30);
@@ -67,8 +68,7 @@ export function NewTrip() {
           </div>
           <div class="field" style="max-width:220px">
             <label for="nt-cur">Home currency</label>
-            <input id="nt-cur" type="text" list="currency-list" value={cur} maxLength={3} autocapitalize="characters" onInput={(e) => setCur(e.currentTarget.value.toUpperCase())} />
-            <CurrencyList />
+            <ChoiceBox id="nt-cur" label="Home currency" options={COMMON_CURRENCIES} value={cur} maxLength={3} autoCapitalize="characters" onChange={(v) => setCur(v.toUpperCase())} />
             <p class="hint">What your card is charged in. Everyone settles up in this. Add the trip’s local currencies in Settings.</p>
           </div>
           <TravellersEditor value={people} onChange={setPeople} />

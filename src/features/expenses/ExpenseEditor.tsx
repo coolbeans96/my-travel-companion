@@ -3,6 +3,7 @@ import type { Expense, PaymentMethod, Trip } from '../../model/schema';
 import { fmtDate, isIsoDate, localToday, newId } from '../../model/util';
 import { addAttachment, deleteAttachment, updateTrip } from '../../db/trips';
 import { convert, fmtMoney, fromMinor, minorDigits, newExpenseCurrency, splitEqual, toMinor } from '../../logic/expenses';
+import { ChoiceBox } from '../../ui/ChoiceBox';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { resizeImage } from '../../ui/image';
 import { COMMON_CURRENCIES, isCurrency } from '../trips/fields';
@@ -231,8 +232,7 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
         </div>
         <div class="field">
           <label for="ex-cur">Currency</label>
-          <input id="ex-cur" class="big" type="text" list="ex-curs" maxLength={3} autocapitalize="characters" value={currency} onInput={(e) => setCurrency(e.currentTarget.value.toUpperCase())} />
-          <datalist id="ex-curs">{[...new Set([...trip.currencies, ...COMMON_CURRENCIES])].map((c) => <option key={c} value={c} />)}</datalist>
+          <ChoiceBox id="ex-cur" label="Currency" class="big" options={[...new Set([...trip.currencies, ...COMMON_CURRENCIES])]} maxLength={3} autoCapitalize="characters" value={currency} onChange={(v) => setCurrency(v.toUpperCase())} />
         </div>
       </div>
       {trip.currencies.length > 1 && (
@@ -300,8 +300,7 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
 
       <div class="field">
         <label for="ex-biz">Note</label>
-        <input id="ex-biz" type="text" list="ex-bizs" maxLength={80} placeholder="e.g. Time Out Market, metro cards" value={business} onInput={(e) => setBusiness(e.currentTarget.value)} />
-        <datalist id="ex-bizs">{businesses.map((b) => <option key={b} value={b} />)}</datalist>
+        <ChoiceBox id="ex-biz" label="Note" options={businesses} maxLength={80} placeholder="e.g. Time Out Market, metro cards" value={business} onChange={setBusiness} />
       </div>
 
       <fieldset>

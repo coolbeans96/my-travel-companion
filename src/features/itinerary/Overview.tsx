@@ -18,12 +18,14 @@ export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
   const nights = nightsSummary(trip);
   return (
     <>
-      <div class="dayhead">
-        <div>
-          <h2>Trip overview</h2>
-          <div class="meta">
-            {trip.days.length} day{trip.days.length === 1 ? '' : 's'}
-            {nights ? `: ${nights}` : ''}
+      <div class="dayhero">
+        <div class="dayhead">
+          <div>
+            <h2>Trip overview</h2>
+            <div class="meta">
+              {trip.days.length} day{trip.days.length === 1 ? '' : 's'}
+              {nights ? `: ${nights}` : ''}
+            </div>
           </div>
         </div>
       </div>

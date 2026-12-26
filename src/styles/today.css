@@ -97,8 +97,8 @@
 .curchips li { display: inline-flex; align-items: center; gap: 2px; padding: 0 0 0 12px; border-radius: 999px; background: var(--snow); color: var(--ink); border: 1px solid var(--line); font-weight: 800; }
 .curchips button { min-width: 40px; min-height: 40px; border: 0; background: none; font-size: 18px; color: var(--mute); border-radius: 999px; cursor: pointer; }
 .curchips + .addrow { margin-top: 8px; }
-.field .addrow { margin-top: 4px; }
-.field .addrow input { flex: 1; min-width: 0; }
+.field .addrow { margin-top: 4px; align-items: flex-start; }
+.field .addrow > input, .field .addrow .cb { flex: 1; }
 
 /* Running late */
 .late { margin-top: 8px; font-size: 14px; }
@@ -133,6 +133,8 @@
 .wxhours .rn { min-height: 16px; font-size: 11px; color: var(--blue2); font-weight: 700; }
 .tripwx { margin: 0 0 16px; }
 .wxdays { list-style: none; margin: 0 0 8px; padding: 2px; display: flex; gap: 8px; overflow-x: auto; }
+/* Each card keeps its full width and the strip scrolls; otherwise a long trip's cards shrink and overlap. */
+.wxdays li { flex: none; }
 .wxdays button { min-width: 76px; min-height: 76px; display: grid; justify-items: center; gap: 2px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font: inherit; color: inherit; cursor: pointer; }
 .wxdays button.on { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
 .wxdays button:disabled { opacity: 0.5; cursor: default; }

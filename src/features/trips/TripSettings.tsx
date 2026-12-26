@@ -5,9 +5,10 @@ import { daysBetween, fmtDate, isIsoDate } from '../../model/util';
 import { daysLostByResize, resizeDays, travellerInUse } from '../../model/factory';
 import { updateTrip } from '../../db/trips';
 import { applyPeople, blockedRemovals, fieldNow } from '../../logic/formMerge';
+import { ChoiceBox } from '../../ui/ChoiceBox';
 import { ask, confirmDialog, toast } from '../../ui/dialogs';
 import { go, tripHref } from '../../router';
-import { CurrencyChips, CurrencyList, TravellersEditor, isCurrency, type TravellerDraft } from './fields';
+import { COMMON_CURRENCIES, CurrencyChips, TravellersEditor, isCurrency, type TravellerDraft } from './fields';
 import { duplicateTrip, exportTrip, removeTrip } from './actions';
 import { tripToText } from '../../logic/textCopy';
 import { exportFileName } from '../../db/files';
@@ -176,12 +177,11 @@ export function TripSettings({ trip }: { trip: Trip }) {
         <div class="row2">
           <div class="field">
             <label for="ts-cur">Home currency</label>
-            <input id="ts-cur" type="text" list="currency-list" maxLength={3} value={curIn} onInput={(e) => setCur(e.currentTarget.value.toUpperCase())} />
+            <ChoiceBox id="ts-cur" label="Home currency" options={COMMON_CURRENCIES} maxLength={3} autoCapitalize="characters" value={curIn} onChange={(v) => setCur(v.toUpperCase())} />
             <p class="hint">What your card is charged in. Settle-up is shown in it.</p>
           </div>
           <CurrencyChips base={curIn} value={others} onChange={saveCurrencies} />
         </div>
-        <CurrencyList />
         <TravellersEditor value={people} onChange={setPeople} onRemove={onRemove} />
         <p class="err" role="alert">{err}</p>
         <button class="primary" type="submit">Save settings</button>

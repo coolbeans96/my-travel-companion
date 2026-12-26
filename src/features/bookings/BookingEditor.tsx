@@ -3,6 +3,7 @@ import type { Booking, BookingStatus, Trip } from '../../model/schema';
 import { fmtDate } from '../../model/util';
 import { addAttachment, deleteAttachment, updateTrip } from '../../db/trips';
 import { BOOKING_KINDS, isTravel, ticketTimes } from '../../logic/bookings';
+import { ChoiceBox } from '../../ui/ChoiceBox';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { LinkPinNote, askForPin, type LatLng } from '../../ui/pins';
 import { coordsFromText, readMapText } from '../../logic/places';
@@ -154,8 +155,7 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
         <div class="row2">
           <div class="field">
             <label for={`${p}-kind`}>Type</label>
-            <input type="text" list="booking-kinds" placeholder="Flight, Hotel…" {...bind('kind')} />
-            <datalist id="booking-kinds">{BOOKING_KINDS.map((k) => <option key={k} value={k} />)}</datalist>
+            <ChoiceBox id={`${p}-kind`} label="Type" options={BOOKING_KINDS} placeholder="Flight, Hotel…" value={f.kind} onChange={(kind) => setF({ ...f, kind })} />
           </div>
           <div class="field">
             <label for={`${p}-status`}>Status</label>

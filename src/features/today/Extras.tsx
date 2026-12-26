@@ -12,6 +12,12 @@ import { go } from '../../router';
 
 const ext = { target: '_blank', rel: 'noopener' } as const;
 
+/** A day's heading: "Day 2" small, its title big below. Read out as "Day 2: title". */
+export function DayTitle({ id, label, title }: { id?: string; label: string; title: string }) {
+  if (!title) return <h2 id={id}>{label}</h2>;
+  return <h2 id={id} aria-label={`${label}: ${title}`}><span class="dn">{label}</span>{title}</h2>;
+}
+
 /**
  * The day's weather as a slim bar (above the map). Shows "now" only for
  * today; other days within the 16-day forecast show their high/low.
