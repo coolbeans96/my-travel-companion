@@ -1,10 +1,12 @@
 /* Expenses */
-.ex-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 18px; align-items: start; }
-.ex-layout > .ex-side { order: 2; display: grid; gap: 14px; }
-.ex-layout > .ex-list { order: 1; }
-@media (max-width: 760px) {
-  .ex-layout { grid-template-columns: minmax(0, 1fr); }
-  .ex-layout > .ex-side { order: 0; }
+/* Phones: totals, the list, then the cash rates. Wide screens: the list on the left, the rest on the right. */
+.ex-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+.ex-side { display: grid; gap: 14px; }
+.ex-rates:empty { display: none; }
+@media (min-width: 761px) {
+  .ex-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-rows: auto 1fr; row-gap: 14px; }
+  .ex-list { grid-column: 1; grid-row: 1 / span 2; }
+  .ex-side, .ex-rates { grid-column: 2; }
 }
 .settle { border-color: var(--red); }
 .settle h3 { color: var(--red); }

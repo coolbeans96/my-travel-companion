@@ -142,7 +142,6 @@ export function Expenses({ trip, sub = '' }: { trip: Trip; sub?: string }) {
             ))}
 
             <CategoriesBox trip={trip} />
-            <RatesBox trip={trip} />
           </div>
 
           <div class="ex-list">
@@ -185,6 +184,7 @@ export function Expenses({ trip, sub = '' }: { trip: Trip; sub?: string }) {
               </section>
             ))}
           </div>
+          <div class="ex-rates"><RatesBox trip={trip} /></div>
         </div>
       )}
     </section>

@@ -17,6 +17,9 @@ function publicFiles(dir = 'public', root = 'public'): string[] {
   }
 }
 
+/** Only for chat apps fetching a sent link: phones needn't save it. */
+const ONLINE_ONLY = ['link-preview.png'];
+
 /**
  * Emits sw.js with the list of built files to save for offline use, and a
  * version that changes whenever any of them changes (so phones get updates).
@@ -27,7 +30,7 @@ function serviceWorker(): Plugin {
     apply: 'build',
     enforce: 'post',
     generateBundle(_, bundle) {
-      const files = [...Object.keys(bundle), ...publicFiles()].filter((f) => !f.endsWith('.map') && f !== 'sw.js').sort();
+      const files = [...Object.keys(bundle), ...publicFiles()].filter((f) => !f.endsWith('.map') && f !== 'sw.js' && !ONLINE_ONLY.includes(f)).sort();
       const template = readFileSync('sw/sw.js', 'utf8');
       const hash = createHash('sha256').update(template);
       for (const f of files) {

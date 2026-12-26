@@ -1,4 +1,5 @@
 import type { Booking, Trip } from '../model/schema';
+import { todayIndex } from './itinerary';
 
 export const BOOKING_KINDS = ['Flight', 'Train', 'Bus', 'Ferry', 'Car hire', 'Hotel', 'Tour', 'Ticket', 'Restaurant', 'Insurance', 'Entry', 'Other'];
 
@@ -62,6 +63,19 @@ export function travelBookings(trip: Trip, dayId: string): Booking[] {
 export function listBookings(trip: Trip): Booking[] {
   const all = trip.bookingsByHand ? trip.bookings : sortBookings(trip);
   return [...all.filter((b) => b.pinned), ...all.filter((b) => !b.pinned)];
+}
+
+/**
+ * During the trip, the bookings that are over: booked, and their last day has
+ * passed. Pinned, whole-trip and never-booked ones don't count. Before and
+ * after the trip there are none.
+ */
+export function finishedBookings(trip: Trip, today?: string): Booking[] {
+  const now = todayIndex(trip, today);
+  if (now < 0) return [];
+  const pos = new Map(trip.days.map((d, i) => [d.id, i]));
+  const last = (b: Booking) => Math.max(...b.dayIds.map((id) => pos.get(id) ?? -1), -1);
+  return listBookings(trip).filter((b) => b.status === 'booked' && !b.pinned && last(b) >= 0 && last(b) < now);
 }
 
 /**

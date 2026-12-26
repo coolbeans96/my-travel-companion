@@ -2,9 +2,10 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Booking, BookingStatus, Trip } from '../../model/schema';
 import { newId } from '../../model/util';
 import { updateTrip } from '../../db/trips';
-import { bookingSummary, kindIcon, listBookings, moveBooking, pinBooking } from '../../logic/bookings';
+import { bookingSummary, finishedBookings, kindIcon, listBookings, moveBooking, pinBooking } from '../../logic/bookings';
 import { mapUrl } from '../../logic/itinerary';
 import { toast } from '../../ui/dialogs';
+import { Fold } from '../../ui/Fold';
 import { Linked } from '../../ui/Linked';
 import { AttachmentStrip, useAttachmentMeta } from './Attachments';
 import { BookingEditor } from './BookingEditor';
@@ -34,6 +35,20 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   };
   const sum = bookingSummary(trip);
   const list = listBookings(trip).filter((b) => filter === 'all' || b.status === filter);
+
+  // During the trip, finished ones fold away; one being edited stays in the list.
+  const over = new Set(finishedBookings(trip).map((b) => b.id));
+  const earlier = list.filter((b) => over.has(b.id) && b.id !== editing);
+  const card = (b: Booking) => (
+    <BookingCard
+      key={b.id}
+      trip={trip}
+      b={b}
+      onEdit={() => setEditing(b.id)}
+      folded={compact && !unfolded.has(b.id)}
+      onToggle={compact ? () => toggleOne(b.id) : undefined}
+    />
+  );
 
   // A new booking reaches the list a moment after it's added: scroll once its form is there.
   const editorShown = list.some((b) => b.id === editing);
@@ -85,8 +100,14 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
       ) : arranging ? (
         <Arrange trip={trip} list={list} />
       ) : (
+        <>
+        {earlier.length > 0 && (
+          <Fold name="bk-earlier" title="Earlier" extra={`${earlier.length} finished`} class="bk-earlier" startClosed>
+            <div class={`bgrid${compact ? ' compact' : ''}`}>{earlier.map(card)}</div>
+          </Fold>
+        )}
         <div class={`bgrid${compact ? ' compact' : ''}`}>
-          {list.map((b) =>
+          {list.filter((b) => !earlier.includes(b)).map((b) =>
             editing === b.id ? (
               <BookingEditor
                 key={b.id}
@@ -103,17 +124,11 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
                 }}
               />
             ) : (
-              <BookingCard
-                key={b.id}
-                trip={trip}
-                b={b}
-                onEdit={() => setEditing(b.id)}
-                folded={compact && !unfolded.has(b.id)}
-                onToggle={compact ? () => toggleOne(b.id) : undefined}
-              />
+              card(b)
             ),
           )}
         </div>
+        </>
       )}
       <p class="note">Don’t save card numbers or passwords here. Tickets you attach stay on this phone unless you share them with your group.</p>
     </section>

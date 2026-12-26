@@ -61,6 +61,7 @@ dialog.viewer .ghost { background: #fff; color: #111; border-color: #ccc; min-wi
 .share-file .chip { min-height: 36px; }
 
 /* Compact: one line per booking; tap to open it, tap the top line to fold it again */
+.bk-earlier { margin-bottom: 16px; }
 .bgrid.compact { gap: 8px; }
 .bk-fold { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .bk-name { display: block; padding: 10px 16px; font-size: 17px; font-weight: 800; line-height: 1.3; }

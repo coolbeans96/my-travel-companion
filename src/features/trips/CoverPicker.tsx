@@ -55,13 +55,13 @@ export function CoverPicker({ trip }: { trip: Trip }) {
     <div class="field">
       <span class="lbl" id="cv-l">Cover photo</span>
       <div class="cover-preview" style={coverStyle(url, trip.coverPosition)} aria-hidden="true">
-        {!url && <span>No picture: the plain navy header is used</span>}
+        {!url && <span>No picture: plain navy is used</span>}
         {url && <b>{trip.name}</b>}
       </div>
       <div class="btnrow" role="group" aria-labelledby="cv-l">
         <button type="button" class="ghost" onClick={choose} disabled={busy}>{own ? 'Change photo' : 'Choose your own photo'}</button>
         {own && <button type="button" class="ghost" onClick={() => setCover('', 'Photo removed: the app’s drawing is back')} disabled={busy}>Remove photo</button>}
-        {!own && trip.cover !== NO_COVER && <button type="button" class="ghost" onClick={() => setCover(NO_COVER, 'Plain header')} disabled={busy}>Use a plain header</button>}
+        {!own && trip.cover !== NO_COVER && <button type="button" class="ghost" onClick={() => setCover(NO_COVER, 'No picture')} disabled={busy}>Use no picture</button>}
         {trip.cover === NO_COVER && <button type="button" class="ghost" onClick={() => setCover('', 'The app’s drawing is back')} disabled={busy}>Use the app’s drawing</button>}
         {url && (
           <label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:600">
@@ -74,6 +74,7 @@ export function CoverPicker({ trip }: { trip: Trip }) {
           </label>
         )}
       </div>
+      <p class="hint">Shown on your list of trips.</p>
       <p class="hint" aria-live="polite">{msg ||
           (own
             ? 'Stored on this phone only, and shrunk to save space. Included when you export the trip as a zip.'

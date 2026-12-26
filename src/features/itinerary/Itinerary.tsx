@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Trip } from '../../model/schema';
 import { fmtDate } from '../../model/util';
 import { dayViews } from '../../logic/dayswap';
@@ -18,8 +18,14 @@ export function Itinerary({ trip, sub }: { trip: Trip; sub: string }) {
   const strip = useRef<HTMLDivElement>(null);
 
   useEffect(() => setEditing(false), [sel, trip.id]);
-  useEffect(() => {
-    strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  // Centre the chosen day in the row of days. A layout effect, so it runs before App marks a new page as seen.
+  useLayoutEffect(() => {
+    const row = strip.current;
+    const btn = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row || !btn) return;
+    // Back: move only the row, so the page stays where you were on it.
+    if (history.state?.seen) row.scrollLeft = btn.offsetLeft - (row.clientWidth - btn.offsetWidth) / 2;
+    else btn.scrollIntoView({ block: 'nearest', inline: 'center' });
   }, [sel]);
 
   const pick = (k: number) => go(tripHref(trip.id, 'itinerary', k === 0 ? 'overview' : String(k)));

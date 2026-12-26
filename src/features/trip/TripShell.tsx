@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { coverStyle, useCoverUrl } from '../../ui/Cover';
+import { useEffect } from 'preact/hooks';
 import { useLive } from '../../db/live';
 import { getTrip } from '../../db/trips';
 import { setMeta } from '../../db/db';
@@ -29,19 +28,6 @@ export function TripShell({ tripId, tab: asked, sub }: { tripId: string; tab: st
     if (trip) setMeta('lastTrip', trip.id);
   }, [trip?.id]);
 
-  const coverUrl = useCoverUrl(trip ?? { cover: '' });
-
-  // Once the big header scrolls away, show a one-line title above the tabs.
-  const headerRef = useRef<HTMLElement>(null);
-  const [stuck, setStuck] = useState(false);
-  useEffect(() => {
-    const el = headerRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting), { threshold: 0 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [!!trip]);
-
   useEffect(() => {
     if (trip) document.title = `${trip.name} · My Travel Companion`;
     return () => { document.title = 'My Travel Companion'; };
@@ -64,32 +50,25 @@ export function TripShell({ tripId, tab: asked, sub }: { tripId: string; tab: st
   const pill = label.match(/^\d+/) ? <><b>{label.split(' ')[0]}</b>{label.slice(label.indexOf(' '))}</> : label;
   return (
     <>
-      <header class={coverUrl ? 'top has-cover' : 'top'} ref={headerRef} style={coverStyle(coverUrl, trip.coverPosition)}>
-        <div class="wrap">
-          <div>
-            <a class="back" href="#/">← Trips</a>
+      <header class="tripbar">
+        <div class="wrap bar">
+          <a href="#/" aria-label="Back to trips">←</a>
+          <div class="name">
             <h1>{trip.name}</h1>
-            <p>{trip.subtitle ? `${trip.subtitle} — ` : ''}{fmtDateRange(trip.startDate, trip.endDate)}</p>
+            <p>{fmtDateRange(trip.startDate, trip.endDate)}</p>
           </div>
           <span class="pill">{pill}</span>
         </div>
-      </header>
-      <nav class={stuck ? 'tabs stuck' : 'tabs'} aria-label="Trip sections">
-        <div class="mini" aria-hidden={!stuck}>
+        <nav class="tabs" aria-label="Trip sections">
           <div class="wrap">
-            <a href="#/" tabIndex={stuck ? 0 : -1} aria-label="Back to trips">←</a>
-            <b>{trip.name}</b>
-            <span class="pill">{pill}</span>
+            {TABS.map(([id, name]) => (
+              <a key={id} href={tripHref(trip.id, id)} aria-current={tab === id ? 'page' : undefined}>
+                {id === 'settings' ? 'Settings' : name}
+              </a>
+            ))}
           </div>
-        </div>
-        <div class="wrap tabrow">
-          {TABS.map(([id, name]) => (
-            <a key={id} href={tripHref(trip.id, id)} aria-current={tab === id ? 'page' : undefined}>
-              {id === 'settings' ? 'Settings' : name}
-            </a>
-          ))}
-        </div>
-      </nav>
+        </nav>
+      </header>
       <main class="wrap" id="main">
         {tab !== 'settings' && <ShareBar tripId={trip.id} />}
         <BackupReminder trip={trip} />

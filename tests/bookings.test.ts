@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookingSummary, clockTimes, kindIcon, listBookings, moveBooking, pinBooking, sortBookings, ticketTimes, travelBookings } from '../src/logic/bookings';
+import { bookingSummary, clockTimes, finishedBookings, kindIcon, listBookings, moveBooking, pinBooking, sortBookings, ticketTimes, travelBookings } from '../src/logic/bookings';
 import { normalizeTrip } from '../src/model/validate';
 import demo from '../src/model/demo-trip.json';
 
@@ -69,6 +69,24 @@ describe('bookings', () => {
     // To buy on the day is counted apart, and survives a save and reload.
     t.bookings.find((b) => b.status === 'todo')!.status = 'buy';
     expect(bookingSummary(normalizeTrip(JSON.parse(JSON.stringify(t))))).toEqual({ booked: 5, todo: 2, buy: 1, missingRef: 1 });
+  });
+
+  it('finds the finished ones during the trip: booked, dated, last day gone, not pinned', () => {
+    const t = normalizeTrip(demo);
+    const ids = (date: string) => finishedBookings(t, date).map((b) => b.id);
+    expect(ids('2027-05-11')).toEqual([]);
+    expect(ids('2027-05-12')).toEqual([]);
+    expect(ids('2027-05-13')).toEqual(['b-out']);
+    // The hotel counts until its last day; tickets never booked stay in view.
+    expect(ids('2027-05-15')).toEqual(['b-out']);
+    expect(ids('2027-05-16')).toEqual(['b-out', 'b-hotel-lis']);
+    // After the trip the list is whole again.
+    expect(ids('2027-05-17')).toEqual([]);
+    pinBooking(t, 'b-out', true);
+    expect(ids('2027-05-13')).toEqual([]);
+    // Days no longer in the trip don't count as past.
+    t.bookings.find((b) => b.id === 'b-hotel-lis')!.dayIds = ['gone'];
+    expect(ids('2027-05-16')).toEqual([]);
   });
 
   it('picks an icon from the kind', () => {

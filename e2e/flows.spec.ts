@@ -371,11 +371,11 @@ test('works out a cash rate from an exchange', async ({ page }) => {
 test('stops and travel details open and fold, in the detailed and compact views', async ({ page }) => {
   await addDemo(page);
   await page.goto('./' + T + 'today');
-  // Nothing touches the cover photo.
+  // Nothing touches the bar at the top.
   await expect(page.locator('.nextup')).toBeVisible();
   const gap = await page.evaluate(() => {
     const main = document.getElementById('main')!;
-    return main.querySelector('.nextup')!.getBoundingClientRect().top - document.querySelector('header.top')!.getBoundingClientRect().bottom;
+    return main.querySelector('.nextup')!.getBoundingClientRect().top - document.querySelector('.tripbar')!.getBoundingClientRect().bottom;
   });
   expect(gap).toBeGreaterThanOrEqual(12);
 
@@ -922,7 +922,7 @@ test('Edit day shows which stop you are editing, also further down the stop', as
   await expect(title).toHaveText('3. Praça do Comércio');
   // Scroll until the stop's notes are near the top: its title is still in view above them.
   const notes = card.getByLabel('Notes');
-  await notes.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 90));
+  await notes.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 150));
   await expect(title).toBeInViewport({ ratio: 0.95 });
   const [t, n] = [(await title.boundingBox())!, (await notes.boundingBox())!];
   expect(t.y + t.height).toBeLessThanOrEqual(n.y);
@@ -968,14 +968,45 @@ test('a link to one booking opens that booking, not the top of the list', async 
   await expect.poll(() => scrollY(page)).toBeGreaterThan(300);
 });
 
-test('Back from a booking keeps the picked day on screen, not the trip header', async ({ page }) => {
+test('Back from a booking returns to the link you tapped on the picked day', async ({ page }) => {
   await addDemo(page);
   await page.goto('./' + T + 'itinerary/overview');
   await page.getByRole('button', { name: /^Day 4,/ }).click();
   await expect(page.getByRole('heading', { name: /^Day 4:/ })).toBeVisible();
-  await page.locator('main a[href*="/bookings/"]').last().click();
+  const link = page.locator('main a[href*="/bookings/"]').last();
+  await link.click();
   await expect(page.locator('.bk.editing')).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('heading', { name: /^Day 4:/ })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: /^Day 4:/ })).toBeAttached();
+  await expect(link).toBeInViewport();
   await expect.poll(() => scrollY(page)).toBeGreaterThan(0);
+});
+
+test('Back to a day returns to where you were on it', async ({ page }) => {
+  await addDemo(page);
+  await page.goto('./' + T + 'itinerary/2');
+  await expect(page.getByRole('heading', { name: /^Day 2:/ })).toBeVisible();
+  // By where a stop is on the screen: the weather loading above it changes the page's length.
+  const stop = page.locator('li.stop h3', { hasText: 'Tram 28 to Estrela' });
+  await stop.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 200));
+  const top = () => stop.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  await expect.poll(top).toBe(200);
+  await page.locator('.bottombar').getByRole('link', { name: 'Bookings' }).click();
+  await expect(page.getByRole('heading', { name: 'Bookings', exact: true })).toBeInViewport();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: /^Day 2:/ })).toBeAttached();
+  await page.waitForTimeout(400);
+  expect(Math.abs((await top()) - 200)).toBeLessThanOrEqual(3);
+});
+
+test('a day opened from further down the overview shows its day buttons, with that day in view', async ({ page }) => {
+  await addDemo(page);
+  await page.goto('./' + T + 'itinerary/overview');
+  await expect(page.locator('.days')).toBeVisible();
+  await page.evaluate(() => {
+    window.scrollTo(0, 1200);
+    location.hash = location.hash.replace('overview', '5');
+  });
+  await expect(page.getByRole('heading', { name: /^Day 5:/ })).toBeAttached();
+  await expect(page.locator('.days').getByRole('button', { name: /^Day 5,/ })).toBeInViewport({ ratio: 1 });
 });

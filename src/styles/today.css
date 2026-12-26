@@ -77,7 +77,6 @@
   .leg { margin-left: 26px; padding-left: 30px; }
 }
 
-.bgrid > * { scroll-margin-top: 72px; }
 .moveto { min-height: 40px; width: 92px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; }
 .ed-stop .head .btnrow { flex-wrap: nowrap; gap: 6px; }
 
@@ -146,8 +145,7 @@
 /* Bottom tab bar on phones */
 .bottombar { display: none; }
 @media (max-width: 760px) {
-  nav.tabs .tabrow { display: none; }
-  nav.tabs:not(.stuck) { border-bottom: 0; }
+  nav.tabs { display: none; }
   .bottombar {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
     background: var(--card); border-top: 1px solid var(--line);
@@ -165,8 +163,8 @@
   .bottombar [aria-current='page'] .ic, .bottombar .on .ic { transform: scale(1.08); }
   body.has-bottombar main { padding-bottom: calc(80px + var(--safe-bottom)); min-height: 100dvh; }
   body.has-bottombar .toast { bottom: calc(76px + var(--safe-bottom)); }
-  /* The tabs are at the bottom here, so the top is free. */
-  body.has-bottombar .ed-title { position: sticky; top: var(--safe-top); z-index: 2; }
+  /* Just below the trip's bar. */
+  body.has-bottombar .ed-title { position: sticky; top: calc(var(--bar) + var(--safe-top)); z-index: 2; }
   body.has-bottombar .sticky-save { bottom: calc(57px + var(--safe-bottom)); padding-bottom: 12px; }
   .moresheet {
     position: fixed; left: 8px; right: 8px; bottom: calc(64px + var(--safe-bottom)); z-index: 21;
