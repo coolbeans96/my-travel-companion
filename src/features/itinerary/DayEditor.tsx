@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks';
-import type { Area, Day, InfoBox, Leg, LinkItem, Stop, TravelMode, Trip } from '../../model/schema';
+import type { Area, Day, GeoPin, InfoBox, Leg, LinkItem, Stop, TravelMode, Trip } from '../../model/schema';
 import { fmtDate, newId, safeUrl } from '../../model/util';
 import { updateTrip } from '../../db/trips';
 import { mergeDay } from '../../logic/formMerge';
 import { confirmDialog, toast } from '../../ui/dialogs';
-import { coordsFromText } from '../../logic/places';
+import { coordsFromText, placePin } from '../../logic/places';
 import { locateAndOffer, needsLookup, pinFromText, stopQuery } from './locate';
 import { LinkPinNote, askForPin, linkWithoutPin } from '../../ui/pins';
 import { blankLeg, dayEnds, endsAtHotel, hotelStop, sortOrderByTime } from '../../logic/stops';
@@ -25,6 +25,8 @@ function StopPinNote({ stop, onAdd }: { stop: Stop; onAdd: () => void }) {
 }
 
 const blankStop = (): Stop => ({ id: newId('s'), time: '', name: '', mapQuery: '', notes: '', geo: null });
+
+type Where = { mapQuery: string; geo: GeoPin | null };
 
 interface Row { stop: Stop; leg: Leg; howText: string }
 
@@ -96,16 +98,28 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
   const legHasInfo = (r: Row) => !!(r.leg.mode || r.leg.duration || r.howText || r.leg.travelMode || r.leg.choice || r.leg.shortlist?.length);
   // Saved places to suggest while typing a stop: by type, this day's areas first in each.
   const placeList = placesByType(trip, areaIds).flatMap((g) => g.places.map((x) => ({ ...x.place, near: x.near })));
-  /** Typing a stop's name; picking a saved place brings its map link and pin along. */
+  /** By stop: the link and pin a saved place gave it, and the ones it had before. */
+  const [picks] = useState(() => new Map<string, { own: Where; set: Where }>());
+  /**
+   * Typing a stop's name; picking a saved place brings its map link and pin
+   * along, in place of the old ones. Typing on ("MAAT museum" → "MAAT museum
+   * shop"), or back to the stop's old name, puts its own back.
+   */
   const typeName = (i: number, name: string) => {
     const s = rows[i].stop;
     const p = trip.places.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
-    if (!p || p.name === s.name) return setStop(i, { name });
-    setStop(i, {
-      name: p.name,
-      mapQuery: s.mapQuery || p.url,
-      geo: s.geo ?? (p.lat !== null && p.lng !== null ? { lat: p.lat, lng: p.lng, query: p.url || p.name, manual: true } : null),
-    });
+    if (p && p.name === s.name) return setStop(i, { name });
+    const pick = picks.get(s.id);
+    const own: Where = pick && s.mapQuery === pick.set.mapQuery && s.geo === pick.set.geo ? pick.own : { mapQuery: s.mapQuery, geo: s.geo };
+    const old = opened.stops.find((x) => x.id === s.id);
+    if (!p || p.name === old?.name) {
+      picks.delete(s.id);
+      return setStop(i, { name, ...own });
+    }
+    // A new stop keeps a link or pin you already gave it.
+    const set: Where = old ? { mapQuery: p.url, geo: placePin(p) } : { mapQuery: own.mapQuery || p.url, geo: own.geo ?? placePin(p) };
+    picks.set(s.id, { own, set });
+    setStop(i, { name: p.name, ...set });
   };
   // A day starts at last night's hotel and ends at tonight's, so the first
   // stop brings them along, and later stops go before the last one.
@@ -162,8 +176,8 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
         const linked = pinFromText(s);
         if (linked) return { ...s, geo: linked };
         // The link that pinned it was removed: look it up by name instead.
-        const hadLink = !!coordsFromText(opened.stops.find((x) => x.id === s.id)?.mapQuery ?? '');
-        return { ...s, geo: hadLink ? null : s.geo };
+        const old = opened.stops.find((x) => x.id === s.id);
+        return { ...s, geo: old && s.geo === old.geo && coordsFromText(old.mapQuery) ? null : s.geo };
       }),
       legs: stops.slice(0, -1).map((r) => ({ ...r.leg, how: r.howText.split('\n').map((x) => x.trim()).filter(Boolean) })),
       tips: f.tips.split('\n').map((x) => x.trim()).filter(Boolean),

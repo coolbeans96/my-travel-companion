@@ -6,7 +6,7 @@ import { SHOP_LIST } from '../../logic/shopping';
 import { CAT_EMOJI } from '../places/Places';
 import { updateTrip } from '../../db/trips';
 import { addStop, blankLeg, dayEnds, endsAtHotel, hotelStop, removeStop, reorderStop, updateStop, type StopPatch } from '../../logic/stops';
-import { coordsFromText, matchPlaces, readMapText } from '../../logic/places';
+import { coordsFromText, matchPlaces, placePin, readMapText } from '../../logic/places';
 import { fmtClock, parseTime } from '../../logic/today';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { locateAndOffer, needsLookup, stopQuery } from './locate';
@@ -190,12 +190,14 @@ function PlacePicker({ trip, day, value, onPick, id }: { trip: Trip; day: Day; v
 
 /** Edit or add one stop without opening the whole day editor. `after`: a new stop goes right after this one ('' for the start of the day), or later if its time says so. */
 export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; dayId: string; stop: Stop | null; after?: string; onDone: () => void }) {
-  const [f, setF] = useState<Required<StopPatch>>({
+  // The stop as it was when the form opened, to save only what was changed here.
+  const [opened] = useState({
     time: stop?.time ?? '',
     name: stop?.name ?? '',
     mapQuery: stop?.mapQuery ?? '',
     notes: stop?.notes ?? '',
   });
+  const [f, setF] = useState(opened);
   const [err, setErr] = useState('');
   const id = stop?.id ?? 'new';
   const day = trip.days.find((d) => d.id === dayId);
@@ -227,10 +229,16 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
   const pickPlace = (pid: string) => {
     const p = trip.places.find((x) => x.id === pid) ?? null;
     setPicked(p);
-    if (p) setF((old) => ({ ...old, name: p.name, mapQuery: p.url, notes: old.notes || (p.list === SHOP_LIST ? '' : p.note) }));
+    // A pin added by hand was for the place before.
+    setPin(null);
+    // A stop already in the plan keeps its own notes; the empty choice gives it its own place back.
+    if (p) setF((old) => ({ ...old, name: p.name, mapQuery: p.url, notes: stop ? old.notes : old.notes || (p.list === SHOP_LIST ? '' : p.note) }));
+    else if (stop) setF((old) => ({ ...old, name: opened.name, mapQuery: opened.mapQuery }));
   };
-  // A new stop's name finds saved places as you type, until one is picked.
-  const matches = stop || !day || f.name === picked?.name
+  // A saved place brings its pin along, as long as its name wasn't changed to something else.
+  const pickedPin = picked && f.name.trim() === picked.name ? placePin(picked) : null;
+  // The name finds saved places as you type, until one is picked.
+  const matches = !day || f.name === (picked ?? opened).name
     ? []
     : matchPlaces(placesByType(trip, day.areaIds).flatMap((g) => g.places).sort((a, b) => Number(b.near) - Number(a.near)).map((x) => x.place), f.name);
   const bind = (k: keyof typeof f) => ({
@@ -249,15 +257,15 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
     if (!f.name.trim()) return setErr('Give the stop a name.');
     const sid = stop?.id ?? newId('s');
     const moved = pos !== startPos;
+    const patch: StopPatch = Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== opened[k as keyof typeof f]));
+    // A picked place replaces the old pin; one without a pin is looked up by name.
+    if (picked) patch.geo = pickedPin;
+    if (stop && !moved && !pin && !Object.keys(patch).length) return onDone();
     let before: Day | null = null;
     let withHotels = false;
     await saveDay(trip.id, dayId, (d) => {
       before = structuredClone(d);
-      // A saved place brings its pin along, as long as its name wasn't changed to something else.
-      const fromPlace = picked && picked.lat !== null && picked.lng !== null && f.name.trim() === picked.name
-        ? { lat: picked.lat, lng: picked.lng, query: f.mapQuery.trim() || f.name.trim(), manual: true }
-        : null;
-      let n = stop ? updateStop(d, sid, f) : addStop(d, { id: sid, ...f, geo: fromPlace });
+      let n = stop ? updateStop(d, sid, patch) : addStop(d, { id: sid, ...f, geo: pickedPin });
       // A pin added by hand here wins over a lookup by name.
       if (pin) n = { ...n, stops: n.stops.map((s) => (s.id === sid ? { ...s, geo: { ...pin, query: stopQuery(s), manual: true } } : s)) };
       if (stop ? moved : pos !== others.length) n = reorderStop(n, sid, pos);
@@ -305,7 +313,7 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
 
   return (
     <form class="qstop" onSubmit={save} noValidate aria-label={stop ? `Edit ${stop.name}` : 'Add a stop'}>
-      {!stop && trip.places.length > 0 && day && <PlacePicker trip={trip} day={day} value={picked?.id ?? ''} onPick={pickPlace} id={id} />}
+      {trip.places.length > 0 && day && <PlacePicker trip={trip} day={day} value={picked?.id ?? ''} onPick={pickPlace} id={id} />}
       <div class="grid3">
         <div class="field">
           <label for={`qs-time-${id}`}>Time</label>
@@ -320,7 +328,7 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
         </div>
         <div class="field">
           <label for={`qs-name-${id}`}>Place</label>
-          <input type="text" ref={first} autoComplete="off" placeholder={!stop && trip.places.length ? 'Type to search' : 'e.g. Belém Tower'} {...bind('name')} />
+          <input type="text" ref={first} autoComplete="off" placeholder={trip.places.length ? 'Type to search' : 'e.g. Belém Tower'} {...bind('name')} />
         </div>
       </div>
       {matches.length > 0 && (
@@ -343,7 +351,7 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
         ) : pin ? (
           <p class="hint">📍 Pin added by you. <button type="button" class="link" onClick={() => setPin(null)}>Remove</button></p>
         ) : (
-          <LinkPinNote text={f.mapQuery} pinned={!!stop?.geo?.manual} onAdd={addPin} />
+          <LinkPinNote text={f.mapQuery} pinned={picked ? !!pickedPin : !!stop?.geo?.manual} onAdd={addPin} />
         )}
       </div>
       <div class="field">

@@ -20,9 +20,9 @@ function fromRows(day: Day, rs: { s: Stop; leg: Leg }[]): Day {
   return { ...day, stops: rs.map((r) => r.s), legs: rs.slice(0, -1).map((r) => r.leg) };
 }
 
-export type StopPatch = Partial<Pick<Stop, 'time' | 'name' | 'mapQuery' | 'notes'>>;
+export type StopPatch = Partial<Pick<Stop, 'time' | 'name' | 'mapQuery' | 'notes' | 'geo'>>;
 
-/** Apply edits to one stop. A new pasted link with a location pins it; a changed name gets looked up again. */
+/** Apply edits to one stop. A new pasted link with a location pins it, else a pin given with the edit; a changed name gets looked up again. */
 export function updateStop(day: Day, stopId: string, patch: StopPatch): Day {
   return {
     ...day,
@@ -33,7 +33,7 @@ export function updateStop(day: Day, stopId: string, patch: StopPatch): Day {
       next.mapQuery = next.mapQuery.trim();
       const c = coordsFromText(next.mapQuery);
       if (c) next.geo = { ...c, query: next.mapQuery, manual: true };
-      else if (coordsFromText(s.mapQuery)) next.geo = null; // the link that placed it was removed
+      else if (patch.geo === undefined && coordsFromText(s.mapQuery)) next.geo = null; // the link that placed it was removed
       return next;
     }),
   };

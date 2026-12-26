@@ -1,4 +1,4 @@
-import type { Area, Place, PlaceCategory, Trip } from '../model/schema';
+import type { Area, GeoPin, Place, PlaceCategory, Trip } from '../model/schema';
 import { newId, safeUrl } from '../model/util';
 
 /*
@@ -286,6 +286,10 @@ export function matchPlaces<T extends { name: string }>(places: T[], text: strin
   const at = places.map((p) => ({ p, i: plain(p.name).indexOf(q) })).filter((x) => x.i >= 0);
   return [...at.filter((x) => x.i === 0), ...at.filter((x) => x.i > 0)].slice(0, max).map((x) => x.p);
 }
+
+/** The pin a stop gets from a saved place, or null when the place has none. */
+export const placePin = (p: Place): GeoPin | null =>
+  p.lat !== null && p.lng !== null ? { lat: p.lat, lng: p.lng, query: p.url || p.name, manual: true } : null;
 
 const STAY = /hotel|hostel|inn\b|ryokan|resort|lodge|guest ?house|apartment|airbnb|airport|station|terminal|bus stop|ホテル|旅館|空港|駅/i;
 

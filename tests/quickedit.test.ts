@@ -103,6 +103,10 @@ describe('quick stop edits', () => {
     d = updateStop(d, 'b', { mapQuery: '' });
     expect(d.stops[1].geo).toBeNull();
     expect(updateStop(day(), 'b', { name: '  ' }).stops[1].name).toBe('B');
+    // A pin given with the change (from a saved place) stays, also when the old link had a position.
+    const linked = updateStop(day(), 'b', { mapQuery: 'https://www.google.com/maps/place/X/@38.71,-9.13,17z' });
+    const geo = { lat: 1, lng: 2, query: 'Y', manual: true };
+    expect(updateStop(linked, 'b', { name: 'Y', mapQuery: '', geo }).stops[1].geo).toEqual(geo);
   });
   it('adding keeps one leg per gap', () => {
     const d = addStop(day(), stop('z', '18:00'));
