@@ -256,7 +256,8 @@ test('a booking to buy on the day shows as To buy, and ticking it off can be und
   await page.getByLabel('Name', { exact: true }).fill('Train to Nara');
   await page.getByLabel('Type', { exact: true }).fill('Train');
   await page.getByLabel('Status', { exact: true }).selectOption('To buy on the day');
-  await expect(page.getByText('Tick the day you’ll buy it below')).toBeVisible();
+  await expect(page.getByText('Give it the date you’ll buy it')).toBeVisible();
+  await page.getByRole('button', { name: 'Change the days it shows on' }).click();
   await page.locator('.editing .chip', { hasText: 'Day 2' }).click();
   await page.locator('.editing').getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('button', { name: '1 to buy on the day' }).click();
@@ -964,7 +965,7 @@ test('a link to one booking opens that booking, not the top of the list', async 
   await page.goto('./' + T + 'itinerary/overview');
   await page.getByRole('link', { name: /Lisbon → Porto train.*: open booking/ }).click();
   await expect(page.locator('.bk.editing')).toBeInViewport();
-  await expect.poll(() => scrollY(page)).toBeGreaterThan(300);
+  await expect(page.locator('.bk.editing').getByLabel('Name', { exact: true })).toHaveValue(/Lisbon → Porto train/);
 });
 
 test('Back from a booking returns to the link you tapped on the picked day', async ({ page }) => {

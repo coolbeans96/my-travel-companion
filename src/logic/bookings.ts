@@ -1,10 +1,11 @@
 import type { Booking, Trip } from '../model/schema';
+import { timeOnDay } from './bookingWhen';
 import { todayIndex } from './itinerary';
 
 export const BOOKING_KINDS = ['Flight', 'Train', 'Bus', 'Ferry', 'Car hire', 'Hotel', 'Tour', 'Ticket', 'Restaurant', 'Insurance', 'Entry', 'Other'];
 
 const ICONS: [RegExp, string][] = [
-  [/flight|plane|air/i, '✈️'],
+  [/flight|plane|air(?!bnb)/i, '✈️'],
   [/train|rail|shinkansen|metro|subway/i, '🚆'],
   [/bus|coach|shuttle/i, '🚌'],
   [/ferry|boat|cruise/i, '⛴️'],
@@ -56,7 +57,7 @@ export const isTravel = (b: Pick<Booking, 'kind' | 'title'>) => TRAVEL.has(kindI
 /** Flights, trains and other journeys booked on a day, for the Plan tab's highlighted times. */
 export function travelBookings(trip: Trip, dayId: string): Booking[] {
   return sortBookings(trip).filter((b) => b.dayIds.includes(dayId) && isTravel(b))
-    .sort((a, b) => (ticketTimes(a).departs ?? '').localeCompare(ticketTimes(b).departs ?? ''));
+    .sort((a, b) => timeOnDay(trip, a, dayId).localeCompare(timeOnDay(trip, b, dayId)));
 }
 
 /** The Bookings tab's order: pinned first, then the rest; each by date, or as rearranged by hand. */
@@ -112,6 +113,8 @@ export function clockTimes(text: string): string[] {
 export function ticketTimes(b: Booking): { departs?: string; arrives?: string } {
   const found = clockTimes(b.dateLine);
   const seen = found.length ? found : clockTimes(b.details);
+  // An arrival time on its own is not a departure.
+  if (!b.departs && b.arrives && seen.length === 1 && seen[0] === b.arrives) return { departs: undefined, arrives: b.arrives };
   return { departs: b.departs ?? seen[0], arrives: b.arrives ?? (b.departs ? undefined : seen[1]) };
 }
 

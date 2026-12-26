@@ -24,7 +24,8 @@ import { Fold } from '../../ui/Fold';
 import { Linked } from '../../ui/Linked';
 import { TicketCard } from './TicketTimes';
 import { StatusTag } from '../bookings/StatusTag';
-import { clockMinutes, ticketTimes, travelBookings } from '../../logic/bookings';
+import { clockMinutes, travelBookings } from '../../logic/bookings';
+import { timeOnDay } from '../../logic/bookingWhen';
 
 const ext = { target: '_blank', rel: 'noopener' } as const;
 
@@ -62,12 +63,12 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
     setUnfolded(({ [stopId]: _, ...rest }) => rest);
   };
 
-  // Flights and trains sit among the stops by departure time: after the last stop that starts before it.
+  // Flights and trains sit among the stops by departure time (arrival, on the day after an overnight one): after the last stop that starts before it.
   // Bookings belong to dates, so use the date's own day id, not the moved plan.
   const tickets = travelBookings(trip, trip.days[view.slot].id);
   const ticketsAt = (k: number) =>
     tickets.filter((b) => {
-      const dep = clockMinutes(ticketTimes(b).departs ?? '');
+      const dep = clockMinutes(timeOnDay(trip, b, trip.days[view.slot].id));
       let at = 0;
       if (dep !== null) d.stops.forEach((s, i) => { const m = clockMinutes(s.time); if (m !== null && m <= dep) at = i + 1; });
       return at === k;

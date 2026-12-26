@@ -50,10 +50,44 @@ export function go(href: string) {
   location.hash = href.replace(/^#/, '');
 }
 
+/** Asked before leaving the current page; false keeps it open. */
+type LeaveGuard = () => boolean | Promise<boolean>;
+let guard: LeaveGuard | null = null;
+
+/** A form with something to lose sets this while it is open. Returns how to take it off again. */
+export function guardLeaving(g: LeaveGuard): () => void {
+  guard = g;
+  return () => { if (guard === g) guard = null; };
+}
+
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseHash(location.hash));
   useEffect(() => {
-    const on = () => setRoute(parseHash(location.hash));
+    // The page on screen: while its guard asks, the address may already have moved on.
+    let shown = location.hash;
+    let asking = false;
+    const show = () => {
+      shown = location.hash;
+      setRoute(parseHash(shown));
+    };
+    const on = async () => {
+      if (asking) return;
+      if (!guard || location.hash === shown) return show();
+      let ok = guard();
+      if (typeof ok !== 'boolean') {
+        asking = true;
+        try {
+          ok = await ok;
+        } finally {
+          asking = false;
+        }
+      }
+      if (ok) return show();
+      if (location.hash === shown) return;
+      // Stay: undo the step. A page not seen before was a tapped link; otherwise it was Back.
+      if (history.state?.seen) go(shown);
+      else history.back();
+    };
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);

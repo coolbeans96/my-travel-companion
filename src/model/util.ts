@@ -63,6 +63,21 @@ export function fmtDateRange(a: IsoDate, b: IsoDate): string {
   return `${day(A)} ${mon(A)} ${A.getUTCFullYear()} to ${day(B)} ${mon(B)} ${B.getUTCFullYear()}`;
 }
 
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * The year of a date written without one ("05-13"), for a trip starting on
+ * `start`: up to two months before the trip, or else after it. A weekday that
+ * only fits the year before (booked well ahead) says it's that one.
+ */
+export function yearFor(monthDay: string, start: IsoDate, weekday = ''): number {
+  const y = Number(start.slice(0, 4));
+  const from = addDays(start, -60);
+  const near = [y - 1, y, y + 1].find((n) => `${n}-${monthDay}` >= from) ?? y;
+  const fits = (n: number) => fmtDate(`${n}-${monthDay}`, { weekday: 'short' }) === weekday;
+  return weekday && !fits(near) && fits(near - 1) ? near - 1 : near;
+}
+
 /** Only allow http(s) links into the app. */
 export function safeUrl(u: unknown): string {
   return typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : '';

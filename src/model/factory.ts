@@ -1,6 +1,6 @@
 import { DEFAULT_EXPENSE_CATEGORIES, MAX_TRAVELLERS, SCHEMA_VERSION, type Day, type IsoDate, type Traveller, type Trip } from './schema';
 import { blankDay, emptyPhrasebook } from './validate';
-import { addDays, dateRange, daysBetween, fmtDate, isIsoDate, newId } from './util';
+import { addDays, dateRange, daysBetween, fmtDate, isIsoDate, newId, MONTHS, yearFor } from './util';
 
 export const DEFAULT_PACKING_CATEGORIES = [
   'Documents and money',
@@ -76,7 +76,6 @@ export function dayHasContent(d: Day): boolean {
   return !!(d.title || d.plan || d.stops.length || d.tips.length || d.liveLinks.length || d.infoBoxes.length);
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WD = '(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)';
 const MON = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*';
 
@@ -86,9 +85,10 @@ const MON = '(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*';
  * trip's first day, used to work out the year of each date.
  */
 export function shiftDateText(text: string, start: IsoDate, delta: number): string {
-  const y0 = Number(start.slice(0, 4)), m0 = Number(start.slice(5, 7)) - 1;
-  // A month earlier in the year than the trip's start belongs to the next year (Dec → Jan trips).
-  const iso = (d: string, m: string) => `${MONTHS.indexOf(m) < m0 ? y0 + 1 : y0}-${String(MONTHS.indexOf(m) + 1).padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const iso = (d: string, m: string, w?: string) => {
+    const md = `${String(MONTHS.indexOf(m) + 1).padStart(2, '0')}-${d.padStart(2, '0')}`;
+    return `${yearFor(md, start, w)}-${md}`;
+  };
   const day = (s: IsoDate) => String(Number(s.slice(8)));
   const mon = (s: IsoDate) => MONTHS[Number(s.slice(5, 7)) - 1];
   const wd = (s: IsoDate) => fmtDate(s, { weekday: 'short' });
@@ -96,12 +96,12 @@ export function shiftDateText(text: string, start: IsoDate, delta: number): stri
   const re = new RegExp(`(?:(${WD})\\s+)?\\b(\\d{1,2})(?:(\\s*(?:→|–|-|to)\\s*)(\\d{1,2}))? ${MON}\\b`, 'g');
   return text.replace(re, (all, w: string | undefined, a: string, sep: string | undefined, b: string | undefined, m: string) => {
     if (b !== undefined && sep !== undefined) {
-      const A = addDays(iso(a, m), delta), B = addDays(iso(b, m), delta);
+      const A = addDays(iso(a, m, w), delta), B = addDays(iso(b, m), delta);
       if (!isIsoDate(A) || !isIsoDate(B)) return all;
       const left = `${w ? wd(A) + ' ' : ''}${day(A)}${mon(A) === mon(B) ? '' : ' ' + mon(A)}`;
       return `${left}${sep}${day(B)} ${mon(B)}`;
     }
-    const D = addDays(iso(a, m), delta);
+    const D = addDays(iso(a, m, w), delta);
     if (!isIsoDate(D)) return all;
     return `${w ? wd(D) + ' ' : ''}${day(D)} ${mon(D)}`;
   });

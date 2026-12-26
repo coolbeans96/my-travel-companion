@@ -72,7 +72,7 @@ export function TripShell({ tripId, tab: asked, sub }: { tripId: string; tab: st
       <main class="wrap" id="main">
         {tab !== 'settings' && <ShareBar tripId={trip.id} />}
         <BackupReminder trip={trip} />
-        <ErrorBoundary key={tab + '/' + sub} label={TABS.find(([t]) => t === tab)?.[1]}>
+        <ErrorBoundary key={tab === 'bookings' ? tab : tab + '/' + sub} label={TABS.find(([t]) => t === tab)?.[1]}>
         {tab === 'today' ? (
           <Today trip={trip} />
         ) : tab === 'settings' ? (
@@ -80,7 +80,7 @@ export function TripShell({ tripId, tab: asked, sub }: { tripId: string; tab: st
         ) : tab === 'itinerary' ? (
           <Itinerary trip={trip} sub={sub} />
         ) : tab === 'bookings' ? (
-          <Bookings key={sub} trip={trip} sub={sub} />
+          <Bookings trip={trip} sub={sub} />
         ) : tab === 'expenses' ? (
           <Expenses key={sub} trip={trip} sub={sub} />
         ) : tab === 'places' ? (

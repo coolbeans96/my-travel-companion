@@ -1,11 +1,19 @@
 /* Ticket-style booking cards */
 .bsub { margin: 4px 0 0; color: var(--mute); font-size: 16px; }
-.summary { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
-.summary button, .summary span { padding: 6px 14px; border-radius: 999px; background: var(--snow); font-weight: 700; border: 1px solid transparent; min-height: 40px; display: inline-flex; align-items: center; }
-.summary button[aria-pressed='true'] { border-color: var(--ink); }
-.summary .r { background: var(--red-solid); color: #fff; }
-.summary .b { background: var(--warn-bg); color: var(--warn-ink); }
-.summary .r[aria-pressed='true'] { box-shadow: inset 0 0 0 2px #fff; border-color: var(--red-solid); }
+.bk-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.bk-title h2 { margin: 0; }
+/* Which bookings to show: one bar across the page, the count above its name. The chosen one is filled in its own colour. */
+.bk-filter { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 14px 0 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+.bk-filter button { min-height: 58px; padding: 6px 2px; border: 0; background: none; font-size: 14px; font-weight: 700; line-height: 1.25; }
+.bk-filter button + button { border-left: 1px solid var(--line); }
+.bk-filter b { display: block; font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.bk-filter .todo b { color: var(--red); }
+.bk-filter .buy b { color: var(--warn-ink); }
+.bk-filter button[aria-pressed='true'] { background: var(--blue); color: #fff; }
+.bk-filter .todo[aria-pressed='true'] { background: var(--red-solid); }
+.bk-filter .buy[aria-pressed='true'] { background: var(--warn-bg); color: var(--warn-ink); }
+.bk-filter .todo[aria-pressed='true'] b { color: #fff; }
+.bk-filter button:focus-visible { outline-offset: -3px; }
 
 .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start; }
 @media (max-width: 400px) { .bgrid { grid-template-columns: minmax(0, 1fr); } }
@@ -25,7 +33,7 @@
 .bk-stub::before { left: calc(-1 * var(--notch) - 1px); }
 .bk-stub::after { right: calc(-1 * var(--notch) - 1px); }
 .bk-stub .links { margin-top: 0; }
-.badge { display: inline-block; vertical-align: 3px; margin-left: 8px; font-size: 12px; font-weight: 900; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 6px; }
+.badge { display: inline-block; vertical-align: 1px; font-size: 12px; font-weight: 900; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 6px; }
 .badge.ok { background: var(--ok-bg); color: var(--ok-ink); }
 .badge.todo { background: var(--hot-bg); color: var(--red); }
 .badge.buy { background: var(--warn-bg); color: var(--warn-ink); }
@@ -36,7 +44,12 @@
 .tix .thumb { border: 1px solid var(--line); border-radius: 12px; padding: 3px; background: #fff; width: 80px; height: 80px; }
 .tix .thumb img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
 .tix .file { min-height: 44px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--snow); font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bk.editing { border-color: var(--blue2); box-shadow: 0 0 0 2px var(--blue2); }
+/* A booking with no reference, ticket or map link has no tear-off part. */
+.bk-stub:empty { display: none; }
+.refrow .ref { flex: 1 1 auto; }
+/* clip, not hidden: the Save bar can then stay in view while the form scrolls. */
+.bk.editing { overflow: clip; border-color: var(--blue2); box-shadow: 0 0 0 2px var(--blue2); }
+.bk.editing .sticky-save { padding-left: 18px; padding-right: 18px; background: var(--card); }
 .bk input[type='file'] { width: 100%; min-height: 44px; padding: 8px 0; }
 .filelist { list-style: none; margin: 8px 0 0; padding: 0; }
 .filelist li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
@@ -64,20 +77,25 @@ dialog.viewer .ghost { background: #fff; color: #111; border-color: #ccc; min-wi
 .bk-earlier { margin-bottom: 16px; }
 .bgrid.compact { gap: 8px; }
 .bk-fold { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.bk-name { display: block; padding: 10px 16px; font-size: 17px; font-weight: 800; line-height: 1.3; }
+.bk-name, .bk-head h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.bk-name { padding: 10px 16px; font-size: 17px; font-weight: 800; line-height: 1.3; }
 .bk-toggle { width: 100%; border: 0; font: inherit; font-size: 13px; text-align: left; cursor: pointer; min-height: 40px; }
 .bk-toggle .fold-mark { margin-left: auto; font-size: 14px; }
 .clip { margin-left: 6px; font-size: 0.9em; vertical-align: middle; }
 
 /* Pinning and rearranging */
-.bk .pin { margin-left: 6px; font-size: 15px; }
+.bk .badge + .pin, .bk span.pin { margin-right: 6px; font-size: 15px; }
 .bk-arrange { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 6px; }
 .bk-arrange li { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .bk-arrange li.pinned { border-color: var(--blue2); }
 .bk-arrange .t { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
 .bk-arrange .iconbtn[aria-pressed='false'] { filter: grayscale(1); opacity: 0.55; }
-.journey .jrow { display: grid; grid-template-columns: 4.6em 7.5em minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 6px; }
-.journey .jrow label { font-weight: 700; }
+/* When a booking is: a date and a time side by side, with the place under them. */
+.when-row { display: grid; grid-template-columns: minmax(0, 1fr) 118px; gap: 8px; align-items: center; }
+.when-row input[type='date'] { padding: 10px 8px; }
+.when-place { margin-top: 8px; }
+.bk .when-more { margin: -8px 0 8px; }
+.line-shown { border-radius: 10px; }
 /* Pin and edit: round icons beside the booking's name. The pin turns blue when on. */
 .bk-head { display: flex; align-items: flex-start; gap: 8px; }
 .bk-head h3 { flex: 1; min-width: 0; }
@@ -85,7 +103,6 @@ dialog.viewer .ghost { background: #fff; color: #111; border-color: #ccc; min-wi
 .roundbtn { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 18px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
 .roundbtn.pin[aria-pressed='false'] { filter: grayscale(1); opacity: 0.6; }
 .roundbtn.pin[aria-pressed='true'] { background: color-mix(in srgb, var(--blue2) 22%, var(--card)); border-color: var(--blue2); }
-/* View buttons on their own row under the filters, lined up on the left. */
-.summary { margin-bottom: 10px; }
-.viewbtns { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
-.viewbtns .btn { min-height: 40px; }
+/* View buttons share one row, as wide as the filter bar above. */
+.viewbtns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin: 0 0 16px; }
+.bk-missing { margin: -6px 0 14px; font-size: 14px; color: var(--mute); }

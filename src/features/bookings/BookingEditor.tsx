@@ -1,36 +1,66 @@
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import type { Booking, BookingStatus, Trip } from '../../model/schema';
-import { fmtDate } from '../../model/util';
 import { addAttachment, deleteAttachment, updateTrip } from '../../db/trips';
-import { BOOKING_KINDS, isTravel, ticketTimes } from '../../logic/bookings';
+import { BOOKING_KINDS } from '../../logic/bookings';
+import { daysFor, fitShape, isOwnLine, readWhen, shapeOf, whenError, writeLine, type When } from '../../logic/bookingWhen';
 import { ChoiceBox } from '../../ui/ChoiceBox';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { LinkPinNote, askForPin, type LatLng } from '../../ui/pins';
 import { coordsFromText, readMapText } from '../../logic/places';
 import { AttachmentStrip, fmtSize, useAttachmentMeta } from './Attachments';
+import { DaysField, LineField, WhenFields } from './WhenFields';
 import { ShareFile, useActiveShare } from './ShareFile';
 import { getLive, unshareFiles } from '../../sync/state';
 
 const MAX_FILE = 25 * 1024 * 1024;
 
-export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; booking: Booking; isNew: boolean; onDone: () => void }) {
+/** Remove a booking that was added but never saved, with any files already attached to it. */
+export async function discardNew(trip: Trip, booking: Booking) {
+  await updateTrip(trip.id, (t) => {
+    t.bookings = t.bookings.filter((b) => b.id !== booking.id);
+  });
+  await unshareFiles(trip.id, booking.attachmentIds).catch(() => {});
+  for (const id of booking.attachmentIds) await deleteAttachment(id);
+}
+
+/** `onDirty` hears whether the form holds anything not saved yet. */
+export function BookingEditor({ trip, booking, isNew, onDone, onDirty }: { trip: Trip; booking: Booking; isNew: boolean; onDone: () => void; onDirty: (dirty: boolean) => void }) {
   const [f, setF] = useState({
     kind: booking.kind,
     title: isNew ? '' : booking.title,
-    dateLine: booking.dateLine,
     status: booking.status,
     ref: booking.ref,
     details: booking.details,
     seat: booking.seat,
     notes: booking.notes,
     mapQuery: booking.mapQuery,
-    // Journeys: filled from the top line when not typed yet.
-    departs: ticketTimes(booking).departs ?? '',
-    from: booking.from ?? '',
-    arrives: ticketTimes(booking).arrives ?? '',
-    to: booking.to ?? '',
   });
-  const [days, setDays] = useState(booking.dayIds);
+  // Dates, times and places, with the form they were filled in for: changing the type and back loses nothing.
+  const [start] = useState(() => {
+    const shape = shapeOf(booking);
+    const w = readWhen(trip, shape, booking);
+    const auto = daysFor(trip, shape, w);
+    const sameDays = auto.length === booking.dayIds.length && auto.every((d) => booking.dayIds.includes(d));
+    return { shape, w, line: isOwnLine(shape, booking, w) ? booking.dateLine : null, days: sameDays ? null : booking.dayIds };
+  });
+  const [typed, setTyped] = useState({ shape: start.shape, w: start.w });
+  const shape = shapeOf({ kind: f.kind, title: f.title });
+  const w = fitShape(typed.shape, shape, typed.w);
+  /** The owner's own wording and ticked days; null while the app works them out. */
+  const [ownLine, setOwnLine] = useState(start.line);
+  const [ownDays, setOwnDays] = useState(start.days);
+  /** Chosen by hand while this form is open: changing a date leaves them alone. */
+  const [picked, setPicked] = useState({ line: false, days: false });
+  const autoDays = daysFor(trip, shape, w);
+  // A line left empty stays empty until a box is changed.
+  const [changed, setChanged] = useState(isNew || booking.dateLine !== '');
+  const appLine = changed ? writeLine(shape, w) : '';
+  const changeWhen = (next: When, dates = false) => {
+    setTyped({ shape, w: next });
+    setChanged(true);
+    if (!picked.line) setOwnLine(null);
+    if (dates && !picked.days) setOwnDays(null);
+  };
   const [err, setErr] = useState('');
   /** A pin added by hand in this form. */
   const [pin, setPin] = useState<LatLng | null>(null);
@@ -41,6 +71,10 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
   const [upMsg, setUpMsg] = useState('');
   const files = useAttachmentMeta(booking.attachmentIds);
   const p = 'be-' + booking.id;
+  const now = JSON.stringify([f, w, ownLine, ownDays && [...ownDays].sort(), pin]);
+  const [first] = useState(now);
+  const dirty = now !== first || (isNew && booking.attachmentIds.length > 0);
+  useLayoutEffect(() => onDirty(dirty), [dirty]);
 
   const bind = (k: keyof typeof f) => ({
     id: `${p}-${k}`,
@@ -51,6 +85,9 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
   const save = async (e: Event) => {
     e.preventDefault();
     if (!f.title.trim()) return setErr('Give the booking a name, e.g. “TP1350 to Lisbon” or “Hotel Baixa”.');
+    const wrong = ownLine === null && changed ? whenError(shape, w) : '';
+    if (wrong) return setErr(wrong);
+    const days = ownDays ?? autoDays;
     await updateTrip(trip.id, (t) => {
       const b = t.bookings.find((x) => x.id === booking.id);
       if (!b) return;
@@ -59,15 +96,17 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
         kind: f.kind.trim(),
         title: f.title.trim(),
         ref: f.ref.trim(),
+        dateLine: ownLine ?? appLine,
         // Keep days in trip order.
         dayIds: t.days.map((d) => d.id).filter((id) => days.includes(id)),
       });
       // Journey fields are left out when empty, or when this isn't a journey.
-      const travel = isTravel({ kind: f.kind, title: f.title });
-      for (const k of ['departs', 'from', 'arrives', 'to'] as const) {
-        const v = f[k].trim();
+      const travel = shape === 'journey' || shape === 'hire';
+      for (const [k, typed] of [['departs', w.t1], ['from', w.p1], ['arrives', w.t2], ['to', w.p2]] as const) {
+        const v = typed.trim();
         if (travel && v) b[k] = v;
-        else delete b[k];
+        // Other types never fill these in: only a type changed here clears them.
+        else if (travel || start.shape === 'journey' || start.shape === 'hire') delete b[k];
       }
       if (pin) b.geo = { ...pin, query: f.mapQuery.trim(), manual: true };
     });
@@ -76,13 +115,7 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
   };
 
   const cancel = async () => {
-    if (isNew) {
-      await updateTrip(trip.id, (t) => {
-        t.bookings = t.bookings.filter((b) => b.id !== booking.id);
-      });
-      await unshareFiles(trip.id, booking.attachmentIds).catch(() => {});
-      for (const id of booking.attachmentIds) await deleteAttachment(id);
-    }
+    if (isNew) await discardNew(trip, booking);
     onDone();
   };
 
@@ -166,43 +199,14 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
             </select>
           </div>
         </div>
-        {f.status === 'buy' && <p class="hint">Tick the day you’ll buy it below, so it shows on Today that day.</p>}
+        {f.status === 'buy' && <p class="hint">Give it the date you’ll buy it, so it shows on Today that day.</p>}
         <div class="field">
           <label for={`${p}-ref`}>Booking reference or PIN</label>
           <input type="text" autocomplete="off" autocapitalize="characters" spellcheck={false} {...bind('ref')} />
         </div>
-        <div class="field">
-          <label for={`${p}-dateLine`}>Date line</label>
-          <input type="text" placeholder="e.g. Fri 14 May · Lisbon T1 → Porto" {...bind('dateLine')} />
-        </div>
-        <div class="field">
-          <span class="lbl" id={`${p}-days`}>Shows on these days</span>
-          <div class="chips" role="group" aria-labelledby={`${p}-days`}>
-            {trip.days.map((d, i) => (
-              <label class="chip" key={d.id}>
-                <input type="checkbox" checked={days.includes(d.id)} onChange={(e) => setDays(e.currentTarget.checked ? [...days, d.id] : days.filter((x) => x !== d.id))} />
-                Day {i + 1} <small>{fmtDate(d.date, { day: 'numeric', month: 'short' })}</small>
-              </label>
-            ))}
-          </div>
-          <p class="hint">Leave all unticked for whole-trip items like insurance.</p>
-        </div>
-        {isTravel({ kind: f.kind, title: f.title }) && (
-          <div class="field journey">
-            <span class="lbl">Departure and arrival</span>
-            <div class="jrow">
-              <label for={`${p}-departs`}>Departs</label>
-              <input type="time" {...bind('departs')} />
-              <input type="text" placeholder="From, e.g. Lisbon T1" aria-label="Departs from" {...bind('from')} />
-            </div>
-            <div class="jrow">
-              <label for={`${p}-arrives`}>Arrives</label>
-              <input type="time" {...bind('arrives')} />
-              <input type="text" placeholder="To, e.g. Porto" aria-label="Arrives at" {...bind('to')} />
-            </div>
-            <p class="hint">Local times. They show large on the day, among your stops.</p>
-          </div>
-        )}
+        <WhenFields id={`${p}-when`} shape={shape} w={w} onChange={changeWhen} />
+        <LineField id={`${p}-dateLine`} kind={f.kind} title={f.title} line={appLine} before={start.line} own={ownLine} onOwn={(v) => { setPicked({ ...picked, line: v !== null }); setOwnLine(v); }} />
+        <DaysField id={`${p}-days`} trip={trip} dated={!!(w.d1 || w.d2)} auto={autoDays} own={ownDays} onOwn={(v) => { setPicked({ ...picked, days: v !== null }); setOwnDays(v); }} />
         <div class="field"><label for={`${p}-details`}>Times and details</label><textarea rows={2} {...bind('details')} /></div>
         <div class="field"><label for={`${p}-seat`}>Seat, room or terminal</label><input type="text" {...bind('seat')} /></div>
         <div class="field"><label for={`${p}-notes`}>Notes</label><textarea rows={2} {...bind('notes')} /></div>
@@ -243,12 +247,12 @@ export function BookingEditor({ trip, booking, isNew, onDone }: { trip: Trip; bo
             </>
           )}
         </div>
-        <p class="err" role="alert">{err}</p>
-        <div class="btnrow">
-          <button class="primary" type="submit">Save</button>
-          <button class="ghost" type="button" onClick={cancel}>Cancel</button>
-          {!isNew && <button class="danger" type="button" onClick={remove} style="margin-left:auto">Delete</button>}
-        </div>
+      </div>
+      <div class="sticky-save">
+        <p class="err" role="alert" style="flex-basis:100%;margin:0">{err}</p>
+        <button class="primary" type="submit">Save</button>
+        <button class="ghost" type="button" onClick={cancel}>Cancel</button>
+        {!isNew && <button class="danger" type="button" onClick={remove} style="margin-left:auto">Delete</button>}
       </div>
     </form>
   );

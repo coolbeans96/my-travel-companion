@@ -1,21 +1,66 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Booking, BookingStatus, Trip } from '../../model/schema';
 import { newId } from '../../model/util';
 import { updateTrip } from '../../db/trips';
 import { bookingSummary, finishedBookings, kindIcon, listBookings, moveBooking, pinBooking } from '../../logic/bookings';
 import { mapUrl } from '../../logic/itinerary';
-import { toast } from '../../ui/dialogs';
+import { confirmDialog, toast } from '../../ui/dialogs';
 import { Fold } from '../../ui/Fold';
 import { Linked } from '../../ui/Linked';
 import { AttachmentStrip, useAttachmentMeta } from './Attachments';
-import { BookingEditor } from './BookingEditor';
+import { go, guardLeaving, tripHref } from '../../router';
+import { BookingEditor, discardNew } from './BookingEditor';
 import { StatusTag } from './StatusTag';
 
-/** `sub` is a booking id to open straight in the editor (from the "Still to book" list); Done goes back there. */
+/**
+ * `sub` is the id of the booking being edited. Editing has its own address, so the
+ * phone's Back button closes the form, and Save or Cancel go back to wherever it was opened from.
+ */
 export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
-  const opened = sub && trip.bookings.some((b) => b.id === sub) ? sub : null;
-  const [editing, setEditing] = useState<string | null>(opened);
-  const [fresh, setFresh] = useState<string | null>(null);
+  /** A booking just added and not saved yet. Cleared the moment it is saved, so it can never be taken away after that. */
+  const fresh = useRef<string | null>(null);
+  const home = tripHref(trip.id, 'bookings');
+  const dirty = useRef(false);
+  /** Save, Cancel or Delete was tapped: nothing left to ask. */
+  const done = useRef(false);
+  const adding = useRef(false);
+  const listAt = useRef(0);
+  const edit = (id: string) => {
+    listAt.current = scrollY;
+    go(tripHref(trip.id, 'bookings', id));
+  };
+  const close = () => {
+    if (done.current) return;
+    done.current = true;
+    fresh.current = null;
+    if (history.length > 1) history.back();
+    else location.replace(home);
+  };
+  // The form opens at its top; closing it returns to the same spot in the list.
+  const form = trip.bookings.find((b) => b.id === sub);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (form) scrollTo({ top: 0 });
+    else if (wasOpen.current) scrollTo({ top: listAt.current });
+    wasOpen.current = !!form;
+  }, [form?.id]);
+  const latest = useRef(form);
+  latest.current = form;
+  // Back, a tab or any other way out: ask when something is typed, and take away a new booking never saved.
+  useLayoutEffect(() => {
+    if (!form) return;
+    done.current = false;
+    const discard = () => {
+      if (fresh.current === form.id && latest.current) discardNew(trip, latest.current);
+      fresh.current = null;
+      return true;
+    };
+    return guardLeaving(() => {
+      if (done.current || !latest.current) return true;
+      if (!dirty.current) return discard();
+      return confirmDialog('Leave without saving?', <p>Your changes to this booking haven’t been saved.</p>, 'Leave without saving', true).then((ok) => ok && discard());
+    });
+  }, [form?.id]);
   const [filter, setFilter] = useState<'all' | BookingStatus>('all');
   // Compact: one line per booking, tap one to open it. Remembered on this phone.
   const [compact, setCompact] = useState(() => localStorage.getItem('tc.compactBookings') === 'on');
@@ -36,27 +81,23 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const sum = bookingSummary(trip);
   const list = listBookings(trip).filter((b) => filter === 'all' || b.status === filter);
 
-  // During the trip, finished ones fold away; one being edited stays in the list.
+  // During the trip, finished ones fold away.
   const over = new Set(finishedBookings(trip).map((b) => b.id));
-  const earlier = list.filter((b) => over.has(b.id) && b.id !== editing);
+  const earlier = list.filter((b) => over.has(b.id));
   const card = (b: Booking) => (
     <BookingCard
       key={b.id}
       trip={trip}
       b={b}
-      onEdit={() => setEditing(b.id)}
+      onEdit={() => edit(b.id)}
       folded={compact && !unfolded.has(b.id)}
       onToggle={compact ? () => toggleOne(b.id) : undefined}
     />
   );
 
-  // A new booking reaches the list a moment after it's added: scroll once its form is there.
-  const editorShown = list.some((b) => b.id === editing);
-  useEffect(() => {
-    if (editing && editorShown) document.getElementById('bk-' + editing)?.scrollIntoView({ block: 'start' });
-  }, [editing, editorShown]);
-
   const add = async () => {
+    if (adding.current) return;
+    adding.current = true;
     const id = newId('b');
     await updateTrip(trip.id, (t) => {
       t.bookings.push({
@@ -65,33 +106,51 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
       });
     });
     setFilter('all');
-    setFresh(id);
-    setEditing(id);
+    adding.current = false;
+    fresh.current = id;
+    edit(id);
   };
+
+  if (form)
+    return (
+      <BookingEditor
+        key={form.id}
+        trip={trip}
+        booking={form}
+        isNew={fresh.current === form.id}
+        onDone={close}
+        onDirty={(d) => { dirty.current = d; }}
+      />
+    );
+
+  const only = (s: 'all' | BookingStatus, n: number, label: string, name: string) => (
+    <button type="button" class={s} aria-pressed={filter === s} aria-label={name} onClick={() => setFilter(filter === s ? 'all' : s)}>
+      <b>{n}</b> {label}
+    </button>
+  );
 
   return (
     <section aria-labelledby="bk-h">
-      <div class="dayhead">
-        <div>
-          <h2 class="sec" id="bk-h" style="margin:0">Bookings</h2>
-          <p class="bsub">Refs, PINs and tickets. Tap a ticket to show it full-screen at the gate.</p>
-        </div>
+      <div class="bk-title">
+        <h2 class="sec" id="bk-h">Bookings</h2>
         <button type="button" class="primary" onClick={add}>Add booking</button>
       </div>
-      {trip.bookings.length > 0 && (
-        <div class="summary">
-          <button type="button" aria-pressed={filter === 'booked'} onClick={() => setFilter(filter === 'booked' ? 'all' : 'booked')}>{sum.booked} booked</button>
-          {sum.todo > 0 && <button type="button" class="r" aria-pressed={filter === 'todo'} onClick={() => setFilter(filter === 'todo' ? 'all' : 'todo')}>{sum.todo} still to book</button>}
-          {sum.buy > 0 && <button type="button" class="b" aria-pressed={filter === 'buy'} onClick={() => setFilter(filter === 'buy' ? 'all' : 'buy')}>{sum.buy} to buy on the day</button>}
-          {sum.missingRef > 0 && <span>{sum.missingRef} missing a reference</span>}
+      <p class="bsub">Tap a ticket to show it full-screen at the gate.</p>
+      {trip.bookings.length > 0 && !arranging && (
+        <div class="bk-filter" role="group" aria-label="Show">
+          {only('all', trip.bookings.length, 'All', `${trip.bookings.length} in all`)}
+          {only('booked', sum.booked, 'Booked', `${sum.booked} booked`)}
+          {sum.todo > 0 && only('todo', sum.todo, 'To book', `${sum.todo} still to book`)}
+          {sum.buy > 0 && only('buy', sum.buy, 'To buy', `${sum.buy} to buy on the day`)}
         </div>
       )}
       {trip.bookings.length > 0 && (
         <div class="viewbtns">
-          <button type="button" class="btn" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>
-          <button type="button" class="btn" aria-pressed={arranging} onClick={() => { setArranging(!arranging); setFilter('all'); setEditing(null); }}>{arranging ? 'Done' : 'Rearrange'}</button>
+          {!arranging && <button type="button" class="ghost" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>}
+          <button type="button" class={arranging ? 'primary' : 'ghost'} aria-pressed={arranging} onClick={() => { setArranging(!arranging); setFilter('all'); }}>{arranging ? 'Done' : 'Rearrange'}</button>
         </div>
       )}
+      {!arranging && sum.missingRef > 0 && <p class="hint bk-missing">{sum.missingRef} booked without a reference</p>}
       {!trip.bookings.length ? (
         <div class="placeholder">
           <p>No bookings yet. Add flights, hotels, trains and tickets here, with refs and QR codes you can show offline.</p>
@@ -107,26 +166,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
           </Fold>
         )}
         <div class={`bgrid${compact ? ' compact' : ''}`}>
-          {list.filter((b) => !earlier.includes(b)).map((b) =>
-            editing === b.id ? (
-              <BookingEditor
-                key={b.id}
-                trip={trip}
-                booking={b}
-                isNew={fresh === b.id}
-                onDone={() => {
-                  if (opened === b.id && history.length > 1) {
-                    history.back();
-                    return;
-                  }
-                  setEditing(null);
-                  setFresh(null);
-                }}
-              />
-            ) : (
-              card(b)
-            ),
-          )}
+          {list.filter((b) => !earlier.includes(b)).map(card)}
         </div>
         </>
       )}
@@ -167,7 +207,7 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
       <article class={`bk ${b.status} folded`} id={'bk-' + b.id}>
         <button type="button" class="bk-fold" aria-expanded="false" onClick={onToggle}>
           <span class="bk-top">{top}</span>
-          <span class="bk-name">{b.title}{badge}</span>
+          <span class="bk-name"><span>{b.title}</span><span>{badge}</span></span>
         </button>
       </article>
     );
@@ -184,8 +224,7 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
       <div class="bk-main">
         <div class="bk-head">
           <h3 id={'bkt-' + b.id}>
-            {b.title}
-            {badge}
+            <span>{b.title}</span><span>{badge}</span>
           </h3>
           <span class="bk-acts">
             <button type="button" class="roundbtn pin" aria-pressed={!!b.pinned} aria-label={`${b.pinned ? 'Unpin' : 'Pin'} ${b.title}`} title={b.pinned ? 'Pinned to the top' : 'Pin to the top'} onClick={() => updateTrip(trip.id, (t) => pinBooking(t, b.id, !b.pinned))}>📌</button>
@@ -206,9 +245,11 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
           <p class="more">No reference saved yet.</p>
         ) : null}
         <AttachmentStrip ids={b.attachmentIds} caption={b.title + (b.ref ? ` · Ref ${b.ref}` : '')} tripId={trip.id} />
-        <div class="links">
-          {b.mapQuery && <a href={/^https?:\/\//i.test(b.mapQuery) ? b.mapQuery : mapUrl(b.mapQuery)} target="_blank" rel="noopener">Open in Google Maps</a>}
-        </div>
+        {b.mapQuery && (
+          <div class="links">
+            <a href={/^https?:\/\//i.test(b.mapQuery) ? b.mapQuery : mapUrl(b.mapQuery)} target="_blank" rel="noopener">Open in Google Maps</a>
+          </div>
+        )}
       </div>
     </article>
   );
