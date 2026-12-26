@@ -60,13 +60,21 @@
 .td-when .tshow { font-size: 18px; color: var(--ink); }
 .tbtn-in { width: 100%; min-height: 40px; padding: 4px 6px; font-size: 15px; font-weight: 800; }
 .qstop { border: 1px solid var(--blue2); border-radius: 14px; padding: 12px; background: var(--card); }
-.qstop .grid3 { grid-template-columns: 90px minmax(0, 1fr); }
 .qstop .err:empty { min-height: 0; margin: 0; }
 .btn.iconish { min-width: 44px; justify-content: center; font-size: 17px; padding: 6px 10px; }
-.qs-matches { list-style: none; margin: -4px 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.qs-matches li + li { border-top: 1px solid var(--line); }
-.qs-matches button { width: 100%; min-height: 44px; padding: 6px 12px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.qs-matches small { display: block; color: var(--mute); }
+/* A stop's place: the box with its ▾, and the saved places below it */
+.pb { position: relative; }
+.pb input { padding-right: 56px; }
+.pb-open { position: absolute; right: 2px; top: 2px; bottom: 2px; width: 50px; border: 0; background: none; color: inherit; font-size: 20px; }
+.qs-matches, .pb-list { margin: 6px 0 0; border: 1px solid var(--line); border-radius: 12px; }
+.qs-matches, .pb-list ul { list-style: none; padding: 0; }
+.pb-list ul { margin: 0; }
+.qs-matches { overflow: hidden; }
+.pb-list { max-height: 45vh; overflow-y: auto; overscroll-behavior: contain; }
+.pb-list h4 { position: sticky; top: 0; margin: 0; padding: 8px 12px; background: var(--snow); font-size: 14px; }
+.qs-matches li + li, .pb-list li { border-top: 1px solid var(--line); }
+.qs-matches button, .pb-list button { width: 100%; min-height: 44px; padding: 6px 12px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.qs-matches small, .pb-list small { display: block; color: var(--mute); }
 .addstop { margin: 8px 0 4px; }
 .placeholder .qstop { text-align: left; }
 .leg .leave { font-weight: 800; color: var(--red); }

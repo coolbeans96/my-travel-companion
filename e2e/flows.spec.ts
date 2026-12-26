@@ -826,12 +826,11 @@ test('adding a stop: type to find a saved place; messages with Undo can be close
   await page.getByRole('button', { name: '+ Add a stop' }).click();
   const form = page.locator('form.qstop');
   const matches = form.locator('.qs-matches');
-  await expect(form.getByLabel('From your places')).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Choose from your list' })).toBeVisible();
   await expect(matches).toHaveCount(0);
   await form.getByLabel('Place', { exact: true }).fill('majestic cafe');
   await matches.getByRole('button', { name: /Majestic Café/ }).click();
   await expect(form.getByLabel('Place', { exact: true })).toHaveValue('Majestic Café');
-  await expect(form.getByLabel('From your places')).not.toHaveValue('');
   await expect(matches).toHaveCount(0);
   await noSideScroll(page);
   await form.getByRole('button', { name: 'Add stop', exact: true }).click();

@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Day, Leg, Place, PlaceCategory, Stop, Trip } from '../../model/schema';
+import type { Day, Leg, Place, Stop, Trip } from '../../model/schema';
 import { newId } from '../../model/util';
-import { CATEGORY_LABEL, areaName } from '../../logic/itinerary';
 import { SHOP_LIST } from '../../logic/shopping';
-import { CAT_EMOJI } from '../places/Places';
+import { PlaceBox } from './PlaceBox';
 import { updateTrip } from '../../db/trips';
 import { addStop, blankLeg, dayEnds, endsAtHotel, hotelStop, removeStop, reorderStop, updateStop, type StopPatch } from '../../logic/stops';
-import { coordsFromText, matchPlaces, placePin, readMapText } from '../../logic/places';
+import { coordsFromText, placePin, readMapText } from '../../logic/places';
 import { fmtClock, parseTime } from '../../logic/today';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { locateAndOffer, needsLookup, stopQuery } from './locate';
@@ -151,43 +150,6 @@ export function TimeField({ id, value, onChange }: { id: string; value: string; 
   );
 }
 
-const CAT_ORDER: PlaceCategory[] = ['sight', 'food', 'shop', 'stay'];
-
-/** Saved places grouped by type; within each type, those in the day's areas (★) come first. */
-export function placesByType(trip: Trip, areaIds: string[]) {
-  const near = (p: Place) => !!p.areaId && areaIds.includes(p.areaId);
-  return CAT_ORDER.map((c) => ({
-    category: c,
-    places: trip.places
-      .filter((p) => p.category === c)
-      .sort((a, b) => Number(near(b)) - Number(near(a)) || a.name.localeCompare(b.name))
-      .map((p) => ({ place: p, near: near(p) })),
-  })).filter((g) => g.places.length);
-}
-
-/** Pick one of the trip's saved places, grouped by type. */
-function PlacePicker({ trip, day, value, onPick, id }: { trip: Trip; day: Day; value: string; onPick: (id: string) => void; id: string }) {
-  const groups = placesByType(trip, day.areaIds);
-  const anyNear = groups.some((g) => g.places.some((x) => x.near));
-  return (
-    <div class="field">
-      <label for={`qs-pick-${id}`}>From your places</label>
-      <select id={`qs-pick-${id}`} value={value} onChange={(e) => onPick(e.currentTarget.value)}>
-        <option value="">{anyNear ? 'Choose a saved place (★ = in this day’s areas)' : 'Choose a saved place, or type a new one below'}</option>
-        {groups.map((g) => (
-          <optgroup key={g.category} label={`${CAT_EMOJI[g.category]} ${CATEGORY_LABEL[g.category]} (${g.places.length})`}>
-            {g.places.map(({ place: p, near }) => (
-              <option key={p.id} value={p.id}>
-                {near ? '★ ' : ''}{p.name}{p.areaId ? ` · ${areaName(trip, p.areaId)}` : ''}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
-    </div>
-  );
-}
-
 /** Edit or add one stop without opening the whole day editor. `after`: a new stop goes right after this one ('' for the start of the day), or later if its time says so. */
 export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; dayId: string; stop: Stop | null; after?: string; onDone: () => void }) {
   // The stop as it was when the form opened, to save only what was changed here.
@@ -226,21 +188,23 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
     const c = await askForPin(f.name.trim() || 'this stop', f.name.trim() || readMapText(f.mapQuery).name);
     if (c) setPin(c);
   };
-  const pickPlace = (pid: string) => {
-    const p = trip.places.find((x) => x.id === pid) ?? null;
+  const pickPlace = (p: Place) => {
     setPicked(p);
     // A pin added by hand was for the place before.
     setPin(null);
-    // A stop already in the plan keeps its own notes; the empty choice gives it its own place back.
-    if (p) setF((old) => ({ ...old, name: p.name, mapQuery: p.url, notes: stop ? old.notes : old.notes || (p.list === SHOP_LIST ? '' : p.note) }));
-    else if (stop) setF((old) => ({ ...old, name: opened.name, mapQuery: opened.mapQuery }));
+    // A stop already in the plan keeps its own notes.
+    setF((old) => ({ ...old, name: p.name, mapQuery: p.url, notes: stop ? old.notes : old.notes || (p.list === SHOP_LIST ? '' : p.note) }));
+  };
+  const typeName = (name: string) => {
+    // Back to the stop's own name after a pick: it gets its own link and pin back too.
+    if (stop && picked && name === opened.name) {
+      setPicked(null);
+      setPin(null);
+      setF((old) => ({ ...old, name, mapQuery: opened.mapQuery }));
+    } else setF((old) => ({ ...old, name }));
   };
   // A saved place brings its pin along, as long as its name wasn't changed to something else.
   const pickedPin = picked && f.name.trim() === picked.name ? placePin(picked) : null;
-  // The name finds saved places as you type, until one is picked.
-  const matches = !day || f.name === (picked ?? opened).name
-    ? []
-    : matchPlaces(placesByType(trip, day.areaIds).flatMap((g) => g.places).sort((a, b) => Number(b.near) - Number(a.near)).map((x) => x.place), f.name);
   const bind = (k: keyof typeof f) => ({
     id: `qs-${k}-${id}`,
     value: f[k],
@@ -249,8 +213,6 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
       setF((old) => ({ ...old, [k]: v }));
     },
   });
-  const first = useRef<HTMLInputElement>(null);
-  useEffect(() => first.current?.focus(), []);
 
   const save = async (e: Event) => {
     e.preventDefault();
@@ -313,36 +275,18 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
 
   return (
     <form class="qstop" onSubmit={save} noValidate aria-label={stop ? `Edit ${stop.name}` : 'Add a stop'}>
-      {trip.places.length > 0 && day && <PlacePicker trip={trip} day={day} value={picked?.id ?? ''} onPick={pickPlace} id={id} />}
-      <div class="grid3">
-        <div class="field">
-          <label for={`qs-time-${id}`}>Time</label>
-          <TimeField
-            id={`qs-time-${id}`}
-            value={f.time}
-            onChange={(v) => {
-              setF((old) => ({ ...old, time: v }));
-              if (!stop && !posTouched) setPos(posForTime(v));
-            }}
-          />
-        </div>
-        <div class="field">
-          <label for={`qs-name-${id}`}>Place</label>
-          <input type="text" ref={first} autoComplete="off" placeholder={trip.places.length ? 'Type to search' : 'e.g. Belém Tower'} {...bind('name')} />
-        </div>
+      <PlaceBox trip={trip} areaIds={day?.areaIds ?? []} id={`qs-name-${id}`} value={f.name} own={stop ? opened.name : undefined} autoFocus onType={typeName} onPick={pickPlace} />
+      <div class="field">
+        <label for={`qs-time-${id}`}>Time</label>
+        <TimeField
+          id={`qs-time-${id}`}
+          value={f.time}
+          onChange={(v) => {
+            setF((old) => ({ ...old, time: v }));
+            if (!stop && !posTouched) setPos(posForTime(v));
+          }}
+        />
       </div>
-      {matches.length > 0 && (
-        <ul class="qs-matches" aria-label="Your saved places">
-          {matches.map((p) => (
-            <li key={p.id}>
-              <button type="button" onClick={() => pickPlace(p.id)}>
-                <span aria-hidden="true">{CAT_EMOJI[p.category]}</span> <b>{p.name}</b>
-                {p.areaId && <small>{areaName(trip, p.areaId)}</small>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
       <div class="field">
         <label for={`qs-mapQuery-${id}`}>Google Maps search or link (optional)</label>
         <input type="text" placeholder="Leave empty to search for the place name" {...bind('mapQuery')} />

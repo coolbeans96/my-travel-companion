@@ -64,11 +64,12 @@ test('editing a stop: pick a saved place from the list', async ({ page }) => {
   await page.getByRole('button', { name: 'Show details of Chiado' }).click();
 
   await edit(page, 'Chiado');
-  const list = form(page).getByLabel('From your places');
+  await form(page).getByRole('button', { name: 'Choose from your list' }).click();
+  const list = form(page).locator('.pb-list');
   // By type, with this day's areas first in each.
-  await expect(list.locator('optgroup').first()).toHaveAttribute('label', new RegExp('Sights and activities'));
-  await expect(list.locator('optgroup', { hasText: 'Manteigaria' }).locator('option').first()).toContainText('★ Manteigaria');
-  await list.selectOption('p1');
+  await expect(list.locator('h4').first()).toContainText('Sights and activities');
+  await expect(list.getByRole('region', { name: 'Food and drink' }).getByRole('button').first()).toContainText(/Manteigaria.*★/);
+  await list.getByRole('button', { name: /Time Out Market/ }).click();
   await expect(place(page)).toHaveValue('Time Out Market Lisboa');
   await expect(form(page).getByLabel(/Google Maps search/)).toHaveValue('');
   await noSideScroll(page);
@@ -129,11 +130,12 @@ test('editing a stop: saving without changes changes nothing', async ({ page }) 
   expect(await saved(page)).toEqual(before);
 });
 
-test('editing a stop: going back to the blank choice puts its own place back', async ({ page }) => {
+test('editing a stop: after a pick, its own place can be put back', async ({ page }) => {
   const before = await dayOne(page);
   await edit(page, 'Chiado');
-  await form(page).getByLabel('From your places').selectOption('p1');
-  await form(page).getByLabel('From your places').selectOption('');
+  await form(page).getByRole('button', { name: 'Choose from your list' }).click();
+  await form(page).locator('.pb-list').getByRole('button', { name: /Time Out Market/ }).click();
+  await form(page).getByRole('button', { name: 'Put “Chiado” back' }).click();
   await expect(place(page)).toHaveValue('Chiado');
   await save(page);
   expect(await dayOne(page)).toEqual(before);

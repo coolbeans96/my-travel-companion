@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import type { Area, Day, GeoPin, InfoBox, Leg, LinkItem, Stop, TravelMode, Trip } from '../../model/schema';
+import type { Area, Day, GeoPin, InfoBox, Leg, LinkItem, Place, Stop, TravelMode, Trip } from '../../model/schema';
 import { fmtDate, newId, safeUrl } from '../../model/util';
 import { updateTrip } from '../../db/trips';
 import { mergeDay } from '../../logic/formMerge';
@@ -10,9 +10,8 @@ import { LinkPinNote, askForPin, linkWithoutPin } from '../../ui/pins';
 import { blankLeg, dayEnds, endsAtHotel, hotelStop, sortOrderByTime } from '../../logic/stops';
 import { LegPicker, LegSummary } from './LegPicker';
 import { KINDS, kindFromText, legKind } from '../../logic/transport';
-import { TimeField, placesByType } from './QuickStop';
-import { CAT_EMOJI } from '../places/Places';
-import { CATEGORY_LABEL } from '../../logic/itinerary';
+import { TimeField } from './QuickStop';
+import { PlaceBox } from './PlaceBox';
 
 function StopPinNote({ stop, onAdd }: { stop: Stop; onAdd: () => void }) {
   if (coordsFromText(stop.mapQuery)) return <p class="hint">📍 Location read from the link.</p>;
@@ -96,8 +95,6 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
   /** Which journey's "How to get there?" is open, by the stop it leaves from. */
   const [legOpen, setLegOpen] = useState<string | null>(null);
   const legHasInfo = (r: Row) => !!(r.leg.mode || r.leg.duration || r.howText || r.leg.travelMode || r.leg.choice || r.leg.shortlist?.length);
-  // Saved places to suggest while typing a stop: by type, this day's areas first in each.
-  const placeList = placesByType(trip, areaIds).flatMap((g) => g.places.map((x) => ({ ...x.place, near: x.near })));
   /** By stop: the link and pin a saved place gave it, and the ones it had before. */
   const [picks] = useState(() => new Map<string, { own: Where; set: Where }>());
   /**
@@ -105,14 +102,14 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
    * along, in place of the old ones. Typing on ("MAAT museum" → "MAAT museum
    * shop"), or back to the stop's old name, puts its own back.
    */
-  const typeName = (i: number, name: string) => {
+  const typeName = (i: number, name: string, chosen?: Place) => {
     const s = rows[i].stop;
-    const p = trip.places.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
-    if (p && p.name === s.name) return setStop(i, { name });
+    const p = chosen ?? trip.places.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+    if (p && !chosen && p.name === s.name) return setStop(i, { name });
     const pick = picks.get(s.id);
     const own: Where = pick && s.mapQuery === pick.set.mapQuery && s.geo === pick.set.geo ? pick.own : { mapQuery: s.mapQuery, geo: s.geo };
     const old = opened.stops.find((x) => x.id === s.id);
-    if (!p || p.name === old?.name) {
+    if (!p || (!chosen && p.name === old?.name)) {
       picks.delete(s.id);
       return setStop(i, { name, ...own });
     }
@@ -281,7 +278,7 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
               </div>
               <div class="grid3">
                 <div class="field"><label for={`st-t-${i}`}>Time</label><TimeField id={`st-t-${i}`} value={r.stop.time} onChange={(v) => setStop(i, { time: v })} /></div>
-                <div class="field"><label for={`st-n-${i}`}>Place</label><input id={`st-n-${i}`} type="text" list="de-places" autoComplete="off" placeholder="Type, or pick a saved place" value={r.stop.name} onInput={(e) => typeName(i, e.currentTarget.value)} /></div>
+                <PlaceBox trip={trip} areaIds={areaIds} id={`st-n-${i}`} value={r.stop.name} own={opened.stops.find((x) => x.id === r.stop.id)?.name} onType={(v) => typeName(i, v)} onPick={(p) => typeName(i, p.name, p)} />
               </div>
               <div class="field">
                 <label for={`st-q-${i}`}>Google Maps search or link (optional)</label>
@@ -352,9 +349,6 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
         <button type="button" class="ghost" style="margin-bottom:12px" onClick={addRow}>
           Add stop
         </button>
-        <datalist id="de-places">
-          {placeList.map((p) => <option key={p.id} value={p.name} label={`${CAT_EMOJI[p.category]} ${CATEGORY_LABEL[p.category]}${p.near ? ' · ★ this day’s areas' : ''}`} />)}
-        </datalist>
       </fieldset>
 
       <details class="de-sec">
