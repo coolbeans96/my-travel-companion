@@ -934,3 +934,48 @@ test('Edit day shows which stop you are editing, also further down the stop', as
   await noSideScroll(page);
   await errs.check();
 });
+
+const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+
+test('a section opens at its top, however far down the last one was', async ({ page }) => {
+  await addDemo(page);
+  await page.goto('./' + T + 'phrases');
+  await expect(page.getByRole('heading', { name: 'Phrases' })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 1500));
+  await page.locator('.bottombar').getByRole('link', { name: 'Bookings' }).click();
+  await expect(page.getByRole('heading', { name: 'Bookings', exact: true })).toBeInViewport();
+  expect(await scrollY(page)).toBe(0);
+});
+
+test('Back returns to where you were in the last section', async ({ page }) => {
+  await addDemo(page);
+  await page.goto('./' + T + 'phrases');
+  await expect(page.getByRole('heading', { name: 'Phrases' })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 1500));
+  await page.locator('.bottombar').getByRole('link', { name: 'Bookings' }).click();
+  await expect(page.getByRole('heading', { name: 'Bookings', exact: true })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Phrases' })).toBeAttached();
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(1400);
+});
+
+test('a link to one booking opens that booking, not the top of the list', async ({ page }) => {
+  await addDemo(page);
+  await page.goto('./' + T + 'itinerary/overview');
+  await page.getByRole('link', { name: /Lisbon → Porto train.*: open booking/ }).click();
+  await expect(page.locator('.bk.editing')).toBeInViewport();
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(300);
+});
+
+test('Back from a booking keeps the picked day on screen, not the trip header', async ({ page }) => {
+  await addDemo(page);
+  await page.goto('./' + T + 'itinerary/overview');
+  await page.getByRole('button', { name: /^Day 4,/ }).click();
+  await expect(page.getByRole('heading', { name: /^Day 4:/ })).toBeVisible();
+  await page.locator('main a[href*="/bookings/"]').last().click();
+  await expect(page.locator('.bk.editing')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: /^Day 4:/ })).toBeInViewport();
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(0);
+});
