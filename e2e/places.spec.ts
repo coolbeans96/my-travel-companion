@@ -18,7 +18,7 @@ async function open(page: Page) {
 async function startDemo(page: Page) {
   await page.goto('./' + T + 'today');
   await page.getByRole('button', { name: 'Start the demo now' }).click();
-  await expect(page.getByRole('heading', { name: /^Today · Day 1/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Day 1: / })).toBeVisible();
   await page.goto('./' + T + 'places');
   await expect(show(page, 'Near today')).toBeVisible();
 }

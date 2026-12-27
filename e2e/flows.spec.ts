@@ -593,7 +593,7 @@ async function demoDayOne(page: Page) {
   await addDemo(page);
   await page.goto('./' + T + 'today');
   await page.getByRole('button', { name: 'Start the demo now' }).click();
-  await expect(page.getByRole('heading', { name: /^Today · Day 1/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Day 1: / })).toBeVisible();
 }
 const at = (page: Page, h: number, m: number) => page.clock.setSystemTime(new Date(2027, 2, 3, h, m)).then(() => page.reload());
 
@@ -706,7 +706,8 @@ test('Today before the trip: countdown, to-do list, packing, then the hint and d
   await page.goto('./' + T + 'today');
   await expect(page.locator('.nextup')).toContainText('Your trip starts');
   const kids = await page.locator('.today > *').evaluateAll((els) => els.map((e) => (e.textContent ?? '').replace(/^\W+/, '').slice(0, 10)));
-  expect(kids).toEqual(['Your trip ', 'To-do list', 'Packing: 5', 'During the', 'Try the To']);
+  expect(kids[0]).toMatch(/^Today/);
+  expect(kids.slice(1)).toEqual(['Your trip ', 'To-do list', 'Packing: 5', 'During the', 'Try the To']);
   await page.locator('summary', { hasText: 'To-do list' }).click();
   await page.locator('summary', { hasText: 'Packing' }).click();
   await foldsSaved(page, 2);

@@ -1,9 +1,11 @@
 /* Today screen */
 .btnlink { display: inline-flex; align-items: center; text-decoration: none; }
-.nextup { position: relative; background: var(--card); border: 2px solid var(--red); border-radius: 18px; padding: 16px 18px; margin: 0 0 18px; box-shadow: 0 2px 10px #0000000f; }
+.nextup { position: relative; background: light-dark(#f4f7fa, #121b25); border: 1px solid color-mix(in srgb, var(--red) 55%, transparent); border-radius: 22px; padding: 14px 16px; margin: 0 0 14px; }
+.nextup :is(.primary, .btn) { min-height: 44px; border-radius: 10px; }
+.nextup .btn { background: light-dark(#ffffff, #1a2633); border-color: var(--edge); }
 .nextup.done { border-color: var(--line); }
-.nextup h3 { font-size: 26px; line-height: 1.15; margin: 2px 0 6px; }
-.td-label { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--red); }
+.nextup h3 { font-size: 24px; line-height: 1.15; margin: 2px 0 6px; }
+.td-label { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.6; color: var(--red); }
 .nextup.done .td-label { color: var(--mute); }
 .td-between { margin: 12px 0 14px 12px; padding: 2px 0 2px 16px; border-left: 3px dashed var(--line); }
 .td-between .td-leave { margin: 6px 0; }
@@ -31,7 +33,7 @@
 .td-later time { font-weight: 800; color: var(--blue2); margin-right: 4px; }
 .td-bookings { display: grid; gap: 14px; }
 /* Long headings (tomorrow's first stop) wrap at the right instead of squeezing the title. */
-.today .fold > summary h3 { flex: 1 0 auto; max-width: 75%; }
+.today .fold > summary:has(.fold-extra) h3 { flex: 1 0 auto; max-width: 75%; }
 .today .fold-extra { text-align: right; }
 .td-tomorrow p { margin: 4px 0; }
 .today .grid { margin-bottom: 8px; }

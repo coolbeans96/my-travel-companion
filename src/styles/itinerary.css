@@ -21,7 +21,7 @@
 /* The same top row in every section (PageHead): icon, name and facts, main button. */
 .hd-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding-left: 4px; }
 .hd-row > .ic[data-tab] svg { width: 32px; height: 32px; stroke-width: 2.2; }
-.hd-row > button { flex: none; min-height: 44px; }
+.hd-row > :is(button, .btn) { flex: none; min-height: 44px; }
 .hd-name { flex: 1; min-width: 0; }
 .dayhero .hd-name h2 { margin: 0; font-size: 24px; line-height: 1.15; }
 .dayhero .hd-name .meta { margin: 2px 0 0; }

@@ -1,10 +1,11 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Leg, Stop, Trip } from '../../model/schema';
 import { fmtDate } from '../../model/util';
 import { tripHref } from '../../router';
 import { dirUrl, shoppingNear, stopTarget, stopUrl } from '../../logic/itinerary';
 import { bookingsOn, dayProgress, fmtClock, fmtDur, fmtUntil, legLeaveBy, nowMinutes, planDone, tripPhase } from '../../logic/today';
-import { DayTitle, TodayBooking, TomorrowWeather, WeatherBox } from './Extras';
+import { DayTitle, TodayBooking, TomorrowWeather, WeatherBox, WeatherGlance } from './Extras';
 import { RunningLate } from './RunningLate';
 import { StopForm, TimeButton, saveDay, saveLeg } from '../itinerary/QuickStop';
 import { blankLeg, isTonightStay, setStopDone, tonightStay } from '../../logic/stops';
@@ -17,6 +18,7 @@ import { LegPicker, LegSummary } from '../itinerary/LegPicker';
 import { KINDS, legKind } from '../../logic/transport';
 import { Checklist } from '../itinerary/Overview';
 import { Fold } from '../../ui/Fold';
+import { PageHead } from '../../ui/PageHead';
 import { DayMap, NearbyPlacesList, NearbyShoppingList, hasNearbyPlaces, nearbyCount } from '../itinerary/DayPage';
 
 const ext = { target: '_blank', rel: 'noopener' } as const;
@@ -41,18 +43,26 @@ const localDate = (d: Date) =>
 
 export function Today({ trip }: { trip: Trip }) {
   const now = useClock();
-  const phase = tripPhase(trip, localDate(now));
+  const date = localDate(now);
+  const phase = tripPhase(trip, date);
 
-  if (phase.kind === 'before') return <BeforeTrip trip={trip} daysToGo={phase.daysToGo} />;
-  if (phase.kind === 'after') return <AfterTrip trip={trip} />;
+  if (phase.kind === 'before') return <BeforeTrip trip={trip} date={date} daysToGo={phase.daysToGo} />;
+  if (phase.kind === 'after') return <AfterTrip trip={trip} date={date} />;
   return <DuringTrip trip={trip} view={phase.view} tomorrow={phase.tomorrow} nowMin={nowMinutes(now)} />;
 }
+
+/** The same header as every other section: today's date, and a button on the right. */
+const Head = ({ date, action }: { date: string; action?: ComponentChildren }) => (
+  <PageHead tab="today" title="Today" id="td-h" fact={fmtDate(date)} action={action} />
+);
 
 function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayView; tomorrow: DayView | null; nowMin: number }) {
   const d = view.content;
   const n = view.slot + 1;
   /** Adding a stop after this one (a stop id, or '' for the start of the day). Kept here so the clock moving on doesn't close the form. */
   const [addAfter, setAddAfter] = useState<string | null>(null);
+  // Open whenever Today is opened, as on the day's page.
+  const [summary, setSummary] = useState(true);
   const p = dayProgress(d.stops, nowMin);
   const bookings = bookingsOn(trip, view.slot);
   const nextStop = p.next >= 0 ? d.stops[p.next] : null;
@@ -78,19 +88,19 @@ function DuringTrip({ trip, view, tomorrow, nowMin }: { trip: Trip; view: DayVie
 
   return (
     <section aria-labelledby="td-h" class="today">
-      <div class="dayhero">
+      <Head date={view.date} action={<a class="btn" href={tripHref(trip.id, 'itinerary', String(n))}>Full day</a>} />
+      {/* The same card as on the day's page: a tap on the title folds it. */}
+      <div class="dayhero dh-card">
         <div class="dayhead">
-          <div>
-            <DayTitle id="td-h" label={`Today · Day ${n}`} title={d.title} />
-            <div class="meta">
-              {fmtDate(view.date, { weekday: 'long', day: 'numeric', month: 'long' })}
-              {d.base && ` · ${d.base}`}
-            </div>
-            {d.stay && <div class="meta">Stay: {d.stay}</div>}
-          </div>
-          <a class="btn" href={tripHref(trip.id, 'itinerary', String(n))}>Full day</a>
+          <DayTitle label={`Day ${n}`} note={d.base && ` · ${d.base}`} title={d.title} />
+          <button type="button" class="dh-fold" aria-expanded={summary} onClick={() => setSummary(!summary)}>
+            <span class="sr-only">Summary of Day {n}</span>
+            {!summary && <WeatherGlance trip={trip} day={d} date={view.date} />}
+            <span aria-hidden="true">{summary ? '▾' : '▸'}</span>
+          </button>
         </div>
-        <WeatherBox trip={trip} day={d} date={view.date} />
+        {summary && d.stay && <div class="meta">Stay: {d.stay}</div>}
+        {summary && <WeatherBox trip={trip} day={d} date={view.date} />}
       </div>
 
       {!d.stops.length ? (
@@ -334,13 +344,14 @@ function DemoToday({ trip, again = false }: { trip: Trip; again?: boolean }) {
   );
 }
 
-function BeforeTrip({ trip, daysToGo }: { trip: Trip; daysToGo: number }) {
+function BeforeTrip({ trip, date, daysToGo }: { trip: Trip; date: string; daysToGo: number }) {
   const first = trip.days[0];
   return (
     <section aria-labelledby="td-h" class="today">
+      <Head date={date} />
       <div class="nextup">
         <p class="td-label">Your trip starts</p>
-        <h3 id="td-h">
+        <h3>
           {daysToGo === 1 ? 'Tomorrow' : `In ${daysToGo} days`}
         </h3>
         <p class="td-when"><b>{fmtDate(trip.startDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</b></p>
@@ -360,12 +371,13 @@ function BeforeTrip({ trip, daysToGo }: { trip: Trip; daysToGo: number }) {
   );
 }
 
-function AfterTrip({ trip }: { trip: Trip }) {
+function AfterTrip({ trip, date }: { trip: Trip; date: string }) {
   return (
     <section aria-labelledby="td-h" class="today">
+      <Head date={date} />
       <div class="nextup done">
         <p class="td-label">Welcome home</p>
-        <h3 id="td-h">{trip.name} is complete</h3>
+        <h3>{trip.name} is complete</h3>
         <p class="td-notes">Settle up the shared costs, then export the trip to keep a copy.</p>
         <div class="btnrow">
           <a class="primary btnlink" href={tripHref(trip.id, 'expenses')}>Settle up</a>
