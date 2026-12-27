@@ -1,5 +1,6 @@
-import type { Booking, Phrasebook, Trip } from '../model/schema';
+import type { Booking, Phrase, Phrasebook, TaxiCard, Trip } from '../model/schema';
 import { todayIndex } from './itinerary';
+import { plain } from './places';
 
 /** Languages offered for the phrasebook: BCP 47 code and English name. */
 export const LANGUAGES: [string, string][] = [
@@ -78,3 +79,25 @@ export function stayTonight(trip: Trip): { name: string; address: string } | nul
   }
   return null;
 }
+
+export interface FoundPhrase { p: Phrase; gi: number; pi: number }
+export interface FoundCard { c: TaxiCard; i: number }
+
+/** Every phrase, with where it is in the phrasebook. */
+export const allPhrases = (pb: Phrasebook): FoundPhrase[] =>
+  pb.groups.flatMap((g, gi) => g.phrases.map((p, pi) => ({ p, gi, pi })));
+
+/** Phrases and taxi cards with every word searched for: in English, the local words or how to say it. */
+export function findPhrases(pb: Phrasebook, query: string): { phrases: FoundPhrase[]; cards: FoundCard[] } {
+  // Phones type curly apostrophes, laptops straight ones.
+  const flat = (s: string) => plain(s).replace(/['’‘]/g, '');
+  const words = flat(query).split(/\s+/).filter(Boolean);
+  const has = (...text: string[]) => words.length > 0 && words.every((w) => flat(text.join(' ')).includes(w));
+  return {
+    phrases: allPhrases(pb).filter(({ p }) => has(p.en, p.local, p.roman)),
+    cards: pb.taxiCards.map((c, i) => ({ c, i })).filter(({ c }) => has(c.name, c.local, c.address)),
+  };
+}
+
+/** The language to mark an address with: only one written in another script, as phones pick Chinese or Japanese shapes by it. */
+export const scriptLang = (text: string, lang: string) => (lang && /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(text) ? lang : undefined);

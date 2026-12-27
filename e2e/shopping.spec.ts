@@ -136,7 +136,7 @@ test('a saved shop is picked, shared by two items, and never changed', async ({ 
   await view(page, 'Map').click();
   await expect(page.locator('.mk')).toHaveText('2');
   await expect(page.locator('.sh-sel li')).toHaveCount(2);
-  await page.locator('.sh-sel').getByLabel('Tinned sardines: bought').check();
+  await page.locator('.sh-sel').getByLabel('Tinned sardines: bought').click();
   await expect(page.locator('.mk')).toHaveText('1');
 
   // The item goes, the shop stays.

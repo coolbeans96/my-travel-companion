@@ -96,6 +96,8 @@ test('swiping the bar moves only the bar, then one tap opens a section', async (
   await expect.poll(async () => (await seen(page)).part.Packing).toBeGreaterThan(0.95);
   await expect(page).toHaveURL(/\/bookings$/);
   expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0, 0]);
+  // Let it stop gliding first.
+  await page.waitForTimeout(600);
   const at = (await seen(page)).at;
   await item(page, 'Packing').tap();
   await expect(page).toHaveURL(/\/packing$/);

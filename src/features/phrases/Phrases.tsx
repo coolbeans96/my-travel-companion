@@ -1,407 +1,275 @@
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Phrase, Phrasebook, TaxiCard, Trip } from '../../model/schema';
-import { updateTrip } from '../../db/trips';
 import { confirmDialog, promptText, toast } from '../../ui/dialogs';
-import { Fold } from '../../ui/Fold';
-import { ShowCard } from '../../ui/ShowCard';
-import { LANGUAGES, addStarter, canSpeak, speak, stayTonight, translateUrl } from '../../logic/phrases';
+import { useFormPage } from '../../ui/useFormPage';
+import { LANGUAGES, addStarter, allPhrases, canSpeak, findPhrases, speak, type FoundCard, type FoundPhrase } from '../../logic/phrases';
+import { addGroup, dropGroup, nameGroup } from '../../logic/phraseEdit';
+import { go, tripHref } from '../../router';
+import { EmergencyForm, PhraseForm, TaxiForm } from './PhraseForms';
+import { PhraseShow, SosShow, TaxiShow } from './Cards';
+import { CHANGED, savePb } from './save';
 
-const ext = { target: '_blank', rel: 'noopener' } as const;
-const savePb = (tripId: string, fn: (pb: Phrasebook) => void) => updateTrip(tripId, (t) => { fn(t.phrasebook); });
+type Showing = { kind: 'phrase'; p: Phrase } | { kind: 'taxi'; c: TaxiCard } | { kind: 'sos' } | null;
 
-type Showing =
-  | { kind: 'phrase'; p: Phrase }
-  | { kind: 'taxi'; c: TaxiCard }
-  | { kind: 'sos' }
-  | null;
+/** The form an address stands for. Positions are only used to open it: see logic/phraseEdit. */
+type Form =
+  | { kind: 'phrase'; gi: number; pi: number | null }
+  | { kind: 'taxi'; i: number | null }
+  | { kind: 'sos' };
 
-export function Phrases({ trip }: { trip: Trip }) {
+function formAt(sub: string, pb: Phrasebook): Form | null {
+  if (sub === 'sos') return { kind: 'sos' };
+  if (sub === 'taxi-new') return { kind: 'taxi', i: null };
+  const taxi = /^taxi-(\d+)$/.exec(sub);
+  if (taxi) return pb.taxiCards[Number(taxi[1])] ? { kind: 'taxi', i: Number(taxi[1]) } : null;
+  const fresh = /^new-(\d+)$/.exec(sub);
+  if (fresh) return pb.groups[Number(fresh[1])] ? { kind: 'phrase', gi: Number(fresh[1]), pi: null } : null;
+  const old = /^phrase-(\d+)-(\d+)$/.exec(sub);
+  if (old && pb.groups[Number(old[1])]?.phrases[Number(old[2])]) return { kind: 'phrase', gi: Number(old[1]), pi: Number(old[2]) };
+  return null;
+}
+
+/** `sub` is 'edit' for the edit view, or the address of a form (see formAt and useFormPage). */
+export function Phrases({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const pb = trip.phrasebook;
-  const [show, setShow] = useState<Showing>(null);
   const lang = pb.language;
-  const count = pb.groups.reduce((n, g) => n + g.phrases.length, 0);
+  const home = tripHref(trip.id, 'phrases');
+  const [show, setShow] = useState<Showing>(null);
+  const [view, setView] = useState<'phrases' | 'taxi'>('phrases');
+  const [group, setGroup] = useState('');
+  const [q, setQ] = useState('');
+  const [todoOpen, setTodoOpen] = useState<boolean | null>(null);
 
+  // The phrasebook as it was when the form opened: what others change meanwhile is kept.
+  const held = useRef<{ sub: string; form: Form | null; before: Phrasebook } | null>(null);
+  if (held.current?.sub !== sub) held.current = { sub, form: formAt(sub, pb), before: structuredClone(pb) };
+  const { form, before } = held.current!;
+  const what = { phrase: 'this phrase', taxi: 'this taxi card', sos: 'the emergency card' }[form?.kind ?? 'phrase'];
+  const page = useFormPage({ open: form ? sub : '', home, what });
+  const open = (to: string) => page.enter(tripHref(trip.id, 'phrases', to));
+
+  // The edit view opens at its top, and Done returns to the same spot in the list.
+  const editing = sub === 'edit';
+  const wasAt = useRef(sub);
+  const listAt = useRef(0);
+  const entered = useRef(false);
+  useLayoutEffect(() => {
+    const was = wasAt.current;
+    wasAt.current = sub;
+    if (sub === 'edit' && was === '') scrollTo({ top: 0 });
+    if (sub === '' && was === 'edit') scrollTo({ top: listAt.current });
+  }, [sub]);
+  const startEditing = () => {
+    listAt.current = scrollY;
+    entered.current = true;
+    go(tripHref(trip.id, 'phrases', 'edit'));
+  };
+  const stopEditing = () => {
+    if (entered.current) history.back();
+    else location.replace(home);
+  };
+
+  if (form) {
+    const common = { trip, before, onDone: page.close, onDirty: page.onDirty };
+    if (form.kind === 'phrase') return <PhraseForm key={sub} {...common} gi={form.gi} pi={form.pi} />;
+    if (form.kind === 'taxi') return <TaxiForm key={sub} {...common} i={form.i} />;
+    return <EmergencyForm key={sub} {...common} />;
+  }
+
+  const all = allPhrases(pb);
+  const todo = all.filter(({ p }) => !p.local);
+  const ready = all.length - todo.length;
+  const searching = !editing && !!q.trim();
+  const found = searching ? findPhrases(pb, q) : null;
+  // Groups with nothing to show yet are only in the edit view.
+  const groups = pb.groups.map((g, gi) => ({ g, gi })).filter(({ g }) => editing || g.phrases.some((p) => p.local));
+  const picked = groups.some(({ g }) => g.name === group) ? group : '';
+  const openTodo = todoOpen ?? !ready;
+
+  const starter = async () => {
+    let n = 0;
+    await savePb(trip.id, (p) => { n = addStarter(p); });
+    toast(n ? `${n} phrases added, to fill in` : 'You have them all already');
+  };
+  const newGroup = async () => {
+    const name = (await promptText('New group', 'Group name', ''))?.trim().slice(0, 40);
+    if (!name) return;
+    let ok = false;
+    await savePb(trip.id, (p) => { ok = addGroup(p, name); });
+    if (ok) setGroup(name);
+    // An empty group only shows in the edit view, with its button to add a phrase.
+    if (!editing) startEditing();
+    toast(ok ? 'Group added' : `There is already a group called “${name}”`);
+  };
   const setLang = (code: string) =>
     savePb(trip.id, (p) => {
       p.language = code;
       p.languageName = LANGUAGES.find(([c]) => c === code)?.[1] ?? '';
     });
-  const starter = async () => {
-    let n = 0;
-    await savePb(trip.id, (p) => { n = addStarter(p); });
-    toast(n ? `Added ${n} phrases. Tap ✎ to fill in the ${pb.languageName || 'local'} words.` : 'You have them all already');
-  };
-  const addGroup = async () => {
-    const name = (await promptText('New group', 'Group name', ''))?.trim();
-    if (!name) return;
-    await savePb(trip.id, (p) => { if (!p.groups.some((g) => g.name === name)) p.groups.push({ name: name.slice(0, 40), phrases: [] }); });
-  };
+
+  const phrases = (list: FoundPhrase[]) => (
+    <ul class="ph-list">
+      {list.map(({ p, gi, pi }) => (
+        <PhraseRow key={`${gi}-${pi}`} p={p} lang={lang} edit={editing || !p.local}
+          onTap={() => (editing || !p.local ? open(`phrase-${gi}-${pi}`) : setShow({ kind: 'phrase', p }))} />
+      ))}
+    </ul>
+  );
+  const cards = (list: FoundCard[]) => (
+    <ul class="ph-list">
+      {list.map(({ c, i }) => (
+        <li key={i}>
+          <button type="button" class="ph-row" onClick={() => (editing ? open(`taxi-${i}`) : setShow({ kind: 'taxi', c }))}>
+            <span class="t">
+              <b lang={(c.local && lang) || undefined} dir="auto">{c.local || c.name}</b>
+              {c.local && c.name && c.name !== c.local && <small>{c.name}</small>}
+              {c.address && <small dir="auto">{c.address}</small>}
+            </span>
+            {editing && <Pencil />}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  const languageBox = (
+    <div class="field ph-lang">
+      <label for="ph-lang">Language</label>
+      <select id="ph-lang" value={lang} onChange={(e) => setLang(e.currentTarget.value)}>
+        <option value="">Choose…</option>
+        {LANGUAGES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+        {lang && !LANGUAGES.some(([c]) => c === lang) && <option value={lang}>{pb.languageName || lang}</option>}
+      </select>
+    </div>
+  );
+  const addMore = (
+    <div class="pl-two ph-more">
+      <button type="button" class="ghost" onClick={newGroup}>New group</button>
+      <button type="button" class="ghost" onClick={starter}>Common phrases</button>
+    </div>
+  );
 
   return (
     <section aria-labelledby="ph-h">
-      <div class="dayhead">
-        <div>
-          <h2 class="sec" id="ph-h" style="margin:0">Phrases</h2>
-          <p class="bsub">Tap Show to hold a phrase up in big letters{canSpeak() ? ', or 🔊 to hear it' : ''}.</p>
-        </div>
-      </div>
-
-      <div class="ph-top">
-        <button type="button" class="ph-sos" onClick={() => setShow({ kind: 'sos' })}>🆘 Emergency card</button>
-        <div class="field ph-lang">
-          <label for="ph-lang">Language</label>
-          <select id="ph-lang" value={lang} onChange={(e) => setLang(e.currentTarget.value)}>
-            <option value="">Choose…</option>
-            {LANGUAGES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
-            {lang && !LANGUAGES.some(([c]) => c === lang) && <option value={lang}>{pb.languageName || lang}</option>}
-          </select>
-        </div>
-      </div>
-
-      {pb.groups.map((g, gi) => (
-        <Fold key={g.name} name={`ph-${g.name}`} title={g.name} extra={g.phrases.length} class="ph-group">
-          <ul class="ph-list">
-            {g.phrases.map((p, pi) => (
-              <PhraseRow key={`${pi}-${p.en}`} trip={trip} gi={gi} pi={pi} p={p} onShow={() => setShow({ kind: 'phrase', p })} />
-            ))}
-          </ul>
-          <AddPhrase trip={trip} gi={gi} />
-          <div class="ph-grouptools">
-            <button type="button" class="link" onClick={async () => {
-              const name = (await promptText('Rename group', 'Group name', g.name))?.trim();
-              if (name) await savePb(trip.id, (p) => { p.groups[gi].name = name.slice(0, 40); });
-            }}>Rename group</button>
-            <button type="button" class="link danger-link" onClick={async () => {
-              if (g.phrases.length && !(await confirmDialog(`Remove “${g.name}”?`, <p>Its {g.phrases.length} phrases will be removed too.</p>, 'Remove', true))) return;
-              await savePb(trip.id, (p) => { p.groups.splice(gi, 1); });
-            }}>Remove group</button>
+      <div class="dayhero ph-hero">
+        <div class="ph-title">
+          <div>
+            <h2 class="sec" id="ph-h">{editing ? 'Edit phrases' : 'Phrases'}</h2>
+            {!editing && <p class="meta">{[pb.languageName, ready ? `${ready} ready to use` : 'nothing ready to use yet'].filter(Boolean).join(', ')}</p>}
           </div>
-        </Fold>
-      ))}
-
-      <div class="btnrow ph-add">
-        <button type="button" class="ghost" onClick={starter}>{count ? '+ Add common phrases' : '+ Start with common phrases'}</button>
-        <button type="button" class="ghost" onClick={addGroup}>+ New group</button>
+          {editing
+            ? <button type="button" class="primary" onClick={stopEditing}>Done</button>
+            : <button type="button" class="ghost" onClick={startEditing}>Edit</button>}
+        </div>
+        {(editing || !lang) && languageBox}
+        {!editing && <button type="button" class="ph-sos" onClick={() => setShow({ kind: 'sos' })}>Emergency card</button>}
+        {!editing && (all.length > 0 || pb.taxiCards.length > 0 || q) && (
+          <input type="search" aria-label="Search phrases" placeholder="Search phrases or taxi cards" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+        )}
       </div>
-      {!lang && <p class="hint">Choose the language first, so 🔊 and Translate use it.</p>}
 
-      <TaxiCards trip={trip} onShow={(c) => setShow({ kind: 'taxi', c })} />
-      <EmergencyEditor trip={trip} />
+      {found ? (
+        <div class="ph-found">
+          <p class="hint" role="status">
+            {found.phrases.length + found.cards.length ? `${found.phrases.length + found.cards.length} found` : `Nothing found for “${q.trim()}”.`}
+          </p>
+          {found.phrases.length > 0 && phrases(found.phrases)}
+          {found.cards.length > 0 && <><h3>Taxi cards</h3>{cards(found.cards)}</>}
+        </div>
+      ) : (
+        <>
+          <div class="sh-views ph-views" role="group" aria-label="Show">
+            <button type="button" aria-pressed={view === 'phrases'} onClick={() => setView('phrases')}>Phrases</button>
+            <button type="button" aria-pressed={view === 'taxi'} onClick={() => setView('taxi')}>Taxi cards</button>
+          </div>
 
-      {show?.kind === 'phrase' && (
-        <ShowCard label={show.p.en} onClose={() => setShow(null)}
-          actions={canSpeak() && show.p.local && <button type="button" class="ghost" onClick={() => speak(show.p.local, lang)}>🔊 Say it</button>}>
-          <p class="sc-big" lang={lang || undefined}>{show.p.local || show.p.en}</p>
-          {show.p.roman && <p class="sc-mid">{show.p.roman}</p>}
-          <p class="sc-small">{show.p.en}</p>
-        </ShowCard>
+          {view === 'taxi' ? (
+            <>
+              {pb.taxiCards.length > 0
+                ? cards(pb.taxiCards.map((c, i) => ({ c, i })))
+                : <p class="placeholder">Show a driver where you’re going, in their language. Start with your hotel.</p>}
+              {(editing || !pb.taxiCards.length) && <button type="button" class="ghost ph-new" onClick={() => open('taxi-new')}>Add a taxi card</button>}
+            </>
+          ) : (
+            <>
+              {groups.length > 1 && (
+                <div class="chips ph-groups" role="group" aria-label="Group">
+                  <button type="button" class="chip" aria-pressed={!picked} onClick={() => setGroup('')}>All</button>
+                  {groups.map(({ g, gi }) => <button key={gi} type="button" class="chip" aria-pressed={picked === g.name} onClick={() => setGroup(g.name)}>{g.name}</button>)}
+                </div>
+              )}
+              {groups.filter(({ g }) => !picked || g.name === picked).map(({ g, gi }) => (
+                <div class="ph-group" key={gi}>
+                  <h3>{g.name}</h3>
+                  {editing && <GroupTools trip={trip} gi={gi} onRenamed={(name) => { if (picked) setGroup(name); }} />}
+                  {phrases(g.phrases.map((p, pi) => ({ p, gi, pi })).filter(({ p }) => editing || p.local))}
+                  {editing && <button type="button" class="ghost ph-new" onClick={() => open(`new-${gi}`)}>Add a phrase to {g.name}</button>}
+                </div>
+              ))}
+              {!all.length && !editing && <p class="placeholder">Start with the phrases most trips need, then fill in the local words before you go.</p>}
+              {!editing && todo.length > 0 && (
+                <div class="ph-todo">
+                  <button type="button" class="pl-fold" aria-expanded={openTodo} onClick={() => setTodoOpen(!openTodo)}>
+                    <span>{todo.length} still to fill in</span>
+                    <span class="mark" aria-hidden="true">{openTodo ? '▾' : '▸'}</span>
+                  </button>
+                  {openTodo && phrases(todo)}
+                </div>
+              )}
+              {(editing || !all.length) && addMore}
+            </>
+          )}
+        </>
       )}
+
+      {show?.kind === 'phrase' && <PhraseShow p={show.p} lang={lang} onClose={() => setShow(null)} />}
       {show?.kind === 'taxi' && <TaxiShow trip={trip} c={show.c} onClose={() => setShow(null)} />}
-      {show?.kind === 'sos' && <SosShow trip={trip} onClose={() => setShow(null)} />}
+      {show?.kind === 'sos' && <SosShow trip={trip} onClose={() => setShow(null)} onEdit={() => { setShow(null); open('sos'); }} />}
     </section>
   );
 }
 
-function PhraseRow({ trip, gi, pi, p, onShow }: { trip: Trip; gi: number; pi: number; p: Phrase; onShow: () => void }) {
-  const [editing, setEditing] = useState(false);
-  const lang = trip.phrasebook.language;
-  if (editing) return <li class="ph-editing"><PhraseEditor trip={trip} gi={gi} pi={pi} p={p} onDone={() => setEditing(false)} /></li>;
+const Pencil = () => <span class="roundbtn" aria-hidden="true">✎</span>;
+
+/** Tap the row to show the phrase big, or to edit it; 🔊 says it without opening anything. */
+function PhraseRow({ p, lang, edit, onTap }: { p: Phrase; lang: string; edit: boolean; onTap: () => void }) {
   return (
-    <li class={p.local ? '' : 'todo'}>
-      <div class="t">
-        <small>{p.en}</small>
-        {p.local ? <b lang={lang || undefined}>{p.local}</b> : <span class="ph-missing">Not filled in yet</span>}
-        {p.roman && <small class="roman">{p.roman}</small>}
-      </div>
-      <div class="ph-tools">
-        {p.local ? (
-          <>
-            {canSpeak() && <button type="button" class="btn iconish" aria-label={`Say “${p.en}”`} onClick={() => speak(p.local, lang)}>🔊</button>}
-            <button type="button" class="btn" onClick={onShow}>Show</button>
-          </>
-        ) : (
-          lang && <a class="btn" href={translateUrl(p.en, lang)} {...ext}>Translate ↗</a>
-        )}
-        <button type="button" class="btn iconish" aria-label={`Edit “${p.en}”`} onClick={() => setEditing(true)}>✎</button>
-      </div>
+    <li>
+      <button type="button" class="ph-row" onClick={onTap}>
+        <span class="t">
+          {p.local ? <b lang={lang || undefined} dir="auto">{p.local}</b> : <b>{p.en}</b>}
+          {p.local ? p.en && <small>{p.en}</small> : <small class="ph-missing">Not filled in yet</small>}
+        </span>
+        {edit && <Pencil />}
+      </button>
+      {!edit && canSpeak() && <button type="button" class="roundbtn ph-say" aria-label={`Say “${p.en || p.local}”`} onClick={() => speak(p.local, lang)}>🔊</button>}
     </li>
   );
 }
 
-function PhraseEditor({ trip, gi, pi, p, onDone }: { trip: Trip; gi: number; pi: number; p: Phrase; onDone: () => void }) {
-  const [f, setF] = useState(p);
-  const [group, setGroup] = useState(gi);
-  const lang = trip.phrasebook.language;
-  const id = `${gi}-${pi}`;
-  const set = (k: keyof Phrase) => (e: Event) => {
-    const v = (e.currentTarget as HTMLInputElement).value;
-    setF((o) => ({ ...o, [k]: v }));
-  };
-  const save = async (e: Event) => {
-    e.preventDefault();
-    if (!f.en.trim() && !f.local.trim()) return;
-    const next = { en: f.en.trim(), local: f.local.trim(), roman: f.roman.trim() };
-    await savePb(trip.id, (pb) => {
-      if (group === gi) pb.groups[gi].phrases[pi] = next;
-      else {
-        pb.groups[gi].phrases.splice(pi, 1);
-        pb.groups[group].phrases.push(next);
-      }
-    });
-    toast('Saved');
-    onDone();
+function GroupTools({ trip, gi, onRenamed }: { trip: Trip; gi: number; onRenamed: (name: string) => void }) {
+  const g = trip.phrasebook.groups[gi];
+  const rename = async () => {
+    const before = structuredClone(trip.phrasebook);
+    const name = (await promptText('Rename group', 'Group name', g.name))?.trim().slice(0, 40);
+    if (!name || name === g.name) return;
+    let how = '';
+    await savePb(trip.id, (p) => { how = nameGroup(p, before, gi, name); });
+    if (how === 'done') onRenamed(name);
+    else toast(how === 'gone' ? 'Not renamed: someone else changed or removed it meanwhile' : `There is already a group called “${name}”`);
   };
   const remove = async () => {
-    await savePb(trip.id, (pb) => { pb.groups[gi].phrases.splice(pi, 1); });
-    toast('Removed');
-    onDone();
+    const before = structuredClone(trip.phrasebook);
+    const n = g.phrases.length;
+    const what = n ? `Its ${n === 1 ? 'phrase' : `${n} phrases`} will be deleted too.` : 'It has no phrases in it.';
+    if (!(await confirmDialog(`Delete “${g.name}”?`, <p>{what}</p>, 'Delete group', true))) return;
+    let ok = false;
+    await savePb(trip.id, (p) => { ok = dropGroup(p, before, gi); });
+    toast(ok ? 'Deleted' : CHANGED);
   };
   return (
-    <form class="editor ph-edit" onSubmit={save} noValidate>
-      <div class="field">
-        <label for={`pe-en-${id}`}>In English</label>
-        <input id={`pe-en-${id}`} type="text" value={f.en} onInput={set('en')} />
-      </div>
-      <div class="field">
-        <label for={`pe-lo-${id}`}>In {trip.phrasebook.languageName || 'the local language'}</label>
-        <input id={`pe-lo-${id}`} type="text" lang={lang || undefined} value={f.local} onInput={set('local')} />
-        {lang && f.en.trim() && <p class="hint"><a href={translateUrl(f.en, lang)} {...ext}>Look it up in Google Translate ↗</a> and paste it here.</p>}
-      </div>
-      <div class="field">
-        <label for={`pe-ro-${id}`}>How to say it (optional)</label>
-        <input id={`pe-ro-${id}`} type="text" value={f.roman} placeholder="e.g. oh-bree-GAH-doo" onInput={set('roman')} />
-      </div>
-      {trip.phrasebook.groups.length > 1 && (
-        <div class="field">
-          <label for={`pe-g-${id}`}>Group</label>
-          <select id={`pe-g-${id}`} value={group} onChange={(e) => setGroup(Number(e.currentTarget.value))}>
-            {trip.phrasebook.groups.map((g, i) => <option key={g.name} value={i}>{g.name}</option>)}
-          </select>
-        </div>
-      )}
-      <div class="btnrow">
-        <button class="primary" type="submit">Save</button>
-        <button class="ghost" type="button" onClick={onDone}>Cancel</button>
-        <button class="danger" type="button" style="margin-left:auto" onClick={remove}>Remove</button>
-      </div>
-    </form>
-  );
-}
-
-function AddPhrase({ trip, gi }: { trip: Trip; gi: number }) {
-  const [text, setText] = useState('');
-  return (
-    <form class="pk-add" onSubmit={async (e) => {
-      e.preventDefault();
-      if (!text.trim()) return;
-      await savePb(trip.id, (pb) => { pb.groups[gi].phrases.push({ en: text.trim().slice(0, 200), local: '', roman: '' }); });
-      setText('');
-    }}>
-      <input type="text" value={text} placeholder="Add a phrase in English" aria-label="New phrase in English" onInput={(e) => setText(e.currentTarget.value)} />
-      <button class="ghost" type="submit">Add</button>
-    </form>
-  );
-}
-
-/* ---------- taxi cards ---------- */
-
-function TaxiCards({ trip, onShow }: { trip: Trip; onShow: (c: TaxiCard) => void }) {
-  const cards = trip.phrasebook.taxiCards;
-  const [editing, setEditing] = useState<number | 'new' | null>(null);
-  return (
-    <Fold name="ph-taxi" title="🚕 Taxi cards" extra={cards.length || ''} class="ph-taxi">
-      <p class="hint">Show the driver where you’re going, in their language.</p>
-      <ul class="ph-list">
-        {cards.map((c, i) =>
-          editing === i ? (
-            <li key={i} class="ph-editing"><TaxiEditor trip={trip} index={i} card={c} onDone={() => setEditing(null)} /></li>
-          ) : (
-            <li key={i}>
-              <div class="t">
-                <b lang={trip.phrasebook.language || undefined}>{c.local || c.name}</b>
-                {c.local && c.name !== c.local && <small>{c.name}</small>}
-                {c.address && <small>{c.address}</small>}
-              </div>
-              <div class="ph-tools">
-                <button type="button" class="btn" onClick={() => onShow(c)}>Show</button>
-                <button type="button" class="btn iconish" aria-label={`Edit ${c.name}`} onClick={() => setEditing(i)}>✎</button>
-              </div>
-            </li>
-          ),
-        )}
-      </ul>
-      {editing === 'new' ? (
-        <TaxiEditor trip={trip} index={-1} card={{ name: '', local: '', address: '' }} onDone={() => setEditing(null)} />
-      ) : (
-        <button type="button" class="ghost" onClick={() => setEditing('new')}>+ Add a taxi card</button>
-      )}
-    </Fold>
-  );
-}
-
-function TaxiEditor({ trip, index, card, onDone }: { trip: Trip; index: number; card: TaxiCard; onDone: () => void }) {
-  const [f, setF] = useState(card);
-  const lang = trip.phrasebook.language;
-  const id = index < 0 ? 'new' : String(index);
-  // Hotels and saved places to start from.
-  const sources = [
-    ...trip.bookings.filter((b) => /hotel|stay|apartment|hostel|ryokan|airbnb/i.test(b.kind)).map((b) => ({ key: 'b' + b.id, name: b.title.replace(/\s*\(fictional\)/i, ''), address: b.mapQuery })),
-    ...trip.places.map((p) => ({ key: 'p' + p.id, name: p.name, address: '' })),
-  ];
-  const set = (k: keyof TaxiCard) => (e: Event) => {
-    const v = (e.currentTarget as HTMLInputElement).value;
-    setF((o) => ({ ...o, [k]: v }));
-  };
-  const pick = (key: string) => {
-    const s = sources.find((x) => x.key === key);
-    if (s) setF((o) => ({ ...o, name: s.name, address: o.address || s.address }));
-  };
-  const save = async (e: Event) => {
-    e.preventDefault();
-    if (!f.name.trim() && !f.local.trim()) return;
-    const next = { name: f.name.trim(), local: f.local.trim(), address: f.address.trim() };
-    await savePb(trip.id, (pb) => {
-      if (index < 0) pb.taxiCards.push(next);
-      else pb.taxiCards[index] = next;
-    });
-    toast('Saved');
-    onDone();
-  };
-  const remove = async () => {
-    await savePb(trip.id, (pb) => { pb.taxiCards.splice(index, 1); });
-    onDone();
-  };
-  return (
-    <form class="editor ph-edit" onSubmit={save} noValidate>
-      {index < 0 && sources.length > 0 && (
-        <div class="field">
-          <label for={`tx-s-${id}`}>Start from</label>
-          <select id={`tx-s-${id}`} onChange={(e) => pick(e.currentTarget.value)}>
-            <option value="">Your hotels and places…</option>
-            {sources.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
-          </select>
-        </div>
-      )}
-      <div class="field">
-        <label for={`tx-n-${id}`}>Place (in English)</label>
-        <input id={`tx-n-${id}`} type="text" value={f.name} onInput={set('name')} />
-      </div>
-      <div class="field">
-        <label for={`tx-l-${id}`}>Name in {trip.phrasebook.languageName || 'the local language'}</label>
-        <input id={`tx-l-${id}`} type="text" lang={lang || undefined} value={f.local} onInput={set('local')} />
-        {lang && f.name.trim() && <p class="hint"><a href={translateUrl(f.name, lang)} {...ext}>Look it up in Google Translate ↗</a></p>}
-      </div>
-      <div class="field">
-        <label for={`tx-a-${id}`}>Address</label>
-        <textarea id={`tx-a-${id}`} rows={2} value={f.address} placeholder="As written locally, if you have it" onInput={set('address')} />
-      </div>
-      <div class="btnrow">
-        <button class="primary" type="submit">Save</button>
-        <button class="ghost" type="button" onClick={onDone}>Cancel</button>
-        {index >= 0 && <button class="danger" type="button" style="margin-left:auto" onClick={remove}>Remove</button>}
-      </div>
-    </form>
-  );
-}
-
-function TaxiShow({ trip, c, onClose }: { trip: Trip; c: TaxiCard; onClose: () => void }) {
-  const pb = trip.phrasebook;
-  // Use the phrasebook's own "take me to" line when it's filled in.
-  const ask = pb.groups.flatMap((g) => g.phrases).find((p) => /take me to/i.test(p.en) && p.local);
-  return (
-    <ShowCard label={`Taxi card: ${c.name}`} onClose={onClose}
-      actions={canSpeak() && (c.local || ask) && <button type="button" class="ghost" onClick={() => speak([ask?.local, c.local].filter(Boolean).join('. '), pb.language)}>🔊 Say it</button>}>
-      <p class="sc-small">{ask ? <span lang={pb.language || undefined}>{ask.local}</span> : 'Please take me to:'}</p>
-      <p class="sc-big" lang={pb.language || undefined}>{c.local || c.name}</p>
-      {c.address && <p class="sc-mid">{c.address}</p>}
-      {c.local && c.name && c.name !== c.local && <p class="sc-small">{c.name}</p>}
-    </ShowCard>
-  );
-}
-
-/* ---------- emergency ---------- */
-
-function SosShow({ trip, onClose }: { trip: Trip; onClose: () => void }) {
-  const pb = trip.phrasebook;
-  const stay = stayTonight(trip);
-  const help = pb.groups.flatMap((g) => g.phrases).filter((p) => p.local && /help|ambulance|doctor|police|hospital/i.test(p.en)).slice(0, 3);
-  return (
-    <ShowCard label="Emergency card" onClose={onClose}>
-      <div class="sos">
-        {pb.emergency.length ? (
-          <ul class="sos-nums">
-            {pb.emergency.map((x, i) => (
-              <li key={i}><a href={`tel:${x.number.replace(/[^\d+]/g, '')}`}><b>{x.number}</b><span>{x.label}</span></a></li>
-            ))}
-          </ul>
-        ) : (
-          <p class="sc-mid">No emergency numbers yet. Add them on the Phrases tab.</p>
-        )}
-        {help.length > 0 && (
-          <ul class="sos-help">
-            {help.map((p) => {
-              const words = <><b lang={pb.language || undefined}>{p.local}</b> <small>{p.en}</small></>;
-              return (
-                <li key={p.en}>
-                  {canSpeak() ? (
-                    <button type="button" class="sos-say" aria-label={`Say “${p.en}”`} onClick={() => speak(p.local, pb.language)}><span aria-hidden="true">🔊</span> {words}</button>
-                  ) : words}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {stay && (
-          <div class="sos-stay">
-            <small>We are staying at</small>
-            <b>{stay.name.replace(/\s*\(fictional\)/i, '')}</b>
-            {stay.address && <span>{stay.address}</span>}
-          </div>
-        )}
-        {trip.travellers.length > 0 && <p class="sc-small">Travellers: {trip.travellers.map((t) => t.name).join(', ')}</p>}
-        {pb.emergencyNotes && <p class="sos-notes">{pb.emergencyNotes}</p>}
-      </div>
-    </ShowCard>
-  );
-}
-
-function EmergencyEditor({ trip }: { trip: Trip }) {
-  const pb = trip.phrasebook;
-  const [rows, setRows] = useState(() => pb.emergency.map((x) => ({ ...x })));
-  const [notes, setNotes] = useState(pb.emergencyNotes ?? '');
-  const [dirty, setDirty] = useState(false);
-  const change = (i: number, k: 'label' | 'number', v: string) => {
-    setRows((o) => o.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
-    setDirty(true);
-  };
-  const save = async (e: Event) => {
-    e.preventDefault();
-    await savePb(trip.id, (p) => {
-      p.emergency = rows.map((r) => ({ label: r.label.trim(), number: r.number.trim() })).filter((r) => r.label || r.number).map((r) => ({ label: r.label || 'Emergency', number: r.number }));
-      p.emergencyNotes = notes.trim().slice(0, 2000);
-    });
-    setDirty(false);
-    toast('Emergency card saved');
-  };
-  return (
-    <Fold name="ph-sos" title="🆘 Emergency card" class="ph-sosedit">
-      <form onSubmit={save} noValidate>
-        <p class="hint">Numbers to call, plus where you’re staying (from your hotel bookings) and anything a helper should know.</p>
-        {rows.map((r, i) => (
-          <div class="ph-sosrow" key={i}>
-            <input type="text" aria-label="What it’s for" placeholder="e.g. Police" value={r.label} onInput={(e) => change(i, 'label', e.currentTarget.value)} />
-            <input type="tel" aria-label="Number" placeholder="112" value={r.number} onInput={(e) => change(i, 'number', e.currentTarget.value)} />
-            <button type="button" class="btn iconish" aria-label="Remove this number" onClick={() => { setRows(rows.filter((_, j) => j !== i)); setDirty(true); }}>×</button>
-          </div>
-        ))}
-        <button type="button" class="ghost" onClick={() => { setRows([...rows, { label: '', number: '' }]); setDirty(true); }}>+ Add a number</button>
-        <div class="field" style="margin-top:10px">
-          <label for="ph-notes">Notes for whoever helps you</label>
-          <textarea id="ph-notes" rows={3} value={notes} placeholder="Allergies, medicines, insurance policy and hotline, someone to call at home" onInput={(e) => { setNotes(e.currentTarget.value); setDirty(true); }} />
-          <p class="hint">Included in trip files you export. If you share this trip, your group sees these notes too, and they’re kept in the trip’s online copy.</p>
-        </div>
-        <button class="primary" type="submit" disabled={!dirty}>Save</button>
-      </form>
-    </Fold>
+    <div class="ph-grouptools">
+      <button type="button" class="link" aria-label={`Rename ${g.name}`} onClick={rename}>Rename</button>
+      <button type="button" class="link danger-link" aria-label={`Delete ${g.name}`} onClick={remove}>Delete group</button>
+    </div>
   );
 }

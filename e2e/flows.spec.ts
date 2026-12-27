@@ -950,13 +950,13 @@ test('Back returns to where you were in the last section', async ({ page }) => {
   await addDemo(page);
   await page.goto('./' + T + 'phrases');
   await expect(page.getByRole('heading', { name: 'Phrases' })).toBeVisible();
-  await page.evaluate(() => window.scrollTo(0, 1500));
+  await page.evaluate(() => window.scrollTo(0, 700));
   await page.locator('.bottombar').getByRole('link', { name: 'Bookings' }).click();
   await expect(page.getByRole('heading', { name: 'Bookings', exact: true })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 300));
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Phrases' })).toBeAttached();
-  await expect.poll(() => scrollY(page)).toBeGreaterThan(1400);
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(650);
 });
 
 test('a link to one booking opens that booking, not the top of the list', async ({ page }) => {

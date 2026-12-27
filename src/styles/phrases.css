@@ -1,23 +1,38 @@
 /* Phrases, taxi cards, emergency card */
-.ph-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 12px 0 16px; }
-.ph-sos { min-height: 52px; padding: 10px 18px; border: 0; border-radius: 14px; background: var(--red-solid); color: #fff; font: inherit; font-size: 17px; font-weight: 900; cursor: pointer; }
-.ph-lang { flex: 1 1 180px; margin: 0; }
+.ph-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ph-title h2 { margin: 0; }
+.ph-title button { min-height: 44px; }
+.dayhero .ph-title .meta { margin: 2px 0 0; }
+.ph-lang { margin: 12px 0 0; }
 .ph-lang select { width: 100%; }
-.fold.ph-group, .ph-taxi, .ph-sosedit { margin-bottom: 12px; }
+.ph-sos { display: block; width: 100%; min-height: 52px; margin-top: 12px; padding: 10px 18px; border: 0; border-radius: 12px; background: var(--red-solid); color: #fff; font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
+.ph-hero { margin-bottom: 0; }
+.ph-hero input[type='search'] { display: block; width: 100%; min-height: 46px; margin-top: 10px; }
+.sh-views.ph-views { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ph-views button[aria-pressed='true'] { border-color: light-dark(#5a6800, #cfe06a); }
+.ph-groups { margin: 10px 0 4px; }
+.ph-groups .chip { min-height: 44px; max-width: 100%; }
+.ph-group { margin-bottom: 14px; }
+.ph-group h3, .ph-found h3 { margin: 12px 0 2px; font-size: 18px; overflow-wrap: anywhere; }
+.ph-grouptools { display: flex; gap: 20px; }
+.ph-grouptools .link { min-height: 40px; padding: 0; }
 .ph-list { list-style: none; margin: 0; padding: 0; }
-.ph-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.ph-list > li.ph-editing { display: block; border: 0; }
-.ph-list .t { min-width: 0; display: grid; gap: 1px; }
-.ph-list .t b { font-size: 18px; }
-.ph-list .t small { color: var(--mute); }
-.ph-list .t small.roman { font-style: italic; }
-.ph-missing { color: var(--mute); font-style: italic; }
-.ph-tools { display: flex; align-items: center; gap: 6px; }
-.ph-tools .btn { min-height: 40px; }
-.ph-grouptools { display: flex; gap: 12px; margin-top: 4px; }
-.ph-add { margin: 4px 0 16px; }
-.ph-edit { border: 1px solid var(--blue2); border-radius: 14px; padding: 12px; margin: 6px 0; background: var(--card); }
-.ph-sosrow { display: grid; grid-template-columns: minmax(0, 1fr) 120px auto; gap: 6px; margin-bottom: 6px; }
+.ph-list > li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.ph-row { flex: 1; min-width: 0; min-height: 60px; display: flex; align-items: center; gap: 8px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ph-row .t { flex: 1; min-width: 0; display: grid; gap: 1px; overflow-wrap: anywhere; }
+/* Arabic keeps its own direction, but every row starts at the same edge. */
+.ph-row .t > * { text-align: left; }
+.ph-row b { font-size: 18px; line-height: 1.35; }
+.ph-row small { color: var(--mute); font-size: 14px; }
+.ph-row .ph-missing { font-style: italic; }
+.ph-say { flex: none; width: 48px; height: 48px; }
+.ph-new { margin-top: 10px; }
+.ph-found { margin-top: 10px; }
+.ph-found > .hint { margin: 0; }
+.ph-todo { margin-top: 10px; }
+.ph-todo .pl-fold { min-height: 48px; font-size: 16px; font-weight: 700; color: var(--mute); }
+.ph-more { margin: 16px 0; }
+.ph-sosrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 6px; margin-bottom: 8px; }
 .ph-sosrow input { min-width: 0; min-height: 44px; }
 
 /* Install, update, offline, backup */
@@ -51,6 +66,8 @@ dialog.showcard::backdrop { background: #fff; }
 .sc-body > :first-child { margin-top: auto; }
 .sc-body > :last-child { margin-bottom: auto; }
 .sc-big { margin: 0; font-size: clamp(34px, 11vw, 72px); font-weight: 900; line-height: 1.15; overflow-wrap: anywhere; }
+/* Thai, Arabic and Hindi stack marks above and below the letters. */
+.sc-big:is(:lang(th), :lang(ar), :lang(hi)) { line-height: 1.5; }
 .sc-mid { margin: 0; font-size: clamp(20px, 6vw, 32px); font-weight: 700; color: #333; }
 .sc-small { margin: 0; font-size: 18px; color: #555; }
 .sc-actions { justify-content: center; }
