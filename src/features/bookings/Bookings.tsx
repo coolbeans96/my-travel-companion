@@ -122,7 +122,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
       )}
       {trip.bookings.length > 0 && (
         <div class="viewbtns">
-          {!arranging && <button type="button" class="ghost" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>}
+          {!arranging && <button type="button" class="ghost" onClick={toggleCompact}>{compact ? 'Expand' : 'Compact'}</button>}
           <button type="button" class={arranging ? 'primary' : 'ghost'} aria-pressed={arranging} onClick={() => { setArranging(!arranging); setFilter('all'); }}>{arranging ? 'Done' : 'Rearrange'}</button>
         </div>
       )}

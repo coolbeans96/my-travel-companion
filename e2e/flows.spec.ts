@@ -149,7 +149,7 @@ test('bookings fold into a compact list and open one at a time', async ({ page }
   // Remembered on this phone.
   await page.reload();
   await expect(page.locator('article.bk.folded')).toHaveCount(total);
-  await page.getByRole('button', { name: 'Show details' }).click();
+  await page.getByRole('button', { name: 'Expand' }).click();
   await expect(page.locator('article.bk.folded')).toHaveCount(0);
   await noSideScroll(page);
   await errs.check();
@@ -558,7 +558,7 @@ test('the day map shows only the kinds of pin chosen, and remembers them', async
   await noSideScroll(page);
 
   // Tapping elsewhere closes the list, and the choice is remembered.
-  await page.locator('.dayhead h2').click();
+  await page.locator('.dayhero .meta').first().click();
   await expect(list).toHaveCount(0);
   await page.reload();
   await expect(places.first()).toBeVisible();

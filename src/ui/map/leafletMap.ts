@@ -63,7 +63,11 @@ export function createMap(
     placed = true;
     const b = L.latLngBounds(pts.map((p) => [p.lat, p.lng] as L.LatLngTuple));
     if (pts.length === 1) map.setView(b.getCenter(), 15);
-    else map.fitBounds(b, { padding: [28, 28], maxZoom: 16 });
+    else {
+      // Less of an edge on a low map, or it zooms out further than it needs to.
+      const edge = el.clientHeight < 260 ? 18 : 28;
+      map.fitBounds(b, { padding: [edge, edge], maxZoom: 16 });
+    }
   };
 
   return {

@@ -2,12 +2,14 @@ import type { ComponentChildren } from 'preact';
 import { coordsFromText, readMapText } from '../logic/places';
 import { LinkPinNote, askForPin, linkWithoutPin, type LatLng } from './pins';
 
-/** The Google Maps box, the same in Places and Shopping: paste a share or link, with the pin's state and buttons below. */
-export function MapLinkField({ id, value, name, pin, pinned, hint, onInput, onPin }: {
+/** The Google Maps box, the same in Places, Shopping and stops: paste a share or link, with the pin's state and buttons below. */
+export function MapLinkField({ id, value, name, search, pin, pinned, hint, onInput, onPin, onForget }: {
   id: string;
   value: string;
   /** What the place is called so far, for the pin question. */
   name: string;
+  /** What to search Google Maps for when adding the pin, if not the name. */
+  search?: string;
   /** A pin added by hand in this form. */
   pin: LatLng | null;
   /** Already on the map, with this same link. */
@@ -16,10 +18,13 @@ export function MapLinkField({ id, value, name, pin, pinned, hint, onInput, onPi
   hint: ComponentChildren;
   onInput: (text: string) => void;
   onPin: (c: LatLng | null) => void;
+  /** Take the pin off, to look the place up again. */
+  onForget?: () => void;
 }) {
   const read = readMapText(value);
   const addPin = async () => {
-    const c = await askForPin(name.trim() || read.name || 'this place');
+    const called = name.trim() || read.name || 'this place';
+    const c = await askForPin(called, search || called);
     if (c) onPin(c);
   };
   return (
@@ -31,9 +36,11 @@ export function MapLinkField({ id, value, name, pin, pinned, hint, onInput, onPi
       ) : pin ? (
         <p class="hint">📍 Pin added by you. <button type="button" class="link" onClick={() => onPin(null)}>Remove</button></p>
       ) : pinned ? (
-        <p class="hint">📍 On the map. <button type="button" class="link" onClick={addPin}>Move the pin</button></p>
+        <p class="hint">📍 On the map. <button type="button" class="link" onClick={addPin}>Move the pin</button>{onForget && <> or <button type="button" class="link" onClick={onForget}>look it up again</button></>}</p>
       ) : linkWithoutPin(value) ? (
-        read.address ? (
+        !navigator.onLine ? (
+          <p class="hint">You’re offline, so it can’t be found on the map now. <button type="button" class="link" onClick={addPin}>Add the pin yourself</button></p>
+        ) : read.address ? (
           <p class="hint">No map position in this link, so it will be found by its address: {read.address}. If that fails, you’ll be asked to add the pin.</p>
         ) : (
           <LinkPinNote text={value} onAdd={addPin} />

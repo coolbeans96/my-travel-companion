@@ -35,6 +35,10 @@
 .pinmap { position: relative; }
 /* Bottom right of the map, clear of the OpenStreetMap credit. Measured from the top: an offline note can sit under the map. */
 .pinpick { position: absolute; top: 208px; right: 10px; z-index: 1; }
+/* The lower map on day pages: the list sits in two columns, so it fits on it. */
+.pinmap.low .pinpick { top: 148px; }
+.pinmap.low .pinopts { display: grid; grid-template-columns: repeat(2, auto); column-gap: 18px; }
+.pinmap.low .pinopts p { grid-column: 1 / -1; }
 .pinpick .roundbtn { position: relative; width: 44px; height: 44px; box-shadow: 0 1px 4px #0003; }
 .pinpick .roundbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .pinpick .off { position: absolute; top: -5px; right: -5px; min-width: 20px; height: 20px; border-radius: 10px; background: var(--action); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }

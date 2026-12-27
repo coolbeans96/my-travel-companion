@@ -1,7 +1,7 @@
 import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { StopForm, TimeButton, saveDay, saveLeg } from './QuickStop';
-import { DayTitle, WeatherBox } from '../today/Extras';
+import { DayTitle, WeatherBox, WeatherGlance } from '../today/Extras';
 import { fmtClock, fmtDur, legLeaveBy } from '../../logic/today';
 import { TripMap } from '../../ui/map/TripMap';
 import { directionsTo, type MapPoint } from '../../ui/map/types';
@@ -50,11 +50,14 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
     setUnfolded({});
     try { localStorage.setItem('tc.compactDay', compact ? 'off' : 'on'); } catch { /* fine */ }
   };
+  // Open whenever a day is opened; folding it lasts while you are on that day.
+  const [summary, setSummary] = useState(true);
   // Stops and the travel after them (keys 'leg:<stop>') opened or closed by hand.
   // Otherwise everything is open, except in the compact view and once done.
   const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
   const setFold = (key: string, open: boolean) => setUnfolded((was) => ({ ...was, [key]: open }));
   useEffect(() => { setQedit(null); setLegOpen(null); setUnfolded({}); }, [d.id]);
+  useEffect(() => setSummary(true), [view.slot]);
   // Ticking stops off is for the day itself (and after), not while planning ahead.
   const onTheDay = view.date <= localToday();
   const doneCount = d.stops.filter((s) => s.done).length;
@@ -78,20 +81,27 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
 
   return (
     <>
-      <div class="dayhero">
+      <div class="dayhero dh-card">
         <div class="dayhead">
-          <div>
-            <DayTitle label={`Day ${n}`} title={d.title} />
-            <div class="meta">
-              {fmtDate(view.date, { weekday: 'long', day: 'numeric', month: 'long' })}
-              {d.base && ` · Base: ${d.base}`}
-            </div>
-            {d.stay && <div class="meta">Stay: {d.stay}</div>}
-            {view.movedFrom && <span class="moved">Plan moved here from Day {view.movedFrom}</span>}
-          </div>
+          <DayTitle label={`Day ${n}`} note={` · ${fmtDate(view.date)}`} title={d.title} />
+          {/* Lies over the title, so a tap anywhere on it folds the card. */}
+          {(!empty || d.base || d.stay) && (
+            <button type="button" class="dh-fold" aria-expanded={summary} onClick={() => setSummary(!summary)}>
+              <span class="sr-only">Summary of Day {n}</span>
+              {!summary && !empty && <WeatherGlance trip={trip} day={d} date={view.date} />}
+              <span aria-hidden="true">{summary ? '▾' : '▸'}</span>
+            </button>
+          )}
         </div>
-        {!empty && d.plan && <p class="dayplan">{d.plan}</p>}
-        {!empty && <WeatherBox trip={trip} day={d} date={view.date} />}
+        {view.movedFrom && <span class="moved">Plan moved here from Day {view.movedFrom}</span>}
+        {summary && (
+          <>
+            {d.base && <div class="meta">Base: {d.base}</div>}
+            {d.stay && <div class="meta">Stay: {d.stay}</div>}
+            {!empty && d.plan && <p class="dayplan">{d.plan}</p>}
+            {!empty && <WeatherBox trip={trip} day={d} date={view.date} />}
+          </>
+        )}
       </div>
       {empty && tickets.map((b) => <TicketCard key={b.id} trip={trip} b={b} />)}
 
@@ -110,7 +120,7 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
       ) : (
         <div class="grid">
           <div>
-            <DayMap trip={trip} view={view} onEdit={onEdit} tools={<button type="button" class="btn" aria-pressed={compact} onClick={toggleCompact}>{compact ? 'Show details' : 'Compact'}</button>} />
+            <DayMap trip={trip} view={view} onEdit={onEdit} tools={<button type="button" class="ghost" onClick={toggleCompact}>{compact ? 'Expand' : 'Compact'}</button>} />
             {onTheDay && <p class="tl-count">{doneCount} of {d.stops.length} done</p>}
             <ol class={`tl${compact ? ' compact' : ''}`}>
               {d.stops.map((s, k) => {
@@ -130,8 +140,8 @@ export function DayPage({ trip, view, onEdit }: { trip: Trip; view: DayView; onE
                 return (
                   <Fragment key={s.id}>
                     {ticketItems(k)}
-                    <li class={`stop${s.done ? ' done' : ''}`}>
-                      <TimeButton trip={trip} dayId={d.id} stop={s} />
+                    <li class={`stop${s.done ? ' done' : ''}${qedit === s.id ? ' editing' : ''}`}>
+                      {qedit !== s.id && <TimeButton trip={trip} dayId={d.id} stop={s} />}
                       {qedit === s.id ? (
                         <StopForm trip={trip} dayId={d.id} stop={s} onDone={() => setQedit(null)} />
                       ) : !open ? (
@@ -437,23 +447,32 @@ export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayVie
     }
   };
 
+  const mapBtn = (cls: string) => <button type="button" class={cls} aria-expanded={show} onClick={toggle}>{show ? 'Hide map' : 'Show map'}</button>;
+  const findBtn = (cls: string) => missing.length > 0 && (
+    <button type="button" class={cls} onClick={find} disabled={busy}>
+      {busy ? 'Finding…' : `Find ${missing.length} stop${missing.length === 1 ? '' : 's'} on the map`}
+    </button>
+  );
+
   if (!d.stops.length)
-    return onEdit ? <div class="daymap-bar"><button type="button" class="btn" onClick={onEdit}>✎ Edit day</button></div> : null;
+    return onEdit ? <div class="viewbtns daybtns"><button type="button" class="ghost" onClick={onEdit}>Edit day</button></div> : null;
   return (
     <div class="daymap">
-      <div class="daymap-bar">
-        {onEdit && <button type="button" class="btn" onClick={onEdit}>✎ Edit day</button>}
-        <button type="button" class="btn" aria-expanded={show} onClick={toggle}>{show ? 'Hide map' : 'Show map'}</button>
-        {tools}
-        {missing.length > 0 && (
-          <button type="button" class="btn" onClick={find} disabled={busy}>
-            {busy ? 'Finding…' : `Find ${missing.length} stop${missing.length === 1 ? '' : 's'} on the map`}
-          </button>
-        )}
-      </div>
+      {onEdit ? (
+        <>
+          <div class="viewbtns daybtns">
+            <button type="button" class="ghost" onClick={onEdit}>Edit day</button>
+            {mapBtn('ghost')}
+            {tools}
+          </div>
+          {findBtn('ghost findstops')}
+        </>
+      ) : (
+        <div class="daymap-bar">{mapBtn('btn')}{findBtn('btn')}</div>
+      )}
       {show && Object.values(counts).some((n) => n > 0) && (
-        <div class="pinmap">
-          <TripMap points={points} line label={`Map of day ${view.slot + 1}`} area={allPins} />
+        <div class={`pinmap${onEdit ? ' low' : ''}`}>
+          <TripMap height={onEdit ? 220 : 280} points={points} line label={`Map of day ${view.slot + 1}`} area={allPins} />
           <PinPicker counts={counts} hidden={hidden} onChange={choosePins} />
         </div>
       )}

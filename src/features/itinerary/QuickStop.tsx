@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Day, Leg, Place, Stop, Trip } from '../../model/schema';
 import { newId } from '../../model/util';
 import { SHOP_LIST } from '../../logic/shopping';
@@ -6,18 +6,21 @@ import { PlaceBox } from './PlaceBox';
 import { updateTrip } from '../../db/trips';
 import { addStop, blankLeg, dayEnds, endsAtHotel, hotelStop, removeStop, reorderStop, updateStop, type StopPatch } from '../../logic/stops';
 import { coordsFromText, placePin, readMapText } from '../../logic/places';
+import { geoAfterLink, nameFromShare, shareHint, tidyMapText } from '../../logic/stopLink';
 import { fmtClock, parseTime } from '../../logic/today';
-import { confirmDialog, toast } from '../../ui/dialogs';
-import { locateAndOffer, needsLookup, stopQuery } from './locate';
-import { LinkPinNote, askForPin, type LatLng } from '../../ui/pins';
+import { closeDialog, confirmDialog, toast } from '../../ui/dialogs';
+import { MapLinkField } from '../../ui/MapLinkField';
+import { guardLeaving } from '../../router';
+import { keepLinkPin, locateAndOffer, needsLookup, stopQuery, type ShareHints } from './locate';
+import type { LatLng } from '../../ui/pins';
 
 /** Save a change to one day's plan, then place any new or renamed stops on the map. */
-export async function saveDay(tripId: string, dayId: string, fn: (d: Day) => Day) {
+export async function saveDay(tripId: string, dayId: string, fn: (d: Day) => Day, hints?: ShareHints) {
   let after: Day | undefined;
   await updateTrip(tripId, (t) => {
     t.days = t.days.map((d) => (d.id === dayId ? (after = fn(d)) : d));
   });
-  if (after?.stops.some(needsLookup)) locateAndOffer(tripId, dayId);
+  if (after?.stops.some(needsLookup)) locateAndOffer(tripId, dayId, hints);
 }
 
 /** Save the journey from stop k to stop k+1. */
@@ -182,18 +185,20 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
     return last && parseTime(last.time) === null ? startPos : others.length;
   };
   const [picked, setPicked] = useState<Place | null>(null);
-  /** A pin added by hand in this form. */
-  const [pin, setPin] = useState<LatLng | null>(null);
-  const addPin = async () => {
-    const c = await askForPin(f.name.trim() || 'this stop', f.name.trim() || readMapText(f.mapQuery).name);
-    if (c) setPin(c);
-  };
+  /** A pin added by hand in this form, with the link it was added for. */
+  const [added, setAdded] = useState<{ c: LatLng; mapQuery: string } | null>(null);
+  const pin = added && !coordsFromText(f.mapQuery) && geoAfterLink({ mapQuery: added.mapQuery, geo: { ...added.c, query: '', manual: true } }, f.mapQuery) ? added.c : null;
+  const setPin = (c: LatLng | null) => setAdded(c && { c, mapQuery: f.mapQuery });
+  /** The name last filled in from a pasted share. */
+  const filled = useRef('');
   const pickPlace = (p: Place) => {
+    // A link pasted here stays when the saved place has none of its own.
+    const justPasted = f.mapQuery !== opened.mapQuery && f.mapQuery !== picked?.url && readMapText(f.mapQuery).url ? f.mapQuery : '';
     setPicked(p);
     // A pin added by hand was for the place before.
     setPin(null);
     // A stop already in the plan keeps its own notes.
-    setF((old) => ({ ...old, name: p.name, mapQuery: p.url, notes: stop ? old.notes : old.notes || (p.list === SHOP_LIST ? '' : p.note) }));
+    setF((old) => ({ ...old, name: p.name, mapQuery: p.url || justPasted, notes: stop ? old.notes : old.notes || (p.list === SHOP_LIST ? '' : p.note) }));
   };
   const typeName = (name: string) => {
     // Back to the stop's own name after a pick: it gets its own link and pin back too.
@@ -205,29 +210,46 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
   };
   // A saved place brings its pin along, as long as its name wasn't changed to something else.
   const pickedPin = picked && f.name.trim() === picked.name ? placePin(picked) : null;
-  const bind = (k: keyof typeof f) => ({
-    id: `qs-${k}-${id}`,
-    value: f[k],
-    onInput: (e: Event) => {
-      const v = (e.currentTarget as HTMLInputElement).value;
-      setF((old) => ({ ...old, [k]: v }));
-    },
-  });
+  /** The link and pin that belong together: the picked place's, or the stop's own. */
+  const base = picked ? { mapQuery: picked.url, geo: pickedPin } : { mapQuery: opened.mapQuery, geo: stop?.geo ?? null };
+  const geo = geoAfterLink(base, f.mapQuery);
+  /** What the link box is saved as. Left exactly as it was if it wasn't touched. */
+  const mapQuery = f.mapQuery === opened.mapQuery ? opened.mapQuery : tidyMapText(f.mapQuery);
+  const onMap = !!geo && !needsLookup(keepLinkPin({ id, time: '', notes: '', name: f.name, mapQuery, geo }, picked ? null : stop));
+  const changeLink = (v: string) => {
+    const name = nameFromShare(f.name, filled.current, v);
+    if (name) filled.current = name;
+    setF((old) => ({ ...old, mapQuery: v, name: name || old.name }));
+  };
+
+  // Leaving with Back or a link asks first when something was typed.
+  const busy = useRef(false);
+  const dirty = useRef(false);
+  dirty.current = !!pin || !!picked || pos !== startPos || (Object.keys(f) as (keyof typeof f)[]).some((k) => f[k] !== opened[k]);
+  useLayoutEffect(() => guardLeaving(() => {
+    const leave = () => { closeDialog(); return true; };
+    if (busy.current || !dirty.current) return leave();
+    return confirmDialog('Leave without saving?', <p>Your changes to this stop haven’t been saved.</p>, 'Leave without saving', true).then((ok) => ok && leave());
+  }), []);
 
   const save = async (e: Event) => {
     e.preventDefault();
     if (!f.name.trim()) return setErr('Give the stop a name.');
+    if (busy.current) return;
     const sid = stop?.id ?? newId('s');
     const moved = pos !== startPos;
-    const patch: StopPatch = Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== opened[k as keyof typeof f]));
+    const patch: StopPatch = Object.fromEntries(Object.entries({ ...f, mapQuery }).filter(([k, v]) => v !== opened[k as keyof typeof f]));
     // A picked place replaces the old pin; one without a pin is looked up by name.
-    if (picked) patch.geo = pickedPin;
+    if (picked || geo !== base.geo) patch.geo = geo;
     if (stop && !moved && !pin && !Object.keys(patch).length) return onDone();
+    busy.current = true;
     let before: Day | null = null;
     let withHotels = false;
     await saveDay(trip.id, dayId, (d) => {
       before = structuredClone(d);
-      let n = stop ? updateStop(d, sid, patch) : addStop(d, { id: sid, ...f, geo: pickedPin });
+      const was = d.stops.find((s) => s.id === sid);
+      let n = stop ? updateStop(d, sid, patch) : addStop(d, { id: sid, ...f, mapQuery, geo });
+      if (stop && !picked) n = { ...n, stops: n.stops.map((s) => (s.id === sid ? keepLinkPin(s, was) : s)) };
       // A pin added by hand here wins over a lookup by name.
       if (pin) n = { ...n, stops: n.stops.map((s) => (s.id === sid ? { ...s, geo: { ...pin, query: stopQuery(s), manual: true } } : s)) };
       if (stop ? moved : pos !== others.length) n = reorderStop(n, sid, pos);
@@ -242,7 +264,7 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
         withHotels = !!(e.start || e.end);
       }
       return n;
-    });
+    }, { [sid]: shareHint(f.mapQuery) }).finally(() => { busy.current = false; });
     if (withHotels) {
       toast('Stop added, with your hotel as the start and end of the day');
       return onDone();
@@ -276,6 +298,17 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
   return (
     <form class="qstop" onSubmit={save} noValidate aria-label={stop ? `Edit ${stop.name}` : 'Add a stop'}>
       <PlaceBox trip={trip} areaIds={day?.areaIds ?? []} id={`qs-name-${id}`} value={f.name} own={stop ? opened.name : undefined} autoFocus onType={typeName} onPick={pickPlace} />
+      <MapLinkField
+        id={`qs-mapQuery-${id}`}
+        value={f.mapQuery}
+        name={f.name}
+        pin={pin}
+        pinned={onMap}
+        hint="Optional. The name is filled in from it when the share includes it."
+        onInput={changeLink}
+        onPin={setPin}
+      />
+      <div class={`timerow${f.time.trim().length > 5 ? ' long' : ''}`}>
       <div class="field">
         <label for={`qs-time-${id}`}>Time</label>
         <TimeField
@@ -287,24 +320,9 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
           }}
         />
       </div>
-      <div class="field">
-        <label for={`qs-mapQuery-${id}`}>Google Maps search or link (optional)</label>
-        <input type="text" placeholder="Leave empty to search for the place name" {...bind('mapQuery')} />
-        {coordsFromText(f.mapQuery) ? (
-          <p class="hint">📍 Location read from the link.</p>
-        ) : pin ? (
-          <p class="hint">📍 Pin added by you. <button type="button" class="link" onClick={() => setPin(null)}>Remove</button></p>
-        ) : (
-          <LinkPinNote text={f.mapQuery} pinned={picked ? !!pickedPin : !!stop?.geo?.manual} onAdd={addPin} />
-        )}
-      </div>
-      <div class="field">
-        <label for={`qs-notes-${id}`}>Notes</label>
-        <textarea rows={2} {...bind('notes')} />
-      </div>
       {others.length > 0 && (
         <div class="field">
-          <label for={`qs-pos-${id}`}>Position in the day</label>
+          <label for={`qs-pos-${id}`}>Position</label>
           <select id={`qs-pos-${id}`} value={pos} onChange={(e) => { setPos(Number(e.currentTarget.value)); setPosTouched(true); }}>
             {others.map((s, k) => (
               <option key={s.id} value={k}>{k === 0 ? 'First' : `${k + 1}`} — before {s.time ? `${s.time} ` : ''}{s.name}</option>
@@ -313,13 +331,17 @@ export function StopForm({ trip, dayId, stop, after, onDone }: { trip: Trip; day
           </select>
         </div>
       )}
+      </div>
+      <div class="field">
+        <label for={`qs-notes-${id}`}>Notes</label>
+        <textarea id={`qs-notes-${id}`} rows={2} value={f.notes} onInput={(e) => { const notes = e.currentTarget.value; setF((old) => ({ ...old, notes })); }} />
+      </div>
       <p class="err" role="alert">{err}</p>
-      <div class="btnrow">
+      <div class="viewbtns formbtns">
         <button class="primary" type="submit">{stop ? 'Save' : 'Add stop'}</button>
         <button class="ghost" type="button" onClick={onDone}>Cancel</button>
-        {stop && <button class="danger" type="button" style="margin-left:auto" onClick={remove}>Remove</button>}
+        {stop && <button class="danger" type="button" onClick={remove}>Remove</button>}
       </div>
-      <p class="hint">To change how you get between stops, use Edit day.</p>
     </form>
   );
 }

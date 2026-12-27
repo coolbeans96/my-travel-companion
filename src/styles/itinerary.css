@@ -207,3 +207,30 @@ th { font-size: 14px; color: var(--mute); font-weight: 700; }
 .fold.ovdays { border: 0; padding: 0; background: none; }
 .fold.ovdays > summary h3 { font-size: 19px; }
 .fold.ovconfirm { margin-top: 18px; }
+/* A day's summary card: the title row folds it. */
+.dh-card .dayhead { position: relative; display: block; min-height: 32px; }
+.dh-card h2 { font-size: 20px; line-height: 1.25; }
+.dh-card h2 .dn { line-height: 1.6; }
+.dh-card h2 .dn, .dh-card h2:not(:has(.dn)) { padding-right: 125px; }
+.dh-fold { position: absolute; inset: -8px; display: flex; justify-content: flex-end; align-items: flex-start; gap: 8px; padding: 8px; border: 0; border-radius: 12px; background: none; color: light-dark(#4b5a6b, #a9b9ca); font-size: 15px; line-height: 1.5; }
+.dh-card .dayhead + .meta { margin-top: 8px; }
+/* One row of equal buttons, as in Places and Bookings. */
+.daybtns { gap: 8px; margin: 0 0 10px; }
+.daybtns button, .formbtns button { padding-left: 4px; padding-right: 4px; font-size: 15px; }
+.findstops { display: block; width: 100%; margin: 0 0 10px; }
+.formbtns { gap: 8px; margin: 0; }
+/* The form for a stop takes the row's full width. */
+.stop.editing { display: block; }
+.timerow { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 10px; }
+.timerow.long { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.timerow > :only-child { grid-column: 1 / -1; }
+/* Edit day: moving a stop, on one grid. */
+.ed-move { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 10px; }
+.ed-move > .iconbtn, .ed-move > .moveto { width: 100%; min-height: 44px; }
+@media (max-width: 520px) {
+  .editor fieldset.ed-stops { border: 0; padding: 0; }
+  .editor .ed-stops legend { padding: 0; margin-bottom: 8px; }
+  .ed-stop .grid3:not(.long) { grid-template-columns: 104px minmax(0, 1fr); }
+  /* The saved list needs the whole width, not just the name's. */
+  .ed-stop .grid3:not(.long) .pb-list, .ed-stop .grid3:not(.long) .qs-matches { margin-left: -114px; }
+}

@@ -54,7 +54,7 @@ test.afterEach(() => errs.check());
 test('editing a stop: pick a saved place from the list', async ({ page }) => {
   // The old stop has a link with a map position and is ticked off.
   await edit(page, 'Chiado');
-  await form(page).getByLabel(/Google Maps search/).fill('https://www.google.com/maps/place/X/@38.5,-9.5,17z');
+  await form(page).getByLabel(/Google Maps share or link/).fill('https://www.google.com/maps/place/X/@38.5,-9.5,17z');
   await save(page);
   await saved(page, CHIADO);
   await page.reload();
@@ -71,7 +71,7 @@ test('editing a stop: pick a saved place from the list', async ({ page }) => {
   await expect(list.getByRole('region', { name: 'Food and drink' }).getByRole('button').first()).toContainText(/Manteigaria.*★/);
   await list.getByRole('button', { name: /Time Out Market/ }).click();
   await expect(place(page)).toHaveValue('Time Out Market Lisboa');
-  await expect(form(page).getByLabel(/Google Maps search/)).toHaveValue('');
+  await expect(form(page).getByLabel(/Google Maps share or link/)).toHaveValue('');
   await noSideScroll(page);
   await save(page);
 
@@ -121,7 +121,7 @@ test('editing a stop: a name that isn’t saved keeps the link and pin, as befor
 test('editing a stop: saving without changes changes nothing', async ({ page }) => {
   // Pinned from a link in Edit day: saving again used to rewrite its pin.
   await page.getByRole('button', { name: 'Edit day' }).first().click();
-  await page.locator('.ed-stop').nth(CHIADO).getByLabel(/Google Maps search/).fill('https://www.google.com/maps/place/Some+Square/@38.5,-9.5,17z');
+  await page.locator('.ed-stop').nth(CHIADO).getByLabel(/Google Maps share or link/).fill('https://www.google.com/maps/place/Some+Square/@38.5,-9.5,17z');
   await page.getByRole('button', { name: 'Save day' }).click();
   await expect(page.locator('form.editor')).toHaveCount(0);
   const before = await saved(page);
@@ -143,7 +143,7 @@ test('editing a stop: after a pick, its own place can be put back', async ({ pag
 
 test('Edit day: changing a stop to a saved place replaces the old link and pin', async ({ page }) => {
   await edit(page, 'Chiado');
-  await form(page).getByLabel(/Google Maps search/).fill('https://www.google.com/maps/place/X/@38.5,-9.5,17z');
+  await form(page).getByLabel(/Google Maps share or link/).fill('https://www.google.com/maps/place/X/@38.5,-9.5,17z');
   await save(page);
   const before = await dayOne(page);
   await page.getByRole('button', { name: 'Edit day' }).first().click();
@@ -164,7 +164,7 @@ test('Edit day: typing past a saved place’s name, or back to the old one, keep
   await page.getByRole('button', { name: 'Edit day' }).first().click();
   const card = page.locator('.ed-stop').nth(CHIADO);
   const name = card.getByLabel('Place');
-  const link = card.getByLabel(/Google Maps search/);
+  const link = card.getByLabel(/Google Maps share or link/);
   await name.fill('');
   await name.pressSequentially('MAAT museum');
   await expect(link).toHaveValue('');

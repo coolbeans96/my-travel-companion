@@ -12,10 +12,20 @@ import { go } from '../../router';
 
 const ext = { target: '_blank', rel: 'noopener' } as const;
 
-/** A day's heading: "Day 2" small, its title big below. Read out as "Day 2: title". */
-export function DayTitle({ id, label, title }: { id?: string; label: string; title: string }) {
-  if (!title) return <h2 id={id}>{label}</h2>;
-  return <h2 id={id} aria-label={`${label}: ${title}`}><span class="dn">{label}</span>{title}</h2>;
+/** A day's heading: "Day 2" small, its title big below. Read out as "Day 2: title". `note` is shown after the day. */
+export function DayTitle({ id, label, title, note = '' }: { id?: string; label: string; title: string; note?: string }) {
+  if (!title) return <h2 id={id}>{label}{note}</h2>;
+  return <h2 id={id} aria-label={`${label}: ${title}`}><span class="dn">{label}{note}</span>{title}</h2>;
+}
+
+/** The day's weather in a few characters, for the folded summary card. */
+export function WeatherGlance({ trip, day, date }: { trip: Trip; day: Day; date: string }) {
+  const ahead = daysBetween(localToday(), date);
+  const { data } = useForecast(ahead >= 0 && ahead < FORECAST_DAYS ? dayCentre(trip, day) : undefined);
+  const d = data?.days.find((x) => x.date === date);
+  if (!d) return null;
+  const w = weatherLabel(d.code);
+  return <span class="glance"><span role="img" aria-label={w.text}>{w.icon}</span> {Math.round(d.max)}° / {Math.round(d.min)}°</span>;
 }
 
 /**

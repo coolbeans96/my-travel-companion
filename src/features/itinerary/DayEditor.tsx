@@ -5,23 +5,15 @@ import { updateTrip } from '../../db/trips';
 import { mergeDay } from '../../logic/formMerge';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { coordsFromText, placePin } from '../../logic/places';
-import { locateAndOffer, needsLookup, pinFromText, stopQuery } from './locate';
-import { LinkPinNote, askForPin, linkWithoutPin } from '../../ui/pins';
+import { geoAfterLink, nameFromShare, shareHint, tidyMapText } from '../../logic/stopLink';
+import { keepLinkPin, locateAndOffer, needsLookup, pinFromText, stopQuery, type ShareHints } from './locate';
+import { askForPin } from '../../ui/pins';
+import { MapLinkField } from '../../ui/MapLinkField';
 import { blankLeg, dayEnds, endsAtHotel, hotelStop, sortOrderByTime } from '../../logic/stops';
 import { LegPicker, LegSummary } from './LegPicker';
 import { KINDS, kindFromText, legKind } from '../../logic/transport';
 import { TimeField } from './QuickStop';
 import { PlaceBox } from './PlaceBox';
-
-function StopPinNote({ stop, onAdd }: { stop: Stop; onAdd: () => void }) {
-  if (coordsFromText(stop.mapQuery)) return <p class="hint">📍 Location read from the link.</p>;
-  if (stop.geo?.manual) return <p class="hint">📍 Pinned by you.</p>;
-  if (linkWithoutPin(stop.mapQuery)) return <LinkPinNote text={stop.mapQuery} onAdd={onAdd} />;
-  const add = <button type="button" class="link" onClick={onAdd}>Add the pin yourself</button>;
-  if (!stop.geo) return <p class="hint">It’s looked up by name when you save. To pin it exactly, {add}.</p>;
-  if (needsLookup(stop)) return <p class="hint">Name changed: it’ll be looked up again when you save.</p>;
-  return <p class="hint">📍 On the map (found by name). Wrong spot? {add}.</p>;
-}
 
 const blankStop = (): Stop => ({ id: newId('s'), time: '', name: '', mapQuery: '', notes: '', geo: null });
 
@@ -99,7 +91,35 @@ export function DayEditor({ trip, day, slot, date, onDone, onDirty }: { trip: Tr
   const [legOpen, setLegOpen] = useState<string | null>(null);
   const legHasInfo = (r: Row) => !!(r.leg.mode || r.leg.duration || r.howText || r.leg.travelMode || r.leg.choice || r.leg.shortlist?.length);
   /** By stop: the link and pin a saved place gave it, and the ones it had before. */
-  const [picks] = useState(() => new Map<string, { own: Where; set: Where }>());
+  const [picks] = useState(() => new Map<string, { own: Where; ownBase: Where; set: Where }>());
+  /** By stop: the link and pin that belong together, to tell a different link from the same one. */
+  const [bases] = useState(() => new Map<string, Where>(day.stops.map((s) => [s.id, { mapQuery: s.mapQuery, geo: s.geo }])));
+  /** A row added here (or tonight's hotel) starts from what it came with. */
+  const baseOf = (s: Stop): Where => {
+    if (!bases.has(s.id)) bases.set(s.id, { mapQuery: s.mapQuery, geo: s.geo });
+    return bases.get(s.id)!;
+  };
+  /** By stop: the name last filled in from a pasted share. */
+  const [filled] = useState(() => new Map<string, string>());
+  /** Set a stop's pin (or take it off), with the link it has now. */
+  const setGeo = (i: number, geo: GeoPin | null) => {
+    bases.set(rows[i].stop.id, { mapQuery: rows[i].stop.mapQuery, geo });
+    setStop(i, { geo });
+  };
+  /** A pasted share fills in the name, unless it was typed by hand; another link drops the old place's pin. */
+  const changeLink = (i: number, mapQuery: string) => {
+    const s = rows[i].stop;
+    const name = nameFromShare(s.name, filled.get(s.id) ?? '', mapQuery);
+    if (name) filled.set(s.id, name);
+    setStop(i, { mapQuery, name: name || s.name, geo: geoAfterLink(baseOf(s), mapQuery) });
+  };
+  const addPin = async (i: number) => {
+    const s = rows[i].stop;
+    const name = s.name.trim() || 'this stop';
+    const c = await askForPin(name, pinSearch(name));
+    if (c) setGeo(i, { ...c, query: stopQuery(s), manual: true });
+  };
+  const pinSearch = (name: string) => (f.base && !name.toLowerCase().includes(f.base.toLowerCase()) ? `${name}, ${f.base}` : name);
   /**
    * Typing a stop's name; picking a saved place brings its map link and pin
    * along, in place of the old ones. Typing on ("MAAT museum" → "MAAT museum
@@ -110,15 +130,20 @@ export function DayEditor({ trip, day, slot, date, onDone, onDirty }: { trip: Tr
     const p = chosen ?? trip.places.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
     if (p && !chosen && p.name === s.name) return setStop(i, { name });
     const pick = picks.get(s.id);
-    const own: Where = pick && s.mapQuery === pick.set.mapQuery && s.geo === pick.set.geo ? pick.own : { mapQuery: s.mapQuery, geo: s.geo };
+    const undo = pick && s.mapQuery === pick.set.mapQuery && s.geo === pick.set.geo ? pick : null;
+    const own: Where = undo ? undo.own : { mapQuery: s.mapQuery, geo: s.geo };
+    const ownBase = undo ? undo.ownBase : baseOf(s);
     const old = opened.stops.find((x) => x.id === s.id);
     if (!p || (!chosen && p.name === old?.name)) {
       picks.delete(s.id);
+      // Only undoing a pick changes what belongs together; plain typing doesn't.
+      if (undo) bases.set(s.id, ownBase);
       return setStop(i, { name, ...own });
     }
     // A new stop keeps a link or pin you already gave it.
     const set: Where = old ? { mapQuery: p.url, geo: placePin(p) } : { mapQuery: own.mapQuery || p.url, geo: own.geo ?? placePin(p) };
-    picks.set(s.id, { own, set });
+    picks.set(s.id, { own, ownBase, set });
+    bases.set(s.id, set);
     setStop(i, { name: p.name, ...set });
   };
   // A day starts at last night's hotel and ends at tonight's, so the first
@@ -156,7 +181,7 @@ export function DayEditor({ trip, day, slot, date, onDone, onDirty }: { trip: Tr
   const save = async (e: Event) => {
     e.preventDefault();
     const stops = rows.filter((r) => r.stop.name.trim());
-    if (rows.some((r) => !r.stop.name.trim() && (r.stop.time || r.stop.notes))) {
+    if (rows.some((r) => !r.stop.name.trim() && (r.stop.time || r.stop.notes || r.stop.mapQuery.trim() || r.stop.geo))) {
       return setErr('Every stop needs a place name. Remove empty stops or give them a name.');
     }
     const badLink = links.find((l) => (l.url.trim() || l.label.trim()) && !safeUrl(l.url));
@@ -171,13 +196,15 @@ export function DayEditor({ trip, day, slot, date, onDone, onDirty }: { trip: Tr
       local: f.local.trim(),
       areaIds,
       stops: stops.map((r) => {
-        const s = { ...r.stop, name: r.stop.name.trim(), mapQuery: r.stop.mapQuery.trim() };
+        const old = opened.stops.find((x) => x.id === r.stop.id);
+        const was = old?.mapQuery;
+        const s = { ...r.stop, name: r.stop.name.trim(), mapQuery: r.stop.mapQuery === was ? was : tidyMapText(r.stop.mapQuery) };
         // A pasted link with a location pins the stop.
         const linked = pinFromText(s);
         if (linked) return { ...s, geo: linked };
         // The link that pinned it was removed: look it up by name instead.
-        const old = opened.stops.find((x) => x.id === s.id);
-        return { ...s, geo: old && s.geo === old.geo && coordsFromText(old.mapQuery) ? null : s.geo };
+        if (old && s.geo === old.geo && coordsFromText(old.mapQuery)) return { ...s, geo: null };
+        return keepLinkPin(s, old);
       }),
       legs: stops.slice(0, -1).map((r) => ({ ...r.leg, how: r.howText.split('\n').map((x) => x.trim()).filter(Boolean) })),
       tips: f.tips.split('\n').map((x) => x.trim()).filter(Boolean),
@@ -196,7 +223,8 @@ export function DayEditor({ trip, day, slot, date, onDone, onDirty }: { trip: Tr
     toast('Day saved');
     onDone();
     // Put new or renamed stops on the map in the background.
-    if (next.stops.some(needsLookup)) locateAndOffer(trip.id, opened.id);
+    const hints: ShareHints = Object.fromEntries(stops.map((r) => [r.stop.id, shareHint(r.stop.mapQuery)]));
+    if (next.stops.some(needsLookup)) locateAndOffer(trip.id, opened.id, hints);
   };
 
   const cancel = async () => {
@@ -250,7 +278,7 @@ export function DayEditor({ trip, day, slot, date, onDone, onDirty }: { trip: Tr
         </div>
       </details>
 
-      <fieldset>
+      <fieldset class="ed-stops">
         <legend>Stops</legend>
         {canSort && (
           <p class="hint">
@@ -263,8 +291,7 @@ export function DayEditor({ trip, day, slot, date, onDone, onDirty }: { trip: Tr
             <div class="ed-stop">
               {/* Stays at the top of the screen while you scroll through this stop. */}
               <h3 class="ed-title">{i + 1}. {r.stop.name.trim() || 'New stop'}</h3>
-              <div class="head">
-                <div class="btnrow">
+                <div class="ed-move">
                   {rows.length > 2 && (
                     <select class="moveto" aria-label={`Move stop ${i + 1} to position`} value={i} onChange={(e) => moveTo(i, Number(e.currentTarget.value))}>
                       {rows.map((_, k) => (
@@ -278,28 +305,22 @@ export function DayEditor({ trip, day, slot, date, onDone, onDirty }: { trip: Tr
                   <button type="button" class="iconbtn" aria-label={`Move stop ${i + 1} down`} disabled={i === rows.length - 1} onClick={() => move(i, 1)}>↓</button>
                   <button type="button" class="iconbtn" aria-label={`Remove stop ${i + 1}`} onClick={() => reorder(rows.filter((_, k) => k !== i))}>×</button>
                 </div>
-              </div>
-              <div class="grid3">
+              <div class={`grid3${r.stop.time.trim().length > 5 ? ' long' : ''}`}>
                 <div class="field"><label for={`st-t-${i}`}>Time</label><TimeField id={`st-t-${i}`} value={r.stop.time} onChange={(v) => setStop(i, { time: v })} /></div>
                 <PlaceBox trip={trip} areaIds={areaIds} id={`st-n-${i}`} value={r.stop.name} own={opened.stops.find((x) => x.id === r.stop.id)?.name} onType={(v) => typeName(i, v)} onPick={(p) => typeName(i, p.name, p)} />
               </div>
-              <div class="field">
-                <label for={`st-q-${i}`}>Google Maps search or link (optional)</label>
-                <input id={`st-q-${i}`} type="text" placeholder="Leave empty to search for the place name" value={r.stop.mapQuery} onInput={(e) => setStop(i, { mapQuery: e.currentTarget.value })} aria-describedby={`st-g-${i}`} />
-                <div id={`st-g-${i}`}>
-                  <StopPinNote
-                    stop={r.stop}
-                    onAdd={async () => {
-                      const name = r.stop.name.trim() || 'this stop';
-                      const c = await askForPin(name, f.base && !name.toLowerCase().includes(f.base.toLowerCase()) ? `${name}, ${f.base}` : name);
-                      if (c) setStop(i, { geo: { ...c, query: stopQuery(r.stop), manual: true } });
-                    }}
-                  />
-                  {r.stop.geo && (
-                    <button type="button" class="link" onClick={() => setStop(i, { geo: null })}>Remove the pin and look it up again</button>
-                  )}
-                </div>
-              </div>
+              <MapLinkField
+                id={`st-q-${i}`}
+                value={r.stop.mapQuery}
+                name={r.stop.name}
+                search={r.stop.name.trim() && pinSearch(r.stop.name.trim())}
+                pin={null}
+                pinned={!!r.stop.geo && !needsLookup(keepLinkPin(r.stop, opened.stops.find((x) => x.id === r.stop.id)))}
+                hint={<>Optional. Without a link it’s looked up by name when you save. <button type="button" class="link" onClick={() => addPin(i)}>Add the pin yourself</button></>}
+                onInput={(v) => changeLink(i, v)}
+                onPin={(c) => setGeo(i, c && { ...c, query: stopQuery(r.stop), manual: true })}
+                onForget={() => setGeo(i, null)}
+              />
               <div class="field"><label for={`st-x-${i}`}>Notes</label><textarea id={`st-x-${i}`} rows={2} value={r.stop.notes} onInput={(e) => setStop(i, { notes: e.currentTarget.value })} /></div>
             </div>
             {i < rows.length - 1 && (!!(r.stop.name.trim() && rows[i + 1].stop.name.trim()) || legHasInfo(r)) && (
@@ -310,10 +331,10 @@ export function DayEditor({ trip, day, slot, date, onDone, onDirty }: { trip: Tr
                     <LegPicker from={r.stop} to={rows[i + 1].stop} leg={r.leg} onChange={(leg) => setLeg(i, leg)} onClose={() => setLegOpen(null)} />
                   ) : (
                     <button type="button" class="lp-open" onClick={() => setLegOpen(r.stop.id)} aria-label={`Ways to get to ${rows[i + 1].stop.name}`}>
-                      {r.leg.choice ? (
+                      {r.leg.choice || r.leg.mode || r.leg.duration ? (
                         <>
-                          <span aria-hidden="true">{KINDS[legKind(r.leg) || r.leg.choice].icon}</span>
-                          <b>{r.leg.mode || KINDS[r.leg.choice].label}</b>
+                          {legKind(r.leg) && <span aria-hidden="true">{KINDS[legKind(r.leg) || 'walk'].icon}</span>}
+                          {(r.leg.mode || r.leg.choice) && <b>{r.leg.mode || KINDS[r.leg.choice || 'walk'].label}</b>}
                           {r.leg.duration && <span>{r.leg.duration}</span>}
                           <span class="lp-label">· Change</span>
                         </>
@@ -324,7 +345,7 @@ export function DayEditor({ trip, day, slot, date, onDone, onDirty }: { trip: Tr
                     </button>
                   )
                 )}
-                <details open={!!(r.howText || ((r.leg.mode || r.leg.duration) && !r.leg.choice))}>
+                <details>
                 <summary>Type the details yourself</summary>
                 <div class="row2">
                   <div class="field"><label for={`lg-m-${i}`}>How</label><input id={`lg-m-${i}`} type="text" placeholder="Walk, Train, Bus…" value={r.leg.mode} onInput={(e) => { const v = e.currentTarget.value; const k = kindFromText(v); setLeg(i, k ? { mode: v, choice: k } : { mode: v }); }} /></div>
