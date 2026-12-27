@@ -116,6 +116,34 @@ for (const width of [320, 384]) {
   });
 }
 
+test('the overview and a day have the same card in the same place', async ({ page }) => {
+  const card = () => page.locator('.dh-card').evaluate((el) => {
+    const r = el.getBoundingClientRect(), s = getComputedStyle(el), h = el.querySelector('h2')!, q = h.getBoundingClientRect();
+    return [r.left, r.top + scrollY, r.width, q.left, q.top + scrollY].map(Math.round).join() + s.backgroundColor + s.borderRadius + getComputedStyle(h).fontSize + getComputedStyle(h.querySelector('.dn')!).color;
+  });
+  await expect(page.getByRole('button', { name: /^Day 2,/ })).toHaveAttribute('aria-pressed', 'true');
+  const day = await card();
+  await page.getByRole('button', { name: 'Trip overview' }).click();
+  await expect(page.getByRole('heading', { name: 'Overview: 5 days, 2 places' })).toBeVisible();
+  await expect(page.locator('.dh-card')).toContainText('3 nights Lisbon, 1 night Porto');
+  expect(await card()).toBe(day);
+  // It folds and opens as a day's does, and is open again on the next visit.
+  const fold = page.getByRole('button', { name: 'Summary of the trip' });
+  const nights = page.locator('.dh-card').getByText('3 nights Lisbon, 1 night Porto');
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(nights).toHaveCount(0);
+  await expect(page.locator('.wxdays')).toHaveCount(0);
+  expect((await page.locator('.dh-card').boundingBox())!.height).toBeLessThan(90);
+  await fold.click();
+  await expect(nights).toBeVisible();
+  await fold.click();
+  await page.getByRole('button', { name: /^Day 2,/ }).click();
+  await page.getByRole('button', { name: 'Trip overview' }).click();
+  await expect(nights).toBeVisible();
+  await noSideScroll(page);
+});
+
 test('the map’s filter list stays on the lower map', async ({ page }) => {
   await page.getByRole('button', { name: 'Filter' }).click();
   const [list, map] = [(await page.locator('.pinopts').boundingBox())!, (await page.locator('.pinmap').boundingBox())!];

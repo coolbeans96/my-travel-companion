@@ -14,7 +14,7 @@ for (const width of [320, 412])
     for (const [tab, title, button] of TABS) {
       await page.goto('./#/trip/demo-lisbon-porto/' + tab);
       if (tab.startsWith('itinerary')) await page.locator('.days .ov').click();
-      const head = page.locator('main .dayhero');
+      const head = page.locator('main .dayhero', { has: page.locator('.hd-row') });
       await expect(head.getByRole('heading', { level: 2 })).toHaveText(title);
       // Plan has its days on this line instead.
       if (title !== 'Plan') await expect(head.locator('.hd-name .meta')).toHaveText(/\w/);

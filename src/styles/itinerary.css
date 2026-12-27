@@ -236,7 +236,6 @@ th { font-size: 14px; color: var(--mute); font-weight: 700; }
 .plan-head .days button.ov { min-width: 0; }
 .plan-head .days button { min-height: 50px; border-color: var(--edge); border-radius: 10px; background: var(--raise); }
 .plan-head .days button[aria-pressed='true'] { background: var(--action); border-color: var(--action); }
-.ov-nights { margin: 0 4px 10px; color: var(--mute); }
 /* The day's own card is plainer than the header above it. */
 .dayhero.dh-card { background: light-dark(#f4f7fa, #121b25); border-color: var(--line); }
 .dh-card .dayhead { position: relative; display: block; min-height: 32px; }
@@ -245,6 +244,12 @@ th { font-size: 14px; color: var(--mute); font-weight: 700; }
 .dh-card h2 .dn, .dh-card h2:not(:has(.dn)) { padding-right: 125px; }
 .dh-fold { position: absolute; inset: -8px -4px; display: flex; justify-content: flex-end; align-items: flex-start; gap: 8px; padding: 8px; border: 0; border-radius: 12px; background: none; color: light-dark(#4b5a6b, #a9b9ca); font-size: 15px; line-height: 1.5; }
 .dh-card .dayhead + .meta { margin-top: 8px; }
+/* The overview's weather sits under a line, as a day's does. */
+.ov-card .tripwx, .ov-card .wxsoon { margin: 12px 4px 0; padding-top: 12px; border-top: 1px solid var(--edge); }
+.ov-card .wxdays { margin: 0 -4px; padding: 2px 4px; }
+.ov-card .wxdays button { border-color: var(--edge); border-radius: 10px; background: light-dark(#ffffff, #1a2633); }
+.ov-card .wxdays button.on { border-color: var(--red); }
+.ov-card .wxdetail { margin-top: 10px; }
 /* One row of equal buttons, as in Places and Bookings. */
 .daybtns { gap: 8px; margin: 0 0 10px; }
 .daybtns button, .formbtns button { padding-left: 4px; padding-right: 4px; font-size: 15px; }

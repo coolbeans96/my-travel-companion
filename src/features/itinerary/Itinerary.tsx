@@ -30,7 +30,8 @@ export function Itinerary({ trip, sub }: { trip: Trip; sub: string }) {
     // Back: move only the row, so the page stays where you were on it.
     if (history.state?.seen) row.scrollLeft = btn.offsetLeft - (row.clientWidth - btn.offsetWidth) / 2;
     else btn.scrollIntoView({ block: 'nearest', inline: 'center' });
-    if (sel === 0) row.scrollLeft = 0;
+    // Keep "Plan" in view when the choice fits beside it.
+    if (sel === 0 || btn.offsetLeft + btn.offsetWidth <= row.clientWidth - 28) row.scrollLeft = 0;
   }, [sel]);
 
   const pick = (k: number) => go(tripHref(trip.id, 'itinerary', k === 0 ? 'overview' : String(k)));

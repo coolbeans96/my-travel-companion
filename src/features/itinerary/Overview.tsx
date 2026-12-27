@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { BookingStatus, ChecklistItem, ConfirmStatus, LinkItem, ToConfirmItem, Trip } from '../../model/schema';
-import { fmtDate, newId } from '../../model/util';
+import { fmtDate, localToday, newId } from '../../model/util';
 import { parseSources } from '../../logic/textCopy';
 import { toast } from '../../ui/dialogs';
 import { updateTrip } from '../../db/trips';
@@ -8,7 +8,7 @@ import { nightsSummary, todayIndex } from '../../logic/itinerary';
 import type { DayView } from '../../logic/dayswap';
 import { tripHref } from '../../router';
 import { OverviewMap } from './OverviewMap';
-import { TripWeather } from '../today/Extras';
+import { DayTitle, TripWeather } from '../today/Extras';
 import { TicketLine } from './TicketTimes';
 import { Fold } from '../../ui/Fold';
 import { travelBookings } from '../../logic/bookings';
@@ -16,10 +16,27 @@ import { travelBookings } from '../../logic/bookings';
 export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
   const ti = todayIndex(trip);
   const nights = nightsSummary(trip);
+  // Open whenever the overview is opened, as on a day.
+  const [summary, setSummary] = useState(true);
+  const places = new Set(trip.days.map((d) => d.base).filter(Boolean)).size;
+  const length = `${trip.days.length} day${trip.days.length === 1 ? '' : 's'}`;
+  const short = (date: string) => fmtDate(date, { day: 'numeric', month: 'short' });
   return (
     <>
-      {nights && <p class="ov-nights">{trip.days.length} day{trip.days.length === 1 ? '' : 's'}: {nights}</p>}
-      <TripWeather trip={trip} views={views} />
+      {/* The same card as a day's: label, title, details, weather. A tap on the title folds it. */}
+      <div class="dayhero dh-card ov-card">
+        <div class="dayhead">
+          <DayTitle label="Overview" note={` · ${short(trip.startDate)} – ${short(trip.endDate)}`} title={places > 1 ? `${length}, ${places} places` : length} />
+          {(nights || trip.endDate >= localToday()) && (
+            <button type="button" class="dh-fold" aria-expanded={summary} onClick={() => setSummary(!summary)}>
+              <span class="sr-only">Summary of the trip</span>
+              <span aria-hidden="true">{summary ? '▾' : '▸'}</span>
+            </button>
+          )}
+        </div>
+        {summary && nights && <div class="meta">{nights}</div>}
+        {summary && <TripWeather trip={trip} views={views} />}
+      </div>
       <OverviewMap trip={trip} views={views} />
       <div class="ovgrid">
         <Fold name="ov-days" class="ovdays" title={`Days (${views.length})`}>
