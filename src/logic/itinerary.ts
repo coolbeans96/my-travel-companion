@@ -1,4 +1,5 @@
-import type { Day, Place, PlaceCategory, Stop, Trip } from '../model/schema';
+import type { Day, Place, Stop, Trip } from '../model/schema';
+import { kindOf, type PlaceKind } from './placeKinds';
 import { localToday } from '../model/util';
 
 export const mapUrl = (q: string) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
@@ -35,17 +36,10 @@ export function nightsSummary(trip: Trip): string {
   return out.map(([b, n]) => `${n} night${n === 1 ? '' : 's'} ${b}`).join(', ');
 }
 
-export const CATEGORY_LABEL: Record<PlaceCategory, string> = {
-  food: 'Food and drink',
-  sight: 'Sights and activities',
-  shop: 'Shopping',
-  stay: 'Hotels and transport',
-};
-
 /** Saved places in a day's areas, nearest-listed area first. */
-export function placesNear(trip: Trip, day: Day, cat: PlaceCategory): Place[] {
+export function placesNear(trip: Trip, day: Day, kind: PlaceKind): Place[] {
   return trip.places
-    .filter((p) => p.category === cat && p.areaId && day.areaIds.includes(p.areaId))
+    .filter((p) => kindOf(p) === kind && p.areaId && day.areaIds.includes(p.areaId))
     .sort((a, b) => day.areaIds.indexOf(a.areaId) - day.areaIds.indexOf(b.areaId) || a.name.localeCompare(b.name));
 }
 

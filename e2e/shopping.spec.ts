@@ -192,6 +192,7 @@ for (const tab of ['shopping', 'places']) {
     await page.getByRole('button', { name: 'Add the pin yourself' }).click();
     await page.getByLabel('Map position').fill('38.7, -9.1');
     await dialog(page).getByRole('button', { name: 'Add pin' }).click();
+    await expect(form(page)).toContainText('Pin added by you');
     await link.fill('https://www.google.com/maps/place/Porto+shop/@41.15,-8.61,17z');
     await save(page).click();
     await expect(form(page)).toHaveCount(0);

@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Place, PlaceCategory, Trip } from '../../model/schema';
-import { CATEGORY_LABEL, areaName } from '../../logic/itinerary';
+import type { Place, Trip } from '../../model/schema';
+import { areaName } from '../../logic/itinerary';
+import { KIND_LABEL, kindOf, type PlaceKind } from '../../logic/placeKinds';
 import { matchPlaces } from '../../logic/places';
-import { CAT_EMOJI } from '../places/Places';
+import { KIND_EMOJI } from '../places/Places';
 
-const CAT_ORDER: PlaceCategory[] = ['sight', 'food', 'shop', 'stay'];
+const KIND_ORDER: PlaceKind[] = ['sight', 'food', 'shop', 'stay', 'other'];
 
 /** Saved places grouped by type; within each type, those in the day's areas (★) come first. */
-function placesByType(trip: Trip, areaIds: string[], order: PlaceCategory[]) {
+function placesByType(trip: Trip, areaIds: string[], order: PlaceKind[]) {
   const near = (p: Place) => !!p.areaId && areaIds.includes(p.areaId);
   return order.map((c) => ({
-    category: c,
+    kind: c,
     places: trip.places
-      .filter((p) => p.category === c)
+      .filter((p) => kindOf(p) === c)
       .sort((a, b) => Number(near(b)) - Number(near(a)) || a.name.localeCompare(b.name))
       .map((p) => ({ place: p, near: near(p) })),
   })).filter((g) => g.places.length);
@@ -23,12 +24,12 @@ function placesByType(trip: Trip, areaIds: string[], order: PlaceCategory[]) {
  * tap ▾ for the whole saved list. The lists are part of the page: Android shows
  * a browser's own suggestions only above the keyboard, and only the matches.
  */
-export function PlaceBox({ trip, areaIds, id, value, own, autoFocus = false, label = 'Place', placeholder, order = CAT_ORDER, onType, onPick }: {
+export function PlaceBox({ trip, areaIds, id, value, own, autoFocus = false, label = 'Place', placeholder, order = KIND_ORDER, onType, onPick }: {
   trip: Trip;
   label?: string;
   placeholder?: string;
   /** Which types of place come first. */
-  order?: PlaceCategory[];
+  order?: PlaceKind[];
   areaIds: string[];
   id: string;
   value: string;
@@ -58,7 +59,7 @@ export function PlaceBox({ trip, areaIds, id, value, own, autoFocus = false, lab
   const row = (p: Place, near: boolean) => (
     <li key={p.id}>
       <button type="button" onClick={() => pick(p)}>
-        <span aria-hidden="true">{CAT_EMOJI[p.category]}</span> <b>{p.name}</b>
+        <span aria-hidden="true">{KIND_EMOJI[kindOf(p)]}</span> <b>{p.name}</b>
         {(p.areaId || near) && <small>{[p.areaId && areaName(trip, p.areaId), near && '★ this day’s areas'].filter(Boolean).join(' · ')}</small>}
       </button>
     </li>
@@ -108,8 +109,8 @@ export function PlaceBox({ trip, areaIds, id, value, own, autoFocus = false, lab
       {open && (
         <div class="pb-list">
           {groups.map((g) => (
-            <section key={g.category} aria-label={CATEGORY_LABEL[g.category]}>
-              <h4>{CAT_EMOJI[g.category]} {CATEGORY_LABEL[g.category]} ({g.places.length})</h4>
+            <section key={g.kind} aria-label={KIND_LABEL[g.kind]}>
+              <h4>{KIND_EMOJI[g.kind]} {KIND_LABEL[g.kind]} ({g.places.length})</h4>
               <ul>{g.places.map((x) => row(x.place, x.near))}</ul>
             </section>
           ))}

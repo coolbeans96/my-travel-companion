@@ -449,9 +449,7 @@ test('areas in Places fold, are remembered, and open when searching', async ({ p
   await expect(its).toHaveAttribute('aria-expanded', 'false');
   await expect(market).toBeHidden();
 
-  // Searching shows matches in folded areas and categories; clearing it folds them again.
-  await page.locator('.pl-cat').first().click();
-  await expect(its).toBeHidden();
+  // Searching shows matches in folded areas; clearing it folds them again.
   await page.getByLabel('Search places').fill('time out');
   await expect(market).toBeVisible();
   await its.click();
@@ -462,15 +460,15 @@ test('areas in Places fold, are remembered, and open when searching', async ({ p
   await expect(market).toBeHidden();
 
   // All at once.
-  await page.getByRole('button', { name: 'Fold all' }).click();
+  await page.getByRole('button', { name: 'Compact' }).click();
   await expect(rows).toHaveCount(0);
   await page.reload();
-  await page.getByRole('button', { name: 'Open all' }).click();
+  await page.getByRole('button', { name: 'Expand' }).click();
   await expect(rows).toHaveCount(places);
   await noSideScroll(page);
 
   // The day links beside a heading still open the day.
-  await page.locator('.pl-area h4 .pl-days a').first().click();
+  await page.locator('.pl-area .pl-days a').first().click();
   await expect(page).toHaveURL(/itinerary\/\d+$/);
   await errs.check();
 });
@@ -485,7 +483,7 @@ test('a long note in Places is one line until tapped', async ({ page }) => {
   await page.getByLabel('Note', { exact: true }).fill(text);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
 
-  const note = row.getByRole('button', { name: text });
+  const note = row.getByRole('button', { name: `Food · ${text}` });
   await expect(note).toHaveAttribute('aria-expanded', 'false');
   const short = (await note.boundingBox())!.height;
   expect(short).toBeLessThan(40);

@@ -1,0 +1,206 @@
+import { expect, test, type Page } from '@playwright/test';
+import { addDemo, watchErrors } from './helpers';
+
+const T = '#/trip/demo-lisbon-porto/';
+const rows = (page: Page) => page.locator('.pl-row:visible');
+const names = (page: Page) => page.locator('.pl-row:visible .pl-main > a:first-child').allTextContents();
+const type = (page: Page, name: string) => page.getByRole('group', { name: 'Type' }).getByRole('button', { name: new RegExp(`^${name}`) });
+const show = (page: Page, name: string) => page.getByRole('group', { name: 'Show', exact: true }).getByRole('button', { name, exact: true });
+
+async function open(page: Page) {
+  await page.route(/nominatim/, (r) => r.fulfill({ json: [] }));
+  await addDemo(page);
+  await page.goto('./' + T + 'places');
+  await expect(rows(page).first()).toBeVisible();
+}
+
+/** Make today a day of the trip. */
+async function startDemo(page: Page) {
+  await page.goto('./' + T + 'today');
+  await page.getByRole('button', { name: 'Start the demo now' }).click();
+  await expect(page.getByRole('heading', { name: /^Today · Day 1/ })).toBeVisible();
+  await page.goto('./' + T + 'places');
+  await expect(show(page, 'Near today')).toBeVisible();
+}
+
+const storedPlace = (page: Page, name: string) => page.evaluate(async (n) => {
+  const db = await new Promise<IDBDatabase>(async (ok) => { const r = indexedDB.open((await indexedDB.databases())[0].name!); r.onsuccess = () => ok(r.result); });
+  const all = await new Promise<any[]>((ok) => { const r = db.transaction('trips').objectStore('trips').getAll(); r.onsuccess = () => ok(r.result); });
+  db.close();
+  return all.find((t) => t.id === 'demo-lisbon-porto').places.find((p: any) => p.name === n);
+}, name);
+
+test('places show without scrolling, and every row of buttons lines up', async ({ page }) => {
+  const errs = watchErrors(page);
+  for (const [width, height, least] of [[384, 670, 2], [320, 568, 0]]) {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    if (width === 384) await startDemo(page);
+    const nav = (await page.locator('.bottombar').boundingBox())!;
+    let seen = 0;
+    for (const b of await rows(page).all()) {
+      const box = (await b.boundingBox())!;
+      if (box.y + box.height <= nav.y) seen++;
+    }
+    expect(seen).toBeGreaterThanOrEqual(least);
+    const edges = await page.evaluate(() => ['.pl-hero', '.pl-kinds', '.pl-show', '.pl-list'].map((s) => {
+      const r = document.querySelector(s)!.getBoundingClientRect();
+      return [Math.round(r.left), Math.round(r.right)];
+    }));
+    for (const e of edges) expect(e).toEqual(edges[0]);
+    for (const group of ['.pl-two', '.pl-kinds', '.pl-show']) {
+      const sizes = await page.locator(`${group} > button`).evaluateAll((bs) => bs.map((b) => {
+        const r = b.getBoundingClientRect();
+        return { w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), cut: b.scrollWidth > b.clientWidth };
+      }));
+      for (const s of sizes) {
+        expect(Math.abs(s.w - sizes[0].w)).toBeLessThanOrEqual(1);
+        expect([s.h, s.top]).toEqual([sizes[0].h, sizes[0].top]);
+        expect(s.h).toBeGreaterThanOrEqual(44);
+        expect(s.cut).toBe(false);
+      }
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await expect(page.getByRole('group', { name: 'Type' }).getByRole('button')).toHaveCount(5);
+  await errs.check();
+});
+
+test('type buttons filter, and a second tap shows everything again', async ({ page }) => {
+  await open(page);
+  const all = await rows(page).count();
+  await type(page, 'Food').click();
+  await expect(rows(page)).toHaveCount(4);
+  await type(page, 'Food').click();
+  await expect(rows(page)).toHaveCount(all);
+  await page.getByLabel('Search places').fill('belem');
+  expect(await names(page)).toEqual(['MAAT museum']);
+  await type(page, 'Shops').click();
+  await page.getByRole('button', { name: 'Show all places' }).click();
+  await expect(rows(page)).toHaveCount(all);
+  await page.getByLabel('Visited MAAT museum').check();
+  await expect(page.locator('.pl-hero')).toContainText('8 saved, 1 visited');
+  await show(page, 'Not visited').click();
+  await expect(rows(page)).toHaveCount(all - 1);
+});
+
+test('areas follow the days, and A to Z is one list that is remembered', async ({ page }) => {
+  await open(page);
+  const days = await page.locator('.pl-area').evaluateAll((as) => as.map((a) => Number(a.querySelector('.pl-days a')?.textContent?.match(/\d+/)?.[0] ?? 99)));
+  expect(days).toEqual([...days].sort((a, b) => a - b));
+  await page.getByLabel('Sort:').selectOption('name');
+  const list = await names(page);
+  expect(list).toEqual([...list].sort((a, b) => a.localeCompare(b)));
+  await expect(page.locator('.pl-row', { hasText: 'MAAT museum' })).toContainText('Sight · Belém');
+  await expect(page.getByRole('button', { name: 'Compact' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByLabel('Sort:')).toHaveValue('name');
+  expect(await names(page)).toEqual(list);
+});
+
+test('the Google Maps help shows only after tapping Import', async ({ page }) => {
+  await open(page);
+  await expect(page.getByText('Google Takeout')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  const box = page.getByRole('dialog');
+  await expect(box.getByText('Google Takeout')).toBeHidden();
+  await box.getByText('How do I get that file?').click();
+  await expect(box.getByText('Google Takeout')).toBeVisible();
+  const choosing = page.waitForEvent('filechooser');
+  await box.getByRole('button', { name: 'Choose file' }).click();
+  await (await choosing).setFiles({ name: 'Want to go.csv', mimeType: 'text/csv', buffer: Buffer.from('Title,Note,URL\nCorner café,Cash only,\n') });
+  await expect(page.getByRole('status')).toContainText('Added 1 place');
+  await expect(page.locator('.pl-row', { hasText: 'Corner café' })).toContainText('Cash only');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await box.getByRole('button', { name: 'Cancel' }).click();
+  await expect(box).toHaveCount(0);
+});
+
+test('tapping a pin shows the place below the map', async ({ page }) => {
+  const errs = watchErrors(page);
+  await open(page);
+  await show(page, 'Map').click();
+  await expect(rows(page)).toHaveCount(0);
+  const pin = page.locator('.mk-place[title="MAAT museum"]');
+  await pin.click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page)).toContainText('MAAT museum');
+  await expect(rows(page).getByRole('link', { name: 'Directions' })).toHaveAttribute('href', /google/);
+  await rows(page).getByLabel('Visited MAAT museum').check();
+  await expect(rows(page).getByLabel('Visited MAAT museum')).toBeChecked();
+  await type(page, 'Food').click();
+  await expect(page.getByText('Tap a pin to see the place here.')).toBeVisible();
+  await show(page, 'Map').click();
+  await expect(rows(page)).toHaveCount(4);
+  await errs.check();
+});
+
+test('Others: chosen in the form, saved so older versions keep it, and shown by day', async ({ page }) => {
+  const errs = watchErrors(page);
+  await open(page);
+  await expect(type(page, 'Others')).toBeDisabled();
+  await page.getByRole('button', { name: 'Edit MAAT museum' }).click();
+  await page.getByLabel('Category').selectOption({ label: '📌 Others' });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.pl-row', { hasText: 'MAAT museum' })).toContainText('Other');
+  expect(await storedPlace(page, 'MAAT museum')).toMatchObject({ category: 'sight', tags: 'type:other' });
+  await type(page, 'Others').click();
+  expect(await names(page)).toEqual(['MAAT museum']);
+  await type(page, 'Sights').click();
+  expect(await names(page)).not.toContain('MAAT museum');
+
+  await page.goto('./' + T + 'itinerary/3');
+  await expect(page.getByRole('heading', { name: 'Others (1)' })).toBeAttached();
+
+  await page.goto('./' + T + 'places');
+  await page.getByRole('button', { name: 'Edit MAAT museum' }).click();
+  await expect(page.getByLabel('Category')).toHaveValue('other');
+  await page.getByLabel('Category').selectOption('shop');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(type(page, 'Others')).toBeDisabled();
+  expect(await storedPlace(page, 'MAAT museum')).toMatchObject({ category: 'shop', tags: '' });
+  await errs.check();
+});
+
+test('during the trip, Near today shows only the areas of the day', async ({ page }) => {
+  await open(page);
+  await startDemo(page);
+  await show(page, 'Near today').click();
+  const heads = page.locator('.pl-area .pl-days a.now');
+  expect(await heads.count()).toBe(await page.locator('.pl-area').count());
+  await expect(heads.first()).toHaveText('Today, Day 1');
+});
+
+test('the map also lists places with no pin, with a way to add one', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Add place' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Hidden bar');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Later' }).click();
+  await show(page, 'Map').click();
+  // Beside pins they are folded away.
+  await expect(rows(page)).toHaveCount(0);
+  await page.getByText('1 not on the map').click();
+  await expect(rows(page)).toHaveCount(1);
+  // With no pins at all they show straight away.
+  await page.getByLabel('Search places').fill('hidden');
+  await expect(rows(page)).toContainText('Hidden bar');
+  await expect(rows(page).getByRole('button', { name: /pin/i })).toBeVisible();
+});
+
+test('a phone that had the old map open starts with the list', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('tc.plmap', 'on'));
+  await open(page);
+  await expect(rows(page)).toHaveCount(8);
+});
+
+test('Back takes the Import pop-up away, and nothing is imported', async ({ page }) => {
+  await open(page);
+  await page.evaluate((h) => { location.hash = h; }, T + 'shopping');
+  await page.evaluate((h) => { location.hash = h; }, T + 'places');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Shopping', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

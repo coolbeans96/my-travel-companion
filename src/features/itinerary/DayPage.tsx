@@ -5,10 +5,11 @@ import { DayTitle, WeatherBox } from '../today/Extras';
 import { fmtClock, fmtDur, legLeaveBy } from '../../logic/today';
 import { TripMap } from '../../ui/map/TripMap';
 import { directionsTo, type MapPoint } from '../../ui/map/types';
-import { CAT_COLOR, placePoint } from '../places/Places';
+import { KIND_COLOR, placePoint } from '../places/Places';
+import type { PlaceKind } from '../../logic/placeKinds';
 import { locateDay, needsLookup, offerStopPins, pinStop } from './locate';
 import { AddPinButton } from '../../ui/pins';
-import type { Day, PlaceCategory, Trip } from '../../model/schema';
+import type { Day, Trip } from '../../model/schema';
 import { LegPicker, LegSummary } from './LegPicker';
 import { KINDS, legKind } from '../../logic/transport';
 import { blankLeg, setStopDone } from '../../logic/stops';
@@ -323,12 +324,13 @@ function GoodToKnow({ trip, dayId, tips }: { trip: Trip; dayId: string; tips: st
   );
 }
 
-type PinKind = 'stop' | 'food' | 'sight' | 'shop';
+type PinKind = 'stop' | 'food' | 'sight' | 'shop' | 'other';
 const PIN_KINDS: [PinKind, string, string][] = [
   ['stop', 'Stops', '#c8102e'],
-  ['food', 'Food', CAT_COLOR.food],
-  ['sight', 'Sights', CAT_COLOR.sight],
-  ['shop', 'Shops', CAT_COLOR.shop],
+  ['food', 'Food', KIND_COLOR.food],
+  ['sight', 'Sights', KIND_COLOR.sight],
+  ['shop', 'Shops', KIND_COLOR.shop],
+  ['other', 'Others', KIND_COLOR.other],
 ];
 
 /** The kinds of pin hidden on day maps. Remembered on this device. */
@@ -383,7 +385,7 @@ export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayVie
   const missing = d.stops.filter(needsLookup);
 
   const pins = useMemo(() => {
-    const pts: Record<PinKind, MapPoint[]> = { stop: [], food: [], sight: [], shop: [] };
+    const pts: Record<PinKind, MapPoint[]> = { stop: [], food: [], sight: [], shop: [], other: [] };
     d.stops.forEach((s, k) => {
       if (!s.geo) return;
       pts.stop.push({
@@ -400,7 +402,7 @@ export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayVie
         ],
       });
     });
-    for (const c of ['food', 'sight', 'shop'] as const) {
+    for (const c of ['food', 'sight', 'shop', 'other'] as const) {
       for (const p of placesNear(trip, d, c)) {
         const pt = placePoint(trip, p, true);
         if (pt) pts[c].push(pt);
@@ -410,7 +412,7 @@ export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayVie
   }, [d, trip.places]);
   const allPins = useMemo(() => PIN_KINDS.flatMap(([k]) => pins[k]), [pins]);
   const points = useMemo(() => PIN_KINDS.flatMap(([k]) => (hidden.includes(k) ? [] : pins[k])), [pins, hidden]);
-  const counts = { stop: pins.stop.length, food: pins.food.length, sight: pins.sight.length, shop: pins.shop.length };
+  const counts = { stop: pins.stop.length, food: pins.food.length, sight: pins.sight.length, shop: pins.shop.length, other: pins.other.length };
   const choosePins = (next: PinKind[]) => {
     setHidden(next);
     try { localStorage.setItem('tc.dayPins', JSON.stringify(next)); } catch { /* fine */ }
@@ -459,7 +461,7 @@ export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayVie
   );
 }
 
-const GROUPS: [PlaceCategory, string][] = [['food', 'Restaurants'], ['sight', 'Sights'], ['shop', 'Shops']];
+const GROUPS: [PlaceKind, string][] = [['food', 'Restaurants'], ['sight', 'Sights'], ['shop', 'Shops'], ['other', 'Others']];
 
 const nearbyGroups = (trip: Trip, d: Day) =>
   GROUPS.map(([c, label]) => [label, placesNear(trip, d, c)] as const).filter(([, ps]) => ps.length);

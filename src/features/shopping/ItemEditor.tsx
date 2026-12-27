@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Place, PlaceCategory, ShopRef, ShoppingItem, Trip } from '../../model/schema';
+import type { Place, ShopRef, ShoppingItem, Trip } from '../../model/schema';
+import type { PlaceKind } from '../../logic/placeKinds';
 import { newId } from '../../model/util';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { MapLinkField } from '../../ui/MapLinkField';
@@ -11,7 +12,7 @@ import { PlaceBox } from '../itinerary/PlaceBox';
 import { saveShopping } from './save';
 
 /** Shops first: the rest of the saved places can sell things too. */
-const SHOPS_FIRST: PlaceCategory[] = ['shop', 'food', 'sight', 'stay'];
+const SHOPS_FIRST: PlaceKind[] = ['shop', 'food', 'sight', 'stay', 'other'];
 
 interface ShopDraft extends ShopRef {
   /** A pin added by hand here. */

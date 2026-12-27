@@ -1,15 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { Place, PlaceCategory, Trip } from '../../model/schema';
+import type { Place, Trip } from '../../model/schema';
 import { newId, safeUrl } from '../../model/util';
 import { updateTrip } from '../../db/trips';
-import { CATEGORY_LABEL, areaName, placeUrl, todayIndex } from '../../logic/itinerary';
+import { areaName, placeUrl, todayIndex } from '../../logic/itinerary';
 import { PlacesFileError, daysForArea, matchArea, readMapText } from '../../logic/places';
+import { KINDS, KIND_LABEL, areasByDay, kindOf, searchPlaces, setKind, type PlaceKind } from '../../logic/placeKinds';
 import { placeEdited } from '../../logic/shopping';
 import { findPlace } from '../../ui/findPlace';
 import { AddPinButton, offerPins, type LatLng } from '../../ui/pins';
 import { MapLinkField } from '../../ui/MapLinkField';
 import { useFormPage } from '../../ui/useFormPage';
-import { confirmDialog, toast } from '../../ui/dialogs';
+import { ask, closeDialog, confirmDialog, toast } from '../../ui/dialogs';
 import { pickFile } from '../../ui/files';
 import { TripMap } from '../../ui/map/TripMap';
 import { directionsTo, type MapPoint } from '../../ui/map/types';
@@ -17,9 +18,11 @@ import { tripHref } from '../../router';
 import { importPlaces } from './importPlaces';
 import { AreasPanel } from './AreasPanel';
 
-export const CAT_COLOR: Record<PlaceCategory, string> = { food: '#d9480f', sight: '#2f6db0', shop: '#7b2cbf', stay: '#2b8a3e' };
-export const CAT_EMOJI: Record<PlaceCategory, string> = { food: '🍜', sight: '📸', shop: '🛍️', stay: '🏨' };
-const CATS = Object.keys(CATEGORY_LABEL) as PlaceCategory[];
+export const KIND_COLOR: Record<PlaceKind, string> = { food: '#d9480f', sight: '#2f6db0', shop: '#7b2cbf', stay: '#2b8a3e', other: '#5b6878' };
+export const KIND_EMOJI: Record<PlaceKind, string> = { food: '🍜', sight: '📸', shop: '🛍️', stay: '🏨', other: '📌' };
+/** On the buttons, and for one place in a list. */
+const KIND_SHORT: Record<PlaceKind, string> = { food: 'Food', sight: 'Sights', shop: 'Shops', stay: 'Hotels', other: 'Others' };
+const KIND_ONE: Record<PlaceKind, string> = { food: 'Food', sight: 'Sight', shop: 'Shop', stay: 'Hotel or transport', other: 'Other' };
 
 /** A remembered list of folded headings. */
 function readFolded(key: string): string[] {
@@ -39,9 +42,9 @@ export function placePoint(trip: Trip, p: Place, dim = false): MapPoint | null {
     lng: p.lng,
     kind: 'place',
     title: p.name,
-    subtitle: [CATEGORY_LABEL[p.category], areaName(trip, p.areaId), p.note].filter(Boolean).join(' · '),
-    badge: CAT_EMOJI[p.category],
-    color: CAT_COLOR[p.category],
+    subtitle: [KIND_LABEL[kindOf(p)], areaName(trip, p.areaId), p.note].filter(Boolean).join(' · '),
+    badge: KIND_EMOJI[kindOf(p)],
+    color: KIND_COLOR[kindOf(p)],
     dim: dim || p.visited,
     links: [
       { label: 'Directions', href: directionsTo(p.lat, p.lng) },
@@ -50,41 +53,43 @@ export function placePoint(trip: Trip, p: Place, dim = false): MapPoint | null {
   };
 }
 
+type Sort = 'area' | 'name';
+
 /** `sub` is the id of the place being edited, or 'new'. The form has its own address: see useFormPage. */
 export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
-  const [cat, setCat] = useState<PlaceCategory | 'all'>('all');
-  const [area, setArea] = useState<string>('');
+  const [kind, setKindShown] = useState<PlaceKind | ''>('');
+  const [near, setNear] = useState(false);
   const [todo, setTodo] = useState(false);
   const [q, setQ] = useState('');
-  const [showMap, setShowMap] = useState(() => localStorage.getItem('tc.plmap') === 'on');
-  // Folded categories, and folded areas within them (see areaKey). Remembered on this device.
-  const [closed, setClosed] = useState(() => readFolded('tc.plclosed'));
-  const [closedAreas, setClosedAreas] = useState(() => readFolded('tc.plareas'));
-  // While searching or filtering everything with a match starts open, and folding is not remembered.
+  const [showMap, setShowMap] = useState(() => localStorage.getItem('tc.plmap2') === 'on');
+  const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('tc.plsort') === 'name' ? 'name' : 'area'));
+  /** The place tapped on the map. */
+  const [picked, setPicked] = useState('');
+  // Folded areas (see areaKey). Remembered on this device.
+  const [closed, setClosed] = useState(() => readFolded('tc.plareas2'));
+  // While searching or filtering every area with a match starts open, and folding is not remembered.
   const [closedNow, setClosedNow] = useState<string[]>([]);
-  const filtering = cat !== 'all' || !!area || todo || !!q.trim();
-  useEffect(() => setClosedNow([]), [cat, area, todo, q]);
-  const areaKey = (c: PlaceCategory, areaId: string) => `${trip.id}/${c}/${areaId}`;
-  const catOpen = (c: string) => !(filtering ? closedNow : closed).includes(c);
-  const areaOpen = (key: string) => !(filtering ? closedNow : closedAreas).includes(key);
+  const ti = todayIndex(trip);
+  const todayAreas = ti >= 0 ? trip.days[ti].areaIds : [];
+  const nearToday = near && ti >= 0;
+  const filtering = !!kind || nearToday || todo || !!q.trim();
+  useEffect(() => setClosedNow([]), [kind, nearToday, todo, q]);
+  const areaKey = (areaId: string) => `${trip.id}/${areaId}`;
+  const areaOpen = (areaId: string) => !(filtering ? closedNow : closed).includes(areaKey(areaId));
+  const setAreasOpen = (areaIds: string[], open: boolean) => {
+    const keys = areaIds.map(areaKey);
+    const next = (was: string[]) => (open ? was.filter((x) => !keys.includes(x)) : [...new Set([...was, ...keys])]);
+    if (filtering) return setClosedNow(next);
+    setClosed(next(closed));
+    remember('tc.plareas2', JSON.stringify(next(closed)));
+  };
   const flipMap = () => {
-    localStorage.setItem('tc.plmap', showMap ? 'off' : 'on');
+    remember('tc.plmap2', showMap ? 'off' : 'on');
     setShowMap(!showMap);
   };
-  const folded = (was: string[], names: string[], open: boolean) =>
-    open ? was.filter((x) => !names.includes(x)) : [...new Set([...was, ...names])];
-  const setOpen = (cs: string[], open: boolean) => {
-    if (cs.every((c) => catOpen(c) === open)) return;
-    if (filtering) return setClosedNow((was) => folded(was, cs, open));
-    const next = folded(closed, cs, open);
-    setClosed(next);
-    localStorage.setItem('tc.plclosed', JSON.stringify(next));
-  };
-  const setAreasOpen = (keys: string[], open: boolean) => {
-    if (filtering) return setClosedNow((was) => folded(was, keys, open));
-    const next = folded(closedAreas, keys, open);
-    setClosedAreas(next);
-    localStorage.setItem('tc.plareas', JSON.stringify(next));
+  const pickSort = (s: Sort) => {
+    remember('tc.plsort', s);
+    setSort(s);
   };
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -94,30 +99,32 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const editing = sub === 'new' ? 'new' : held.current;
   const page = useFormPage({ open: editing ? sub : '', home: tripHref(trip.id, 'places'), what: 'this place' });
   const edit = (id: string) => page.enter(tripHref(trip.id, 'places', id));
-  const [howOpen] = useState(() => !trip.places.length);
-  const ti = todayIndex(trip);
-  const todayAreas = ti >= 0 ? trip.days[ti].areaIds : [];
 
-  const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return trip.places.filter(
-      (p) =>
-        (cat === 'all' || p.category === cat) &&
-        (!area || (area === '__none' ? !p.areaId : area === '__today' ? todayAreas.includes(p.areaId) : p.areaId === area)) &&
-        (!todo || !p.visited) &&
-        (!s || `${p.name} ${p.note} ${p.tags} ${p.list}`.toLowerCase().includes(s)),
-    );
-  }, [trip.places, cat, area, todo, q, todayAreas.join()]);
-
+  const shown = useMemo(
+    () => searchPlaces(trip, q).filter((p) => (!kind || kindOf(p) === kind) && (!nearToday || todayAreas.includes(p.areaId)) && (!todo || !p.visited)),
+    [trip, kind, nearToday, todo, q, todayAreas.join()],
+  );
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: trip.places.length };
-    for (const p of trip.places) c[p.category] = (c[p.category] ?? 0) + 1;
+    const c: Record<PlaceKind, number> = { food: 0, sight: 0, shop: 0, stay: 0, other: 0 };
+    for (const p of trip.places) c[kindOf(p)]++;
     return c;
   }, [trip.places]);
+  const points = useMemo(
+    () => shown.map((p) => placePoint(trip, p)).filter((x): x is MapPoint => !!x).map((x) => (x.id === picked ? { ...x, color: '#c8302a', dim: false } : x)),
+    [shown, trip, picked],
+  );
 
-  const points = useMemo(() => shown.map((p) => placePoint(trip, p)).filter((x): x is MapPoint => !!x), [shown, trip]);
-
+  // Leaving with Back takes the Import pop-up away too.
+  const asking = useRef(false);
+  useEffect(() => () => { if (asking.current) closeDialog(); }, []);
   const doImport = async () => {
+    asking.current = true;
+    const go = await ask('Import from Google Maps', <ImportHelp />, [
+      { label: 'Cancel', value: false, kind: 'ghost' },
+      { label: 'Choose file', value: true, kind: 'primary' },
+    ]);
+    asking.current = false;
+    if (!go) return;
     const f = await pickFile('.csv,.kml,.kmz,.json,.geojson,text/csv,application/json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz');
     if (!f) return;
     setBusy(true);
@@ -134,127 +141,109 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
 
   if (editing) return <PlaceEditor key={sub} trip={trip} place={editing === 'new' ? null : editing} onDone={page.close} onDirty={page.onDirty} />;
 
-  // Group: category → area, areas in trip order.
-  const groups = CATS.map((c) => {
-    const inCat = shown.filter((p) => p.category === c);
-    const byArea = new Map<string, Place[]>();
-    for (const p of inCat) byArea.set(p.areaId, [...(byArea.get(p.areaId) ?? []), p]);
-    const order = [...trip.areas.map((a) => a.id), ''];
-    return {
-      c,
-      areas: [...byArea.entries()]
-        .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
-        .map(([id, ps]) => [id, ps.sort((x, y) => Number(x.visited) - Number(y.visited) || x.name.localeCompare(y.name))] as const),
-    };
-  }).filter((g) => g.areas.length);
-  const anyOpen = groups.some((g) => catOpen(g.c) && g.areas.some(([id]) => areaOpen(areaKey(g.c, id))));
-  const foldAll = () => {
-    if (!anyOpen) setOpen(groups.map((g) => g.c), true);
-    setAreasOpen(groups.flatMap((g) => g.areas.map(([id]) => areaKey(g.c, id))), !anyOpen);
-  };
+  const visited = trip.places.filter((p) => p.visited).length;
+  const known = new Set(trip.areas.map((a) => a.id));
+  // Visited places go to the bottom of their area.
+  const groups = [...areasByDay(trip), '']
+    .map((aid) => ({
+      aid,
+      ps: shown
+        .filter((p) => (aid ? p.areaId === aid : !known.has(p.areaId)))
+        .sort((x, y) => Number(x.visited) - Number(y.visited) || x.name.localeCompare(y.name)),
+    }))
+    .filter((g) => g.ps.length);
+  const anyOpen = groups.some((g) => areaOpen(g.aid));
+  const sel = shown.find((p) => p.id === picked);
+  const off = shown.filter((p) => !points.some((x) => x.id === p.id)).sort((x, y) => x.name.localeCompare(y.name));
 
   return (
     <section aria-labelledby="pl-h">
-      <div class="dayhead">
-        <div>
-          <h2 class="sec" id="pl-h" style="margin:0">Places</h2>
-          <p class="bsub">Your saved Google Maps places, sorted by area. Each day shows the ones nearby.</p>
+      <div class="dayhero pl-hero">
+        <div class="pl-title">
+          <h2 class="sec" id="pl-h">Places</h2>
+          <p class="meta">{trip.places.length ? `${trip.places.length} saved${visited ? `, ${visited} visited` : ''}` : 'Nothing saved yet'}</p>
         </div>
-        <div class="btnrow">
-          <button type="button" class="ghost" onClick={() => edit('new')}>Add place</button>
-          <button type="button" class="primary" onClick={doImport} disabled={busy}>{busy ? 'Importing…' : 'Import'}</button>
+        {trip.places.length > 0 && (
+          <input type="search" aria-label="Search places" placeholder="Search places or areas" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+        )}
+        <div class="pl-two">
+          <button type="button" class="primary" onClick={() => edit('new')}>Add place</button>
+          <button type="button" class="ghost" onClick={doImport} disabled={busy}>{busy ? 'Importing…' : 'Import'}</button>
         </div>
       </div>
       {msg && <p class="imp-msg" role="status">{msg} <button type="button" class="link" onClick={() => setMsg('')}>Dismiss</button></p>}
 
-      <details class="howto" open={howOpen}>
-        <summary>How to get your places out of Google Maps</summary>
-        <ul>
-          <li><b>Saved lists</b> (Want to go, Favourites, your own lists): go to <a href="https://takeout.google.com" target="_blank" rel="noopener">Google Takeout</a>, choose only <b>Saved</b>, and export. Each list arrives as a CSV file. Import the ones for this trip.</li>
-          <li><b>Starred places</b>: in Takeout choose <b>Maps (your places)</b>; import <i>Saved Places.json</i>.</li>
-          <li><b>A My Maps map</b>: open it on a computer, menu ⋮ → <b>Export to KML/KMZ</b>. Each layer becomes a list.</li>
-        </ul>
-        <p class="hint">Files are read on this phone. Places already in the trip are skipped, so importing again is safe. CSV lists often lack exact locations: those places are listed but can’t be placed on the map.</p>
-      </details>
-
+      {!trip.places.length && <p class="placeholder">Save restaurants, sights and shops here. They show on the days you’re nearby.</p>}
 
       {trip.places.length > 0 && (
         <>
-          <div class="chips pl-cats" role="group" aria-label="Category">
-            <button type="button" class="chip" aria-pressed={cat === 'all'} onClick={() => setCat('all')}>All <small>{counts.all}</small></button>
-            {CATS.map((c) => (
-              <button type="button" key={c} class="chip" aria-pressed={cat === c} onClick={() => setCat(c)} disabled={!counts[c]}>
-                <span aria-hidden="true">{CAT_EMOJI[c]}</span> {CATEGORY_LABEL[c]} <small>{counts[c] ?? 0}</small>
+          <div class="pl-kinds" role="group" aria-label="Type">
+            {KINDS.map((k) => (
+              <button type="button" key={k} aria-pressed={kind === k} onClick={() => setKindShown(kind === k ? '' : k)} disabled={!counts[k] && kind !== k}>
+                <span class="em" aria-hidden="true">{KIND_EMOJI[k]}</span>
+                <span>{KIND_SHORT[k]}</span> <small>{counts[k]}</small>
               </button>
             ))}
           </div>
-          <div class="pl-filters">
-            <label class="sr-only" for="pl-area">Area</label>
-            <select id="pl-area" value={area} onChange={(e) => setArea(e.currentTarget.value)}>
-              <option value="">Everywhere</option>
-              {ti >= 0 && <option value="__today">Near today (Day {ti + 1})</option>}
-              {trip.areas.map((a) => (
-                <option key={a.id} value={a.id}>{a.name}</option>
-              ))}
-              <option value="__none">No area</option>
-            </select>
-            <label class="sr-only" for="pl-q">Search places</label>
-            <input id="pl-q" type="search" placeholder="Search" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-            <label class="chip">
-              <input type="checkbox" checked={todo} onChange={(e) => setTodo(e.currentTarget.checked)} /> Not visited
-            </label>
-            <button type="button" class="btn" aria-expanded={showMap} onClick={flipMap}>{showMap ? 'Hide map' : 'Show map'}</button>
+          <div class="pl-show" role="group" aria-label="Show">
+            {ti >= 0 && <button type="button" aria-pressed={near} onClick={() => setNear(!near)}>Near today</button>}
+            <button type="button" aria-pressed={todo} onClick={() => setTodo(!todo)}>Not visited</button>
+            <button type="button" aria-pressed={showMap} onClick={flipMap}>Map</button>
           </div>
 
-          {showMap && (
+          {!shown.length ? (
+            <p class="placeholder">Nothing matches. <button type="button" class="link" onClick={() => { setKindShown(''); setNear(false); setTodo(false); setQ(''); }}>Show all places</button></p>
+          ) : showMap ? (
             <>
-              <TripMap
-                points={points}
-                label="Map of your places"
-                height={420}
-                empty={shown.length ? 'None of these places has a location yet. KML and Saved Places.json imports include them.' : undefined}
-              />
-              {points.length > 0 && (
-                <p class="mapkey">
-                  {CATS.filter((c) => counts[c]).map((c) => (
-                    <span key={c}><i style={{ background: CAT_COLOR[c] }} />{CATEGORY_LABEL[c]}</span>
-                  ))}
-                  {shown.length > points.length && <span>{shown.length - points.length} not on the map (no location)</span>}
-                </p>
+              <TripMap points={points} label="Map of your places" height={360} onSelect={setPicked} empty="None of these places has a location yet. Add a pin to show one here." />
+              <div aria-live="polite">
+                {sel && points.some((x) => x.id === sel.id) ? (
+                  <ul class="pl-list pl-sel">
+                    <PlaceRow key={sel.id} trip={trip} p={sel} withArea directions onEdit={() => edit(sel.id)} />
+                  </ul>
+                ) : points.length > 0 && <p class="hint">Tap a pin to see the place here.</p>}
+              </div>
+              {off.length > 0 && (
+                <details key={points.length ? 'some' : 'none'} class="pl-off" open={!points.length}>
+                  <summary>{off.length} not on the map</summary>
+                  <ul class="pl-list">
+                    {off.map((p) => <PlaceRow key={p.id} trip={trip} p={p} withArea onEdit={() => edit(p.id)} />)}
+                  </ul>
+                </details>
               )}
             </>
-          )}
-
-          {!shown.length && <p class="placeholder">Nothing matches. Try Everywhere or another category.</p>}
-          {groups.length > 0 && (
-            <div class="pl-foldall"><button type="button" class="btn" onClick={foldAll}>{anyOpen ? 'Fold all' : 'Open all'}</button></div>
-          )}
-          {groups.map((g) => (
-              <details key={g.c} class="pl-group" open={catOpen(g.c)} onToggle={(e) => setOpen([g.c], e.currentTarget.open)}>
-                <summary class="pl-cat">
-                  <span aria-hidden="true">{CAT_EMOJI[g.c]}</span> {CATEGORY_LABEL[g.c]}
-                  <small>{g.areas.reduce((n, [, ps]) => n + ps.length, 0)}</small>
-                </summary>
-                {g.areas.map(([aid, ps]) => {
-                  const key = areaKey(g.c, aid);
-                  const open = areaOpen(key);
-                  return (
+          ) : (
+            <>
+              <div class="pl-sort">
+                <label>Sort: <select value={sort} onChange={(e) => pickSort(e.currentTarget.value as Sort)}>
+                  <option value="area">By area</option>
+                  <option value="name">A to Z</option>
+                </select></label>
+                {sort === 'area' && <button type="button" class="link" onClick={() => setAreasOpen(groups.map((g) => g.aid), !anyOpen)}>{anyOpen ? 'Compact' : 'Expand'}</button>}
+              </div>
+              {sort === 'name' ? (
+                <ul class="pl-list">
+                  {[...shown].sort((x, y) => x.name.localeCompare(y.name)).map((p) => <PlaceRow key={p.id} trip={trip} p={p} withArea onEdit={() => edit(p.id)} />)}
+                </ul>
+              ) : groups.map(({ aid, ps }) => {
+                const open = areaOpen(aid);
+                return (
                   <div key={aid || 'none'} class="pl-area">
-                    <h4>
-                      <button type="button" class="pl-fold" aria-expanded={open} onClick={() => setAreasOpen([key], !open)}>
+                    <h3>
+                      <button type="button" class="pl-fold" aria-expanded={open} onClick={() => setAreasOpen([aid], !open)}>
+                        <span>{aid ? areaName(trip, aid) : 'No area yet'} <small>{ps.length}</small></span>
                         <span class="mark" aria-hidden="true">{open ? '▾' : '▸'}</span>
-                        {aid ? areaName(trip, aid) : 'No area yet'} <small>{ps.length}</small>
                       </button>
-                      <DayLinks trip={trip} areaId={aid} />
-                    </h4>
+                    </h3>
+                    <DayLinks trip={trip} areaId={aid} today={ti + 1} />
                     <ul class="pl-list" hidden={!open}>
-                      {ps.map((p) => <PlaceRow key={p.id} trip={trip} p={p} today={todayAreas.includes(p.areaId)} onEdit={() => edit(p.id)} />)}
+                      {ps.map((p) => <PlaceRow key={p.id} trip={trip} p={p} onEdit={() => edit(p.id)} />)}
                     </ul>
                   </div>
-                  );
-                })}
-              </details>
-            ))}
+                );
+              })}
+            </>
+          )}
         </>
       )}
 
@@ -263,44 +252,64 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   );
 }
 
-function DayLinks({ trip, areaId }: { trip: Trip; areaId: string }) {
-  const days = daysForArea(trip, areaId);
-  if (!days.length) return null;
+/** Storage may be full or blocked: the choice then lasts until the app closes. */
+function remember(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* fine */ }
+}
+
+function ImportHelp() {
   return (
-    <span class="pl-days">
-      {days.map((n) => (
-        <a key={n} href={tripHref(trip.id, 'itinerary', String(n))}>Day {n}</a>
-      ))}
-    </span>
+    <div class="imp-help">
+      <p>Choose the file you saved from Google Maps. Places already in this trip are skipped.</p>
+      <details>
+        <summary>How do I get that file?</summary>
+        <ul>
+          <li><b>Saved lists</b> (Want to go, Favourites, your own lists): go to <a href="https://takeout.google.com" target="_blank" rel="noopener">Google Takeout</a>, choose only <b>Saved</b>, and export. Each list arrives as a CSV file. Import the ones for this trip.</li>
+          <li><b>Starred places</b>: in Takeout choose <b>Maps (your places)</b>; import <i>Saved Places.json</i>.</li>
+          <li><b>A My Maps map</b>: open it on a computer, menu ⋮ → <b>Export to KML/KMZ</b>. Each layer becomes a list.</li>
+        </ul>
+        <p class="hint">CSV lists often lack exact locations: those places are listed but can’t be placed on the map.</p>
+      </details>
+      <p class="hint">Only one place? Use Add place and paste its Google Maps link.</p>
+    </div>
   );
 }
 
-/** A long note shows as one line; tapping it shows the rest. */
+function DayLinks({ trip, areaId, today }: { trip: Trip; areaId: string; today: number }) {
+  const days = daysForArea(trip, areaId);
+  if (!days.length) return null;
+  return (
+    <p class="pl-days">
+      {days.map((n) => (
+        <a key={n} class={n === today ? 'now' : ''} href={tripHref(trip.id, 'itinerary', String(n))}>{n === today ? `Today, Day ${n}` : `Day ${n}`}</a>
+      ))}
+    </p>
+  );
+}
+
+/** A long line under a name is cut short; tapping it shows the rest. */
 function PlaceNote({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
-  if (text.length <= 40) return <small>{text}</small>;
+  if (text.length <= 34) return <small>{text}</small>;
   return (
     <button type="button" class={`pl-note${open ? ' open' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>{text}</button>
   );
 }
 
-function PlaceRow({ trip, p, today, onEdit }: { trip: Trip; p: Place; today: boolean; onEdit: () => void }) {
+function PlaceRow({ trip, p, withArea, directions, onEdit }: { trip: Trip; p: Place; withArea?: boolean; directions?: boolean; onEdit: () => void }) {
   const toggle = (v: boolean) =>
     updateTrip(trip.id, (t) => {
       const x = t.places.find((y) => y.id === p.id);
       if (x) x.visited = v;
     });
+  const about = [KIND_ONE[kindOf(p)], withArea && areaName(trip, p.areaId), p.areaGuessed && p.areaId && 'area guessed', p.note].filter(Boolean).join(' · ');
   return (
     <li class={`pl-row${p.visited ? ' done' : ''}`}>
       <label class="hit"><input type="checkbox" checked={p.visited} onChange={(e) => toggle(e.currentTarget.checked)} aria-label={`Visited ${p.name}`} /></label>
       <div class="pl-main">
         <a href={placeUrl(trip, p)} target="_blank" rel="noopener">{p.name}</a>
-        {today && <span class="pl-near">Near today</span>}
-        {p.note && <PlaceNote text={p.note} />}
-        <small class="pl-meta">
-          {p.list && <span>{p.list}</span>}
-          {p.areaGuessed && <span>area guessed</span>}
-        </small>
+        {directions ? <small>{about}</small> : <PlaceNote text={about} />}
+        {directions && p.lat !== null && p.lng !== null && <a class="pl-go" href={directionsTo(p.lat, p.lng)} target="_blank" rel="noopener">Directions</a>}
       </div>
       {p.lat === null && <AddPinButton name={p.name} onPin={(c) => pinPlace(trip.id, p.id, c)} />}
       <button type="button" class="roundbtn" onClick={onEdit} aria-label={`Edit ${p.name}`} title="Edit">✎</button>
@@ -327,7 +336,7 @@ export async function pinPlace(tripId: string, placeId: string, c: LatLng) {
 /** `onDirty` hears whether the form holds anything not saved yet. */
 function PlaceEditor({ trip, place, onDone, onDirty }: { trip: Trip; place: Place | null; onDone: () => void; onDirty: (dirty: boolean) => void }) {
   const [name, setName] = useState(place?.name ?? '');
-  const [category, setCategory] = useState<PlaceCategory>(place?.category ?? 'food');
+  const [kind, setKindPicked] = useState<PlaceKind>(place ? kindOf(place) : 'food');
   const [areaId, setAreaId] = useState(place?.areaId ?? '');
   const [note, setNote] = useState(place?.note ?? '');
   const [link, setLink] = useState(place?.url ?? '');
@@ -336,7 +345,7 @@ function PlaceEditor({ trip, place, onDone, onDirty }: { trip: Trip; place: Plac
   const [pin, setPin] = useState<LatLng | null>(null);
   /** Set while saving, so a second tap can't add the place twice. */
   const busy = useRef(false);
-  const now = JSON.stringify([name, category, areaId, note, link, pin]);
+  const now = JSON.stringify([name, kind, areaId, note, link, pin]);
   const [atStart] = useState(now);
   useLayoutEffect(() => onDirty(now !== atStart), [now]);
   const pid = place?.id ?? 'new';
@@ -363,11 +372,11 @@ function PlaceEditor({ trip, place, onDone, onDirty }: { trip: Trip; place: Plac
     const t2 = await updateTrip(trip.id, (t) => {
       let p = t.places.find((x) => x.id === place?.id);
       if (!p) {
-        p = { id: newId('p'), name: '', category, areaId: '', url: '', lat: null, lng: null, note: '', tags: '', list: 'Added here', visited: false, areaGuessed: false };
+        p = { id: newId('p'), name: '', category: 'sight', areaId: '', url: '', lat: null, lng: null, note: '', tags: '', list: 'Added here', visited: false, areaGuessed: false };
         t.places.push(p);
       }
       p.name = name.trim().slice(0, 120);
-      p.category = category;
+      setKind(p, kind);
       p.note = note.trim().slice(0, 300);
       if (p.url !== url && !typed) {
         // A different link without a location: the old pin no longer applies.
@@ -444,8 +453,8 @@ function PlaceEditor({ trip, place, onDone, onDirty }: { trip: Trip; place: Plac
       <div class="row2">
         <div class="field">
           <label for={`pe-c-${pid}`}>Category</label>
-          <select id={`pe-c-${pid}`} value={category} onChange={(e) => setCategory(e.currentTarget.value as PlaceCategory)}>
-            {CATS.map((c) => <option key={c} value={c}>{CAT_EMOJI[c]} {CATEGORY_LABEL[c]}</option>)}
+          <select id={`pe-c-${pid}`} value={kind} onChange={(e) => setKindPicked(e.currentTarget.value as PlaceKind)}>
+            {KINDS.map((k) => <option key={k} value={k}>{KIND_EMOJI[k]} {KIND_LABEL[k]}</option>)}
           </select>
         </div>
         <div class="field">
