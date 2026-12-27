@@ -3,6 +3,7 @@ import type { PackingItem, Trip } from '../../model/schema';
 import { updateTrip } from '../../db/trips';
 import { Luggage } from './Luggage';
 import { confirmDialog, toast } from '../../ui/dialogs';
+import { PageHead, WhoPicker } from '../../ui/PageHead';
 import {
   addCategory, categorySuggestions, forgetCategory, fullyPacked, isPacked, needs, newPackingItem,
   packProgress, rememberCategory, removeCategory, renameCategory, setPacked, sharedPacker, splitNames,
@@ -28,9 +29,10 @@ export function Packing({ trip }: { trip: Trip }) {
   const toggle = (k: PackingItem, tid: string, on: boolean) =>
     save((t) => { t.packing.items = t.packing.items.map((x) => (x.id === k.id ? setPacked(x, tid, on) : x)); });
 
-  const all = packProgress(trip);
   const shown = (k: PackingItem) => !who || needs(k, who);
   const person = people.find((p) => p.id === who);
+  const shownDone = packProgress(trip, person?.id);
+  const full = shownDone.total > 0 && shownDone.done === shownDone.total;
   const addMany = (names: string[], cat: string) => {
     if (!names.length) return;
     void save((t) => { for (const n of names) t.packing.items.push(newPackingItem(t, n, cat, who ? [who] : undefined)); });
@@ -39,18 +41,10 @@ export function Packing({ trip }: { trip: Trip }) {
 
   return (
     <section aria-labelledby="pk-h">
-      <h2 class="sec" id="pk-h">Packing</h2>
-
-      {people.length > 1 && (
-        <div class="seg pk-who" role="group" aria-label="Whose list">
-          <button type="button" aria-pressed={who === ''} onClick={() => pick('')}>Everyone <small>{all.done}/{all.total}</small></button>
-          {people.map((p) => {
-            const pp = packProgress(trip, p.id);
-            return <button key={p.id} type="button" aria-pressed={who === p.id} onClick={() => pick(p.id)}>{p.name} <small>{pp.done}/{pp.total}</small></button>;
-          })}
-        </div>
-      )}
-      <Progress label={person ? person.name : people.length > 1 ? 'Everyone' : 'Packed'} p={person ? packProgress(trip, person.id) : all} />
+      <PageHead tab="packing" id="pk-h" title="Packing" live fact={full ? '✓ All packed' : shownDone.total ? `${shownDone.done} of ${shownDone.total} packed` : 'Nothing on the list yet'}>
+        <WhoPicker people={people} who={who} onPick={pick} />
+        <span class={`pk-bar${full ? ' full' : ''}`} aria-hidden="true"><i style={`width:${shownDone.total ? Math.round((shownDone.done / shownDone.total) * 100) : 0}%`} /></span>
+      </PageHead>
       {people.length > 1 && !person && <p class="hint pk-tip">Tick each person’s name once they’ve packed theirs.</p>}
 
       <Luggage trip={trip} who={who} />
@@ -97,19 +91,6 @@ export function Packing({ trip }: { trip: Trip }) {
 
       <Categories trip={trip} />
     </section>
-  );
-}
-
-/** One bar for whoever's list is showing; green with "All packed" at the end. */
-function Progress({ label, p }: { label: string; p: { done: number; total: number } }) {
-  const full = p.total > 0 && p.done === p.total;
-  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
-  return (
-    <div class={`pk-progress${full ? ' full' : ''}`} role="status">
-      <span>{label}</span>
-      <b>{full ? '✓ All packed' : p.total ? `${p.done} of ${p.total} packed` : 'Nothing on the list yet'}</b>
-      <span class={`pk-bar${full ? ' full' : ''}`} aria-hidden="true"><i style={`width:${pct}%`} /></span>
-    </div>
   );
 }
 

@@ -16,6 +16,10 @@
   --hot-bg: light-dark(#fff5f4, #2a1514);
   --ok-bg: light-dark(#dcf3e5, #143524);
   --ok-ink: light-dark(#17703f, #6fdc9c);
+  /* Header panels: see-through edges, buttons lighter than the panel, boxes to type in darker. */
+  --edge: light-dark(#1d4e8929, #ffffff1a);
+  --raise: light-dark(#ffffff, #22384f);
+  --well: light-dark(#ffffff, #0e1b29);
   --warn-bg: light-dark(#fff4d6, #2e2510);
   --warn-ink: light-dark(#7a4b00, #f2c46b);
   --warn-line: light-dark(#e0a422, #8a6417);

@@ -1,7 +1,4 @@
 /* Ticket-style booking cards */
-.bsub { margin: 4px 0 0; color: var(--mute); font-size: 16px; }
-.bk-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
-.bk-title h2 { margin: 0; }
 /* Which bookings to show: one bar across the page, the count above its name. The chosen one is filled in its own colour. */
 .bk-filter { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 14px 0 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
 .bk-filter button { min-height: 58px; padding: 6px 2px; border: 0; background: none; font-size: 14px; font-weight: 700; line-height: 1.25; }

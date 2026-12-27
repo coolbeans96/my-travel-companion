@@ -1,3 +1,4 @@
+import { PageHead } from '../../ui/PageHead';
 import { useRef, useState } from 'preact/hooks';
 import type { Booking, BookingStatus, Trip } from '../../model/schema';
 import { newId } from '../../model/util';
@@ -107,11 +108,13 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
 
   return (
     <section aria-labelledby="bk-h">
-      <div class="bk-title">
-        <h2 class="sec" id="bk-h">Bookings</h2>
-        <button type="button" class="primary" onClick={add}>Add booking</button>
-      </div>
-      <p class="bsub">Tap a ticket to show it full-screen at the gate.</p>
+      <PageHead
+        tab="bookings"
+        id="bk-h"
+        title="Bookings"
+        fact={!trip.bookings.length ? 'Nothing added yet' : [sum.todo && `${sum.todo} to book`, sum.buy && `${sum.buy} to buy`].filter(Boolean).join(', ') || 'All booked'}
+        action={<button type="button" class="primary" aria-label="Add booking" onClick={add}>Add</button>}
+      />
       {trip.bookings.length > 0 && !arranging && (
         <div class="bk-filter" role="group" aria-label="Show">
           {only('all', trip.bookings.length, 'All', `${trip.bookings.length} in all`)}

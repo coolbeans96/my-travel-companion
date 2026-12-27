@@ -27,7 +27,7 @@ for (const width of [320, 384])
           const r = el.getBoundingClientRect();
           return { top: Math.round(r.top), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), cut: el.scrollWidth > el.clientWidth };
         });
-        return { title: all('.bk-title > *'), filter: all('.bk-filter button'), view: all('.viewbtns button'), page: document.documentElement.scrollWidth };
+        return { panel: all('.dayhero'), title: all('.hd-name, .hd-row > button'), filter: all('.bk-filter button'), view: all('.viewbtns button'), page: document.documentElement.scrollWidth };
       });
       expect(m.page).toBe(width);
       expect(m.filter).toHaveLength(4);
@@ -38,9 +38,9 @@ for (const width of [320, 384])
         expect(Math.max(...row.map((b) => b.w)) - Math.min(...row.map((b) => b.w))).toBeLessThanOrEqual(2);
         expect(row.some((b) => b.cut)).toBe(false);
       }
-      // Both rows and Add booking end at the same edge.
-      expect(Math.abs(m.view[1].right - m.title[1].right)).toBeLessThanOrEqual(1);
-      expect(Math.abs(m.filter[3].right - m.title[1].right)).toBeLessThanOrEqual(2);
+      // Both rows end at the same edge as the header panel.
+      expect(Math.abs(m.view[1].right - m.panel[0].right)).toBeLessThanOrEqual(1);
+      expect(Math.abs(m.filter[3].right - m.panel[0].right)).toBeLessThanOrEqual(2);
     });
 
 test('the filters pick one kind, and All brings the rest back', async ({ page }) => {

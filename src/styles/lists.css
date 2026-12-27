@@ -2,15 +2,10 @@
 .seg button[aria-pressed='true'] { background: var(--blue); color: #fff; }
 
 .sh-hero { margin-bottom: 0; }
-.sh-title { display: flex; align-items: center; gap: 12px; }
-.sh-title h2 { margin: 0; }
-.dayhero.sh-hero .meta { margin: 2px 0 0; }
-.ic.sh-bag svg { width: 50px; height: 50px; stroke-width: 1.5; }
 .sh-bag rect { fill: currentColor; stroke: none; transition: transform 0.35s ease-out; }
 .sh-people { display: flex; flex-wrap: wrap; gap: 8px; }
 .sh-people .chip { min-height: 44px; max-width: 100%; }
-.sh-hero .sh-people { margin-top: 12px; }
-.sh-add { margin: 12px 0 0; }
+.sh-add { margin: 10px 0 0; }
 .forwho { margin-left: 6px; color: var(--mute); font-size: 14px; }
 .sh-views { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 8px 0 4px; border-bottom: 1px solid var(--line); }
 .sh-views button { min-height: 44px; padding: 0 2px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--mute); font-weight: 700; }
@@ -74,14 +69,8 @@
 .danger-link { color: var(--red) !important; }
 
 /* Packing */
-.pk-who { display: flex; width: 100%; margin: 12px 0 8px; }
-.pk-who button { flex: 1 1 0; min-width: 0; padding: 8px 6px; font-size: 15px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pk-who small { font-size: 12px; font-weight: 800; opacity: 0.8; }
-.pk-progress { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin: 0 0 12px; font-size: 14px; }
-.pk-progress > b { font-size: 14px; color: var(--mute); }
-.pk-progress.full > b { color: var(--ok-ink); }
-.pk-progress .pk-bar { height: 8px; border-radius: 4px; }
-.pk-tip { margin: -6px 0 12px; }
+.pk-tip { margin: 0 0 12px; }
+.dayhero .pk-bar { width: auto; height: 7px; margin: 12px 4px 2px; border-radius: 4px; background: var(--edge); }
 .pk-bar { display: block; width: 100%; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .pk-bar i { display: block; height: 100%; background: var(--red); transition: width 0.3s ease; }
 .pk-bar.full i { background: #2b8a3e; }

@@ -48,7 +48,7 @@ test('places show without scrolling, and every row of buttons lines up', async (
       return [Math.round(r.left), Math.round(r.right)];
     }));
     for (const e of edges) expect(e).toEqual(edges[0]);
-    for (const group of ['.pl-two', '.pl-kinds', '.pl-show']) {
+    for (const group of ['.pl-kinds', '.pl-show']) {
       const sizes = await page.locator(`${group} > button`).evaluateAll((bs) => bs.map((b) => {
         const r = b.getBoundingClientRect();
         return { w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), cut: b.scrollWidth > b.clientWidth };
@@ -60,6 +60,10 @@ test('places show without scrolling, and every row of buttons lines up', async (
         expect(s.cut).toBe(false);
       }
     }
+    // Search and Import share one row.
+    const tools = await page.locator('.hd-tools > *').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }));
+    expect(tools).toHaveLength(2);
+    expect(tools[0]).toEqual(tools[1]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   await expect(page.getByRole('group', { name: 'Type' }).getByRole('button')).toHaveCount(5);

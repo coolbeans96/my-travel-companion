@@ -5,6 +5,7 @@ import { toast } from '../../ui/dialogs';
 import { TripMap } from '../../ui/map/TripMap';
 import type { MapPoint } from '../../ui/map/types';
 import { useFormPage } from '../../ui/useFormPage';
+import { PageHead, WhoPicker } from '../../ui/PageHead';
 import { daysForArea } from '../../logic/places';
 import { areaName } from '../../logic/itinerary';
 import { newShoppingItem, rulesFor, shopGroups, shopLink, shopPlace } from '../../logic/shopping';
@@ -91,24 +92,16 @@ export function Shopping({ trip, sub = '' }: { trip: Trip; sub?: string }) {
 
   return (
     <section aria-labelledby="sh-h">
-      <div class="dayhero sh-hero">
-        <div class="sh-title">
-          <Bag full={items.length ? bought.length / items.length : 0} />
-          <div>
-            <h2 class="sec" id="sh-h">Shopping</h2>
-            <p class="meta" role="status">
-              {!items.length ? 'Nothing on your list yet' : !open.length ? 'All bought' : `${open.length} to buy${bought.length ? `, ${bought.length} bought` : ''}`}
-            </p>
-          </div>
-        </div>
-        {people.length > 1 && (
-          <div class="sh-people" role="group" aria-label="Whose list">
-            <button type="button" class="chip" aria-pressed={who === ''} onClick={() => pickWho('')}>Everyone</button>
-            {people.map((p) => (
-              <button key={p.id} type="button" class="chip" aria-pressed={who === p.id} onClick={() => pickWho(p.id)}>{p.name}</button>
-            ))}
-          </div>
-        )}
+      <PageHead
+        tab="shopping"
+        id="sh-h"
+        title="Shopping"
+        class="sh-hero"
+        live
+        icon={<Bag full={items.length ? bought.length / items.length : 0} />}
+        fact={!items.length ? 'Nothing on your list yet' : !open.length ? 'All bought' : `${open.length} to buy${bought.length ? `, ${bought.length} bought` : ''}`}
+      >
+        <WhoPicker people={people} who={who} onPick={pickWho} />
         <form class="addrow sh-add" onSubmit={(e) => { e.preventDefault(); addWithForm(); }}>
           <input
             type="text"
@@ -119,7 +112,7 @@ export function Shopping({ trip, sub = '' }: { trip: Trip; sub?: string }) {
           />
           <button class="primary" type="submit">Add</button>
         </form>
-      </div>
+      </PageHead>
       {ideas.length > 0 && (
         <div class="sh-ideas" role="group" aria-label="Ideas">
           {(allIdeas ? ideas : ideas.slice(0, FEW)).map((x) => <button key={x.name} type="button" onClick={() => add(x.name)}>+ {x.name}</button>)}

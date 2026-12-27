@@ -13,14 +13,32 @@
 .dayhead h2 { margin: 0; font-size: clamp(24px, 4.5vw, 34px); line-height: 1.15; }
 .dayhead .meta { color: var(--mute); }
 /* The title's panel: title, date and hotel, plan and weather together, tinted like the header. */
-.dayhero { margin: 4px 0 14px; padding: 14px 16px; border: 1px solid light-dark(#c9dbef, #2b4766); border-radius: 16px; background: light-dark(#e8f1fb, #15273b); }
-.dayhero .dayhead { margin: 0; }
+.dayhero { margin: 4px 0 14px; padding: 12px; border: 1px solid var(--edge); border-radius: 22px; background: light-dark(#e8f1fb, #15273b); }
+.dayhero > .dayhead, .dayhero > .meta, .dayhero > .dayplan, .dayhero > .moved, .dayhero > .wxwrap { margin-left: 4px; margin-right: 4px; }
+.dayhero :is(.primary, .ghost, .btn, .who button, input) { border-radius: 10px; }
+.dayhero :is(.ghost, .btn, .who button) { background: var(--raise); border-color: var(--edge); }
+.dayhero :is(input, select) { background: var(--well); border-color: var(--edge); }
+/* The same top row in every section (PageHead): icon, name and facts, main button. */
+.hd-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding-left: 4px; }
+.hd-row > .ic[data-tab] svg { width: 32px; height: 32px; stroke-width: 2.2; }
+.hd-row > button { flex: none; min-height: 44px; }
+.hd-name { flex: 1; min-width: 0; }
+.dayhero .hd-name h2 { margin: 0; font-size: 24px; line-height: 1.15; }
+.dayhero .hd-name .meta { margin: 2px 0 0; }
+.hd-tools { display: flex; gap: 8px; margin-top: 10px; }
+.hd-tools input { flex: 1; min-width: 0; min-height: 44px; }
+.hd-tools button { flex: none; }
+.hd-tools button:only-child { flex: 1; }
+.who { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.who button { flex: 1 1 72px; min-width: fit-content; max-width: 100%; min-height: 44px; padding: 4px 10px; border: 1px solid var(--edge); font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.dayhero .who button[aria-pressed='true'] { background: var(--action); color: #fff; }
+.dayhero .dayhead { margin-top: 0; margin-bottom: 0; }
 .dayhero h2 { text-wrap: balance; }
 .dayhero h2 .dn { display: block; margin-bottom: 4px; font-size: 14px; color: var(--blue2); }
 .dayhero .meta { margin-top: 4px; font-size: 15px; line-height: 1.4; color: light-dark(#4b5a6b, #a9b9ca); }
 .dayplan { margin: 10px 0 0; }
-.dayhero .wxwrap { margin: 12px 0 0; }
-.dayhero .wxbar { padding: 12px 0 0; border: 0; border-top: 1px solid light-dark(#c9dbef, #2b4766); border-radius: 0; background: none; }
+.dayhero .wxwrap { margin-top: 12px; margin-bottom: 0; }
+.dayhero .wxbar { padding: 12px 0 0; border: 0; border-top: 1px solid var(--edge); border-radius: 0; background: none; }
 .dayhero .wxbar small { color: light-dark(#4b5a6b, #a9b9ca); }
 .dayhero .wxhours { margin-top: 10px; border-top: 1px solid var(--line); border-radius: 12px; }
 .moved { display: inline-block; margin-top: 6px; font-size: 14px; font-weight: 700; color: var(--red); }
@@ -208,11 +226,24 @@ th { font-size: 14px; color: var(--mute); font-weight: 700; }
 .fold.ovdays > summary h3 { font-size: 19px; }
 .fold.ovconfirm { margin-top: 18px; }
 /* A day's summary card: the title row folds it. */
+/* Plan's header is one line that slides as a whole: icon and name leave to the left, so the days get the full width. */
+.plan-head { margin-bottom: 12px; padding: 8px 12px; }
+.plan-head .hd-row { position: relative; margin: 0 -12px; padding: 4px 28px 4px 16px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; -webkit-mask-image: linear-gradient(to right, transparent, #000 14px calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 14px calc(100% - 28px), transparent); }
+@media (pointer: coarse) { .plan-head .hd-row { scrollbar-width: none; } }
+.plan-head .hd-row > .ic { flex: none; scroll-snap-align: start; }
+.plan-head .hd-name { flex: none; }
+.plan-head .days { position: static; flex: none; margin-left: 6px; padding: 0; overflow: visible; scroll-snap-type: none; }
+.plan-head .days button.ov { min-width: 0; }
+.plan-head .days button { min-height: 50px; border-color: var(--edge); border-radius: 10px; background: var(--raise); }
+.plan-head .days button[aria-pressed='true'] { background: var(--action); border-color: var(--action); }
+.ov-nights { margin: 0 4px 10px; color: var(--mute); }
+/* The day's own card is plainer than the header above it. */
+.dayhero.dh-card { background: light-dark(#f4f7fa, #121b25); border-color: var(--line); }
 .dh-card .dayhead { position: relative; display: block; min-height: 32px; }
 .dh-card h2 { font-size: 20px; line-height: 1.25; }
 .dh-card h2 .dn { line-height: 1.6; }
 .dh-card h2 .dn, .dh-card h2:not(:has(.dn)) { padding-right: 125px; }
-.dh-fold { position: absolute; inset: -8px; display: flex; justify-content: flex-end; align-items: flex-start; gap: 8px; padding: 8px; border: 0; border-radius: 12px; background: none; color: light-dark(#4b5a6b, #a9b9ca); font-size: 15px; line-height: 1.5; }
+.dh-fold { position: absolute; inset: -8px -4px; display: flex; justify-content: flex-end; align-items: flex-start; gap: 8px; padding: 8px; border: 0; border-radius: 12px; background: none; color: light-dark(#4b5a6b, #a9b9ca); font-size: 15px; line-height: 1.5; }
 .dh-card .dayhead + .meta { margin-top: 8px; }
 /* One row of equal buttons, as in Places and Bookings. */
 .daybtns { gap: 8px; margin: 0 0 10px; }

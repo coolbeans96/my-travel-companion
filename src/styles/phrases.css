@@ -1,8 +1,4 @@
 /* Phrases, taxi cards, emergency card */
-.ph-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.ph-title h2 { margin: 0; }
-.ph-title button { min-height: 44px; }
-.dayhero .ph-title .meta { margin: 2px 0 0; }
 .ph-lang { margin: 12px 0 0; }
 .ph-lang select { width: 100%; }
 .ph-sos { display: block; width: 100%; min-height: 52px; margin-top: 12px; padding: 10px 18px; border: 0; border-radius: 12px; background: var(--red-solid); color: #fff; font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }

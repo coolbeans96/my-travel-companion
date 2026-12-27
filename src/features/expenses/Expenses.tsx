@@ -9,6 +9,7 @@ import { downloadText } from '../../ui/files';
 import { ExpenseEditor } from './ExpenseEditor';
 import { tripHref } from '../../router';
 import { useFormPage } from '../../ui/useFormPage';
+import { PageHead } from '../../ui/PageHead';
 import { CategoriesBox, RatesBox } from './Panels';
 
 /** `sub` is the id of the expense being edited, or 'new'. The form has its own address: see useFormPage. */
@@ -60,13 +61,13 @@ export function Expenses({ trip, sub = '' }: { trip: Trip; sub?: string }) {
 
   return (
     <section aria-labelledby="ex-h">
-      <div class="dayhead">
-        <div>
-          <h2 class="sec" id="ex-h" style="margin:0">Expenses</h2>
-          <p class="bsub">Who paid, who shares, and who owes whom.</p>
-        </div>
-        <button type="button" class="primary" onClick={() => edit('new')}>Add expense</button>
-      </div>
+      <PageHead
+        tab="expenses"
+        id="ex-h"
+        title="Expenses"
+        fact={totals.length ? `${totals.map((t) => fmtMoney(t.total, t.currency)).join(' + ')} spent` : 'Nothing spent yet'}
+        action={<button type="button" class="primary" aria-label="Add expense" onClick={() => edit('new')}>Add</button>}
+      />
 
       {!list.length ? (
         <div class="placeholder">

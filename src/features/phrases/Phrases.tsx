@@ -1,3 +1,4 @@
+import { PageHead } from '../../ui/PageHead';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Phrase, Phrasebook, TaxiCard, Trip } from '../../model/schema';
 import { confirmDialog, promptText, toast } from '../../ui/dialogs';
@@ -150,22 +151,22 @@ export function Phrases({ trip, sub = '' }: { trip: Trip; sub?: string }) {
 
   return (
     <section aria-labelledby="ph-h">
-      <div class="dayhero ph-hero">
-        <div class="ph-title">
-          <div>
-            <h2 class="sec" id="ph-h">{editing ? 'Edit phrases' : 'Phrases'}</h2>
-            {!editing && <p class="meta">{[pb.languageName, ready ? `${ready} ready to use` : 'nothing ready to use yet'].filter(Boolean).join(', ')}</p>}
-          </div>
-          {editing
-            ? <button type="button" class="primary" onClick={stopEditing}>Done</button>
-            : <button type="button" class="ghost" onClick={startEditing}>Edit</button>}
-        </div>
+      <PageHead
+        tab="phrases"
+        id="ph-h"
+        title={editing ? 'Edit phrases' : 'Phrases'}
+        class="ph-hero"
+        fact={!editing && [pb.languageName, ready ? `${ready} ready to use` : 'nothing ready to use yet'].filter(Boolean).join(', ')}
+        action={editing
+          ? <button type="button" class="primary" onClick={stopEditing}>Done</button>
+          : <button type="button" class="ghost" onClick={startEditing}>Edit</button>}
+      >
         {(editing || !lang) && languageBox}
         {!editing && <button type="button" class="ph-sos" onClick={() => setShow({ kind: 'sos' })}>Emergency card</button>}
         {!editing && (all.length > 0 || pb.taxiCards.length > 0 || q) && (
           <input type="search" aria-label="Search phrases" placeholder="Search phrases or taxi cards" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
         )}
-      </div>
+      </PageHead>
 
       {found ? (
         <div class="ph-found">

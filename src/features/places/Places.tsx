@@ -1,3 +1,4 @@
+import { PageHead } from '../../ui/PageHead';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Place, Trip } from '../../model/schema';
 import { newId, safeUrl } from '../../model/util';
@@ -158,19 +159,21 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
 
   return (
     <section aria-labelledby="pl-h">
-      <div class="dayhero pl-hero">
-        <div class="pl-title">
-          <h2 class="sec" id="pl-h">Places</h2>
-          <p class="meta">{trip.places.length ? `${trip.places.length} saved${visited ? `, ${visited} visited` : ''}` : 'Nothing saved yet'}</p>
-        </div>
-        {trip.places.length > 0 && (
-          <input type="search" aria-label="Search places" placeholder="Search places or areas" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-        )}
-        <div class="pl-two">
-          <button type="button" class="primary" onClick={() => edit('new')}>Add place</button>
+      <PageHead
+        tab="places"
+        id="pl-h"
+        title="Places"
+        class="pl-hero"
+        fact={trip.places.length ? `${trip.places.length} saved${visited ? `, ${visited} visited` : ''}` : 'Nothing saved yet'}
+        action={<button type="button" class="primary" aria-label="Add place" onClick={() => edit('new')}>Add</button>}
+      >
+        <div class="hd-tools">
+          {trip.places.length > 0 && (
+            <input type="search" aria-label="Search places" placeholder="Search places or areas" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+          )}
           <button type="button" class="ghost" onClick={doImport} disabled={busy}>{busy ? 'Importing…' : 'Import'}</button>
         </div>
-      </div>
+      </PageHead>
       {msg && <p class="imp-msg" role="status">{msg} <button type="button" class="link" onClick={() => setMsg('')}>Dismiss</button></p>}
 
       {!trip.places.length && <p class="placeholder">Save restaurants, sights and shops here. They show on the days you’re nearby.</p>}

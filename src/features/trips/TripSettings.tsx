@@ -15,6 +15,9 @@ import { exportFileName } from '../../db/files';
 import { shareOrDownload } from '../../ui/files';
 import { CoverPicker } from './CoverPicker';
 import { SharePanel } from '../share/SharePanel';
+import { PageHead } from '../../ui/PageHead';
+import { useLive } from '../../db/live';
+import { getShare } from '../../sync/state';
 
 const draftsOf = (t: Trip): TravellerDraft[] => t.travellers.map((x) => ({ id: x.id, name: x.name, short: x.short }));
 
@@ -27,6 +30,7 @@ export function TripSettings({ trip }: { trip: Trip }) {
   const [others, setOthers] = useState(trip.currencies.filter((c) => c !== trip.baseCurrency).join(', '));
   const [people, setPeople] = useState(draftsOf(trip));
   const [err, setErr] = useState('');
+  const share = useLive(async () => (await getShare(trip.id)) ?? null, [trip.id]);
 
   // The trip as it was when the form was filled in, to tell my changes from others' on saving.
   const [opened, setOpened] = useState(trip);
@@ -153,7 +157,7 @@ export function TripSettings({ trip }: { trip: Trip }) {
 
   return (
     <section aria-labelledby="set-h">
-      <h2 class="sec" id="set-h">Trip settings</h2>
+      <PageHead tab="settings" id="set-h" title="Trip settings" fact={share === undefined ? ' ' : share && !share.ended ? 'Shared with your group' : 'Only on this phone'} />
       <div style="max-width:640px"><CoverPicker trip={trip} /></div>
       <form onSubmit={onSubmit} noValidate style="max-width:640px">
         <div class="field">

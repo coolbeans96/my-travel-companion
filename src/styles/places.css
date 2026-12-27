@@ -5,10 +5,6 @@
 .howto ul { padding-left: 20px; }
 .howto li { margin: 6px 0; }
 .pl-hero { margin-bottom: 10px; }
-.pl-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
-.pl-title h2 { margin: 0; }
-.dayhero .pl-title .meta { margin: 0; }
-.pl-hero input[type='search'] { display: block; width: 100%; min-height: 46px; margin-top: 8px; }
 .pl-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 /* Every row of buttons fills the width, so their edges line up. */
 .pl-kinds, .pl-show { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 8px; }

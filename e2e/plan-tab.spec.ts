@@ -37,12 +37,12 @@ const place = (page: Page) => form(page).getByLabel('Place', { exact: true });
 const lefts = (page: Page, sel: string) => page.locator(sel).evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }));
 
 test('the summary card is open on every day you open, and folds', async ({ page }) => {
-  const stay = page.locator('.dayhero').getByText(/^Stay:/);
+  const stay = page.locator('.dh-card').getByText(/^Stay:/);
   await expect(stay).toBeVisible();
   await page.getByRole('button', { name: /^Summary of Day 2/ }).click();
   await expect(stay).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /^Day 2: / })).toBeVisible();
-  expect((await page.locator('.dayhero').boundingBox())!.height).toBeLessThan(125);
+  expect((await page.locator('.dh-card').boundingBox())!.height).toBeLessThan(125);
   await page.getByRole('button', { name: /^Summary of Day 2/ }).click();
   await expect(stay).toBeVisible();
   await page.getByRole('button', { name: /^Summary of Day 2/ }).click();
@@ -51,6 +51,49 @@ test('the summary card is open on every day you open, and folds', async ({ page 
   await page.getByRole('button', { name: /^Day 2,/ }).click();
   await expect(stay).toBeVisible();
 });
+
+for (const width of [320, 384])
+  test(`${width} px: Plan and the days share one line, which stays put whichever one is open`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 687 });
+    const top = (sel: string) => page.locator(sel).evaluate((e) => Math.round(e.getBoundingClientRect().top + scrollY));
+    const seen = new Set<number>();
+    for (const name of [/^Trip overview/, /^Day 1,/, /^Day 2,/, /^Day 5,/]) {
+      const button = page.locator('.days').getByRole('button', { name });
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.plan-head').getByRole('heading', { name: 'Plan' })).toBeVisible();
+      // Icon, name and days share one line, and the chosen day is whole.
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const [head, strip] = [(await page.locator('.plan-head h2').boundingBox())!, (await page.locator('.days').boundingBox())!];
+      expect(strip.x).toBeGreaterThanOrEqual(head.x + head.width);
+      expect(Math.abs(head.y + head.height / 2 - (strip.y + strip.height / 2))).toBeLessThanOrEqual(2);
+      expect((await page.locator('.plan-head').boundingBox())!.height).toBeLessThan(85);
+      seen.add(await top('.days'));
+      await noSideScroll(page);
+    }
+    expect([...seen]).toHaveLength(1);
+  });
+
+for (const width of [320, 384])
+  test(`${width} px: swiping the days takes over Plan’s space, and swiping back brings it back`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 687 });
+    const title = page.locator('.plan-head h2');
+    await page.getByRole('button', { name: 'Trip overview' }).click();
+    await expect(title).toBeInViewport({ ratio: 1 });
+    const row = page.locator('.plan-head .hd-row');
+    await row.evaluate((e) => { e.scrollLeft = e.scrollWidth; });
+    await expect(title).not.toBeInViewport();
+    // Days now start where the icon was.
+    const first = () => page.evaluate(() => {
+      const left = document.querySelector('.plan-head')!.getBoundingClientRect().left;
+      return Math.min(...[...document.querySelectorAll('.days button')].map((b) => b.getBoundingClientRect()).filter((r) => r.right > left + 30).map((r) => r.left - left));
+    });
+    expect(await first()).toBeLessThan(40);
+    await expect(page.getByRole('button', { name: /^Day 5,/ })).toBeInViewport({ ratio: 1 });
+    await row.evaluate((e) => { e.scrollLeft = 0; });
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await noSideScroll(page);
+  });
 
 for (const width of [320, 384]) {
   test(`${width} px: Edit day, map and Compact stay in one even row`, async ({ page }) => {
@@ -257,6 +300,7 @@ test('taking off a link that held the position says so', async ({ page }) => {
   await link(page).fill('');
   await expect(form(page)).not.toContainText('On the map');
 });
+
 
 for (const width of [320, 384]) {
   test(`${width} px: a time range can be read in both forms`, async ({ page }) => {

@@ -5,6 +5,7 @@ import { dayViews } from '../../logic/dayswap';
 import { todayIndex } from '../../logic/itinerary';
 import { go, tripHref } from '../../router';
 import { useFormPage } from '../../ui/useFormPage';
+import { PageHead } from '../../ui/PageHead';
 import { Overview } from './Overview';
 import { DayPage } from './DayPage';
 import { DayEditor } from './DayEditor';
@@ -22,12 +23,14 @@ export function Itinerary({ trip, sub }: { trip: Trip; sub: string }) {
   const page = useFormPage({ open: editing ? sub : '', home: tripHref(trip.id, 'itinerary', String(sel)), what: 'this day' });
   // Centre the chosen day in the row of days. A layout effect, so it runs before App marks a new page as seen.
   useLayoutEffect(() => {
-    const row = strip.current;
+    // The whole header line slides, so "Plan" makes room for the days.
+    const row = strip.current?.closest<HTMLElement>('.hd-row');
     const btn = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (!row || !btn) return;
     // Back: move only the row, so the page stays where you were on it.
     if (history.state?.seen) row.scrollLeft = btn.offsetLeft - (row.clientWidth - btn.offsetWidth) / 2;
     else btn.scrollIntoView({ block: 'nearest', inline: 'center' });
+    if (sel === 0) row.scrollLeft = 0;
   }, [sel]);
 
   const pick = (k: number) => go(tripHref(trip.id, 'itinerary', k === 0 ? 'overview' : String(k)));
@@ -43,23 +46,25 @@ export function Itinerary({ trip, sub }: { trip: Trip; sub: string }) {
   return (
     <section aria-label="Itinerary">
       {!editing && (
-        <div class="days" ref={strip} role="toolbar" aria-label="Choose overview or a day" onKeyDown={onKey}>
-          <button type="button" class="ov" aria-pressed={sel === 0} onClick={() => pick(0)}>
-            Trip overview<small>{fmtDate(trip.startDate, { day: 'numeric', month: 'short' })} – {fmtDate(trip.endDate, { day: 'numeric', month: 'short' })}</small>
-          </button>
-          {views.map((v) => (
-            <button
-              key={v.slot}
-              type="button"
-              aria-pressed={sel === v.slot + 1}
-              class={v.slot === ti ? 'today' : undefined}
-              aria-label={`Day ${v.slot + 1}, ${fmtDate(v.date, { weekday: 'long', day: 'numeric', month: 'long' })}${v.slot === ti ? ', today' : ''}`}
-              onClick={() => pick(v.slot + 1)}
-            >
-              Day {v.slot + 1}<small>{v.slot === ti ? 'Today' : fmtDate(v.date)}</small>
+        <PageHead tab="itinerary" title="Plan" class="plan-head" action={
+          <div class="days" ref={strip} role="toolbar" aria-label="Choose overview or a day" onKeyDown={onKey}>
+            <button type="button" class="ov" aria-label="Trip overview" aria-pressed={sel === 0} onClick={() => pick(0)}>
+              Overview<small>{fmtDate(trip.startDate, { day: 'numeric', month: 'short' })} – {fmtDate(trip.endDate, { day: 'numeric', month: 'short' })}</small>
             </button>
-          ))}
-        </div>
+            {views.map((v) => (
+              <button
+                key={v.slot}
+                type="button"
+                aria-pressed={sel === v.slot + 1}
+                class={v.slot === ti ? 'today' : undefined}
+                aria-label={`Day ${v.slot + 1}, ${fmtDate(v.date, { weekday: 'long', day: 'numeric', month: 'long' })}${v.slot === ti ? ', today' : ''}`}
+                onClick={() => pick(v.slot + 1)}
+              >
+                Day {v.slot + 1}<small>{v.slot === ti ? 'Today' : fmtDate(v.date)}</small>
+              </button>
+            ))}
+          </div>
+        } />
       )}
       {!view ? (
         <Overview trip={trip} views={views} />

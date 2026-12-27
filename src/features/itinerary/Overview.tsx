@@ -18,17 +18,7 @@ export function Overview({ trip, views }: { trip: Trip; views: DayView[] }) {
   const nights = nightsSummary(trip);
   return (
     <>
-      <div class="dayhero">
-        <div class="dayhead">
-          <div>
-            <h2>Trip overview</h2>
-            <div class="meta">
-              {trip.days.length} day{trip.days.length === 1 ? '' : 's'}
-              {nights ? `: ${nights}` : ''}
-            </div>
-          </div>
-        </div>
-      </div>
+      {nights && <p class="ov-nights">{trip.days.length} day{trip.days.length === 1 ? '' : 's'}: {nights}</p>}
       <TripWeather trip={trip} views={views} />
       <OverviewMap trip={trip} views={views} />
       <div class="ovgrid">
