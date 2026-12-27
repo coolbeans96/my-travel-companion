@@ -7,9 +7,9 @@ import { CAT_EMOJI } from '../places/Places';
 const CAT_ORDER: PlaceCategory[] = ['sight', 'food', 'shop', 'stay'];
 
 /** Saved places grouped by type; within each type, those in the day's areas (★) come first. */
-function placesByType(trip: Trip, areaIds: string[]) {
+function placesByType(trip: Trip, areaIds: string[], order: PlaceCategory[]) {
   const near = (p: Place) => !!p.areaId && areaIds.includes(p.areaId);
-  return CAT_ORDER.map((c) => ({
+  return order.map((c) => ({
     category: c,
     places: trip.places
       .filter((p) => p.category === c)
@@ -23,8 +23,12 @@ function placesByType(trip: Trip, areaIds: string[]) {
  * tap ▾ for the whole saved list. The lists are part of the page: Android shows
  * a browser's own suggestions only above the keyboard, and only the matches.
  */
-export function PlaceBox({ trip, areaIds, id, value, own, autoFocus = false, onType, onPick }: {
+export function PlaceBox({ trip, areaIds, id, value, own, autoFocus = false, label = 'Place', placeholder, order = CAT_ORDER, onType, onPick }: {
   trip: Trip;
+  label?: string;
+  placeholder?: string;
+  /** Which types of place come first. */
+  order?: PlaceCategory[];
   areaIds: string[];
   id: string;
   value: string;
@@ -59,7 +63,7 @@ export function PlaceBox({ trip, areaIds, id, value, own, autoFocus = false, onT
       </button>
     </li>
   );
-  const groups = open || value !== settled ? placesByType(trip, areaIds) : [];
+  const groups = open || value !== settled ? placesByType(trip, areaIds, order) : [];
   const all = groups.flatMap((g) => g.places);
   const isNear = new Set(all.filter((x) => x.near).map((x) => x.place.id));
   const matches = open || value === settled || value === own
@@ -68,14 +72,14 @@ export function PlaceBox({ trip, areaIds, id, value, own, autoFocus = false, onT
 
   return (
     <div class="field" ref={field}>
-      <label for={id}>Place</label>
+      <label for={id}>{label}</label>
       <div class="pb">
         <input
           id={id}
           ref={input}
           type="text"
           autoComplete="off"
-          placeholder={trip.places.length ? 'Type a name, or tap ▾' : 'e.g. Belém Tower'}
+          placeholder={placeholder ?? (trip.places.length ? 'Type a name, or tap ▾' : 'e.g. Belém Tower')}
           value={value}
           onInput={(e) => {
             setOpen(false);

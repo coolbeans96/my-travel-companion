@@ -15,6 +15,7 @@ export function TripMap({
   onDrag,
   empty,
   area,
+  onSelect,
 }: {
   points: MapPoint[];
   line?: boolean;
@@ -24,12 +25,16 @@ export function TripMap({
   empty?: string;
   /** Keeps the map on screen, around these points, while there are none to draw. */
   area?: MapPoint[];
+  /** Tapping a point calls this instead of showing its box. */
+  onSelect?: (id: string) => void;
 }) {
   const shown = points.length > 0 || !!area?.length;
   const el = useRef<HTMLDivElement>(null);
   const handle = useRef<MapHandle | null>(null);
   const dragRef = useRef(onDrag);
   dragRef.current = onDrag;
+  const selectRef = useRef(onSelect);
+  selectRef.current = onSelect;
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
 
@@ -56,7 +61,10 @@ export function TripMap({
     import('./leafletMap')
       .then(({ createMap }) => {
         if (gone || !el.current || handle.current) return;
-        handle.current = createMap(el.current, { onDrag: (id, lat, lng) => dragRef.current?.(id, lat, lng) });
+        handle.current = createMap(el.current, {
+          onDrag: (id, lat, lng) => dragRef.current?.(id, lat, lng),
+          onSelect: onSelect && ((id) => selectRef.current?.(id)),
+        });
         handle.current.update(points, line, area);
         setState('ready');
       })

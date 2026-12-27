@@ -1,9 +1,21 @@
 /* Shopping and Packing */
 .seg button[aria-pressed='true'] { background: var(--blue); color: #fff; }
 
-.sh-add { margin: 12px 0 8px; }
-.sh-who { margin: 12px 0 0; flex-wrap: wrap; }
-.forwho { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--hot-bg); font-size: 12px; font-weight: 800; vertical-align: 2px; }
+.sh-hero { margin-bottom: 0; }
+.sh-title { display: flex; align-items: center; gap: 12px; }
+.sh-title h2 { margin: 0; }
+.dayhero.sh-hero .meta { margin: 2px 0 0; }
+.ic.sh-bag svg { width: 50px; height: 50px; stroke-width: 1.5; }
+.sh-bag rect { fill: currentColor; stroke: none; transition: transform 0.35s ease-out; }
+.sh-people { display: flex; flex-wrap: wrap; gap: 8px; }
+.sh-people .chip { min-height: 44px; max-width: 100%; }
+.sh-hero .sh-people { margin-top: 12px; }
+.sh-add { margin: 12px 0 0; }
+.forwho { margin-left: 6px; color: var(--mute); font-size: 14px; }
+.sh-views { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 8px 0 4px; border-bottom: 1px solid var(--line); }
+.sh-views button { min-height: 44px; padding: 0 2px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--mute); font-weight: 700; }
+.sh-views button[aria-pressed='true'] { border-color: light-dark(#a84e12, #ffab73); color: var(--ink); }
+.sh-views ~ .tripmap { margin-top: 12px; }
 .field .lbl { display: block; font-weight: 700; margin-bottom: 6px; }
 .fold > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; list-style: none; }
 .fold > summary::-webkit-details-marker { display: none; }
@@ -20,37 +32,46 @@
 .box form textarea { width: 100%; margin: 4px 0 8px; }
 .swapwrap { margin-top: 20px; }
 .sh-add input, .pk-add input { flex: 1; min-width: 0; }
-.sh-ideas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; color: var(--mute); font-size: 14px; }
-.sh-ideas .btn { min-height: 40px; padding: 4px 12px; font-size: 14px; }
+.sh-ideas { display: flex; flex-wrap: wrap; column-gap: 16px; padding: 4px 4px 0; }
+.sh-ideas button { min-height: 40px; padding: 0; border: 0; background: none; color: var(--blue2); font-size: 15px; text-align: left; }
+.sh-ideas .more { color: var(--mute); text-decoration: underline; }
 
 .sh-group { margin: 0 0 18px; }
 .sh-group h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 2px; font-size: 18px; }
 .sh-group h3 .days { font-size: 13px; font-weight: 800; color: var(--red); }
+.sh-group h3 a { color: inherit; }
+.sh-group h3 .where { font-size: 14px; font-weight: 400; color: var(--mute); }
+.sh-views ~ .sh-group { margin-top: 16px; }
 .sh-group .hint { margin: 0 0 6px; }
 
 .shlist, .pklist { list-style: none; margin: 0; padding: 0; }
 .shlist > li, .pklist > li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); padding: 6px 0; }
-.shlist > li.sh-editing { display: block; border: 0; }
 .shlist .tick, .pklist .tick { display: grid; place-items: center; width: 44px; min-height: 44px; cursor: pointer; }
 .shlist .tick input, .pklist .tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--red); cursor: pointer; }
 .shlist .t, .pklist .t { min-width: 0; }
 .shlist .t b, .pklist .t b { font-weight: 700; }
 .shlist .t small, .pklist .t small { display: block; color: var(--mute); }
 .shlist .t small.tip { color: var(--ink); }
+.shlist .t .at { display: flex; align-items: center; min-height: 36px; font-size: 15px; text-decoration: none; }
+.shlist .t .addshop { padding: 0; min-height: 36px; font-size: 15px; text-decoration: none; }
 .shlist li.done .t b, .pklist li.done .t b { text-decoration: line-through; color: var(--mute); }
 .shops { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
 .shopchip { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--blue2); font-size: 14px; font-weight: 700; text-decoration: none; }
-.shopchip .pin { font-size: 12px; }
+
 .sh-bought { margin-top: 10px; }
 .sh-bought summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; }
 
-.sh-edit { border: 1px solid var(--blue2); border-radius: 14px; padding: 12px; margin: 6px 0 10px; background: var(--card); }
-.sh-shop textarea, .pl-edit textarea { width: 100%; }
-.sh-shop { border-bottom: 1px dashed var(--line); padding-bottom: 8px; margin-bottom: 10px; }
-.sh-shops > .ghost { margin-bottom: 10px; }
+/* The item form */
+.sh-form, .pl-edit { max-width: 640px; }
+.sh-picked { list-style: none; margin: 0 0 10px; padding: 0; }
+.sh-one { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.sh-one .nm { flex: 1; overflow-wrap: anywhere; }
+.sh-picked .sh-one { border-bottom: 1px solid var(--line); }
+.sh-link { padding: 6px 0; }
+.sh-link .field { margin-bottom: 8px; }
+.sh-form .sh-paste { display: block; margin: -8px 0 10px; }
+.sh-area .sh-one { padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 .danger-link { color: var(--red) !important; }
-label.inline { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
-label.inline input { width: 20px; height: 20px; }
 
 /* Packing */
 .pk-who { display: flex; width: 100%; margin: 12px 0 8px; }

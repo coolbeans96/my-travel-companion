@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Place, PlaceCategory, Trip } from '../../model/schema';
 import { newId, safeUrl } from '../../model/util';
 import { updateTrip } from '../../db/trips';
 import { CATEGORY_LABEL, areaName, placeUrl, todayIndex } from '../../logic/itinerary';
-import { PlacesFileError, coordsFromText, daysForArea, matchArea, readMapText } from '../../logic/places';
+import { PlacesFileError, daysForArea, matchArea, readMapText } from '../../logic/places';
+import { placeEdited } from '../../logic/shopping';
 import { findPlace } from '../../ui/findPlace';
-import { AddPinButton, LinkPinNote, askForPin, linkWithoutPin, offerPins, type LatLng } from '../../ui/pins';
+import { AddPinButton, offerPins, type LatLng } from '../../ui/pins';
+import { MapLinkField } from '../../ui/MapLinkField';
+import { useFormPage } from '../../ui/useFormPage';
 import { confirmDialog, toast } from '../../ui/dialogs';
 import { pickFile } from '../../ui/files';
 import { TripMap } from '../../ui/map/TripMap';
@@ -47,7 +50,8 @@ export function placePoint(trip: Trip, p: Place, dim = false): MapPoint | null {
   };
 }
 
-export function Places({ trip }: { trip: Trip }) {
+/** `sub` is the id of the place being edited, or 'new'. The form has its own address: see useFormPage. */
+export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const [cat, setCat] = useState<PlaceCategory | 'all'>('all');
   const [area, setArea] = useState<string>('');
   const [todo, setTodo] = useState(false);
@@ -84,8 +88,12 @@ export function Places({ trip }: { trip: Trip }) {
   };
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  // The place as it was when the form opened: it stays open if someone else deletes it meanwhile.
+  const held = useRef<Place | null>(null);
+  if (held.current?.id !== sub) held.current = trip.places.find((p) => p.id === sub) ?? null;
+  const editing = sub === 'new' ? 'new' : held.current;
+  const page = useFormPage({ open: editing ? sub : '', home: tripHref(trip.id, 'places'), what: 'this place' });
+  const edit = (id: string) => page.enter(tripHref(trip.id, 'places', id));
   const [howOpen] = useState(() => !trip.places.length);
   const ti = todayIndex(trip);
   const todayAreas = ti >= 0 ? trip.days[ti].areaIds : [];
@@ -124,6 +132,8 @@ export function Places({ trip }: { trip: Trip }) {
     }
   };
 
+  if (editing) return <PlaceEditor key={sub} trip={trip} place={editing === 'new' ? null : editing} onDone={page.close} onDirty={page.onDirty} />;
+
   // Group: category → area, areas in trip order.
   const groups = CATS.map((c) => {
     const inCat = shown.filter((p) => p.category === c);
@@ -151,7 +161,7 @@ export function Places({ trip }: { trip: Trip }) {
           <p class="bsub">Your saved Google Maps places, sorted by area. Each day shows the ones nearby.</p>
         </div>
         <div class="btnrow">
-          <button type="button" class="ghost" onClick={() => setAdding(true)}>Add place</button>
+          <button type="button" class="ghost" onClick={() => edit('new')}>Add place</button>
           <button type="button" class="primary" onClick={doImport} disabled={busy}>{busy ? 'Importing…' : 'Import'}</button>
         </div>
       </div>
@@ -167,7 +177,6 @@ export function Places({ trip }: { trip: Trip }) {
         <p class="hint">Files are read on this phone. Places already in the trip are skipped, so importing again is safe. CSV lists often lack exact locations: those places are listed but can’t be placed on the map.</p>
       </details>
 
-      {adding && <PlaceEditor trip={trip} place={null} onDone={() => setAdding(false)} />}
 
       {trip.places.length > 0 && (
         <>
@@ -238,15 +247,8 @@ export function Places({ trip }: { trip: Trip }) {
                       </button>
                       <DayLinks trip={trip} areaId={aid} />
                     </h4>
-                    {/* Hidden rather than removed, so a half-typed edit isn't lost by folding. */}
                     <ul class="pl-list" hidden={!open}>
-                      {ps.map((p) =>
-                        editing === p.id ? (
-                          <li key={p.id}><PlaceEditor trip={trip} place={p} onDone={() => setEditing(null)} /></li>
-                        ) : (
-                          <PlaceRow key={p.id} trip={trip} p={p} today={todayAreas.includes(p.areaId)} onEdit={() => setEditing(p.id)} />
-                        ),
-                      )}
+                      {ps.map((p) => <PlaceRow key={p.id} trip={trip} p={p} today={todayAreas.includes(p.areaId)} onEdit={() => edit(p.id)} />)}
                     </ul>
                   </div>
                   );
@@ -322,7 +324,8 @@ export async function pinPlace(tripId: string, placeId: string, c: LatLng) {
   toast('Pin added');
 }
 
-export function PlaceEditor({ trip, place, onDone }: { trip: Trip; place: Place | null; onDone: () => void }) {
+/** `onDirty` hears whether the form holds anything not saved yet. */
+function PlaceEditor({ trip, place, onDone, onDirty }: { trip: Trip; place: Place | null; onDone: () => void; onDirty: (dirty: boolean) => void }) {
   const [name, setName] = useState(place?.name ?? '');
   const [category, setCategory] = useState<PlaceCategory>(place?.category ?? 'food');
   const [areaId, setAreaId] = useState(place?.areaId ?? '');
@@ -331,16 +334,19 @@ export function PlaceEditor({ trip, place, onDone }: { trip: Trip; place: Place 
   const [err, setErr] = useState('');
   /** A pin added by hand in this form. */
   const [pin, setPin] = useState<LatLng | null>(null);
-  const addPin = async () => {
-    const c = await askForPin(name.trim() || readMapText(link).name || 'this place');
-    if (c) setPin(c);
-  };
+  /** Set while saving, so a second tap can't add the place twice. */
+  const busy = useRef(false);
+  const now = JSON.stringify([name, category, areaId, note, link, pin]);
+  const [atStart] = useState(now);
+  useLayoutEffect(() => onDirty(now !== atStart), [now]);
   const pid = place?.id ?? 'new';
   // Fill in the name from a pasted share or link, unless it was typed by hand.
   const changeLink = (v: string) => {
     const typedByHand = !!name && name !== readMapText(link).name;
     const now = readMapText(v);
     if (!typedByHand && now.url && now.name) setName(now.name);
+    // A pin added by hand belongs to the link it was added for.
+    if (now.url !== readMapText(link).url) setPin(null);
     setLink(v);
   };
 
@@ -351,6 +357,8 @@ export function PlaceEditor({ trip, place, onDone }: { trip: Trip; place: Place 
     const url = mt.url ? safeUrl(mt.url) : '';
     const typed = mt.coords ?? pin;
     if (link.trim() && !url && !mt.coords) return setErr('Paste a link starting with https://, or leave it empty.');
+    if (busy.current) return;
+    busy.current = true;
     let savedId = place?.id ?? '';
     const t2 = await updateTrip(trip.id, (t) => {
       let p = t.places.find((x) => x.id === place?.id);
@@ -380,7 +388,8 @@ export function PlaceEditor({ trip, place, onDone }: { trip: Trip; place: Place 
         p.areaId = m.areaId;
         p.areaGuessed = m.guessed;
       }
-    });
+      placeEdited(t, p.id);
+    }).finally(() => { busy.current = false; });
     toast(place ? 'Place saved' : 'Place added');
     onDone();
     // No location in the link: look the place up by name in the background.
@@ -416,28 +425,18 @@ export function PlaceEditor({ trip, place, onDone }: { trip: Trip; place: Place 
   };
 
   return (
-    <form class="editor pl-edit" onSubmit={save} noValidate aria-label={place ? `Edit ${place.name}` : 'Add a place'}>
-      <div class="field">
-        <label for={`pe-u-${pid}`}>Google Maps share or link</label>
-        <textarea id={`pe-u-${pid}`} rows={2} placeholder="In Google Maps tap Share, then paste here" value={link} onInput={(e) => changeLink(e.currentTarget.value)} />
-        {coordsFromText(link) ? (
-          <p class="hint">Location found in the link. ✓</p>
-        ) : pin ? (
-          <p class="hint">📍 Pin added by you. <button type="button" class="link" onClick={() => setPin(null)}>Remove</button></p>
-        ) : place && place.lat !== null && link === place.url ? (
-          <p class="hint">📍 On the map. <button type="button" class="link" onClick={addPin}>Move the pin</button></p>
-        ) : linkWithoutPin(link) ? (
-          readMapText(link).address ? (
-            <p class="hint">
-              No map position in this link, so it will be found by its address: {readMapText(link).address}. If that fails, you’ll be asked to add the pin.
-            </p>
-          ) : (
-            <LinkPinNote text={link} onAdd={addPin} />
-          )
-        ) : (
-          <p class="hint">Optional. The name is filled in from it when the share includes it.</p>
-        )}
-      </div>
+    <form class="editor pl-edit" onSubmit={save} noValidate aria-labelledby="pe-h">
+      <h2 class="sec" id="pe-h">{place ? 'Edit place' : 'Add a place'}</h2>
+      <MapLinkField
+        id={`pe-u-${pid}`}
+        value={link}
+        name={name}
+        pin={pin}
+        pinned={!!place && place.lat !== null && link === place.url}
+        hint="Optional. The name is filled in from it when the share includes it."
+        onInput={changeLink}
+        onPin={setPin}
+      />
       <div class="field">
         <label for={`pe-n-${pid}`}>Name</label>
         <input id={`pe-n-${pid}`} type="text" value={name} onInput={(e) => setName(e.currentTarget.value)} />
@@ -461,8 +460,8 @@ export function PlaceEditor({ trip, place, onDone }: { trip: Trip; place: Place 
         <label for={`pe-o-${pid}`}>Note</label>
         <input id={`pe-o-${pid}`} type="text" value={note} onInput={(e) => setNote(e.currentTarget.value)} />
       </div>
-      <p class="err" role="alert">{err}</p>
-      <div class="btnrow">
+      <div class="btnrow sticky-save">
+        <p class="err" role="alert" style="flex-basis:100%;margin:0">{err}</p>
         <button class="primary" type="submit">Save</button>
         <button class="ghost" type="button" onClick={onDone}>Cancel</button>
         {place && <button class="danger" type="button" onClick={remove} style="margin-left:auto">Delete</button>}

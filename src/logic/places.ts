@@ -357,6 +357,9 @@ export interface ImportResult {
   noCoords: number;
 }
 
+/** The list name of places made by the Shopping tab. They go when no item uses them. */
+export const SHOP_LIST = 'Shopping list';
+
 /** Turn parsed rows into trip places, skipping ones already in the trip. */
 export function toPlaces(trip: Trip, rows: RawPlace[], forced: PlaceCategory | '' = ''): ImportResult {
   const have = new Set(trip.places.map((p) => placeKey(p.name)));
@@ -377,7 +380,7 @@ export function toPlaces(trip: Trip, rows: RawPlace[], forced: PlaceCategory | '
       lng: r.lng,
       note: r.note.slice(0, 300),
       tags: r.tags.split(/[;]/).map((x) => x.trim()).filter(Boolean).join('; '),
-      list: r.list.slice(0, 80),
+      list: r.list.trim() === SHOP_LIST ? `${SHOP_LIST} (imported)` : r.list.slice(0, 80),
       visited: false,
       areaGuessed: guessed,
     });

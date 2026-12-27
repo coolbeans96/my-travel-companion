@@ -18,7 +18,7 @@ import { isReadOnly } from '../../sync/state';
 import { dayViews, isSwapped, resetDays, swapDays, type DayView } from '../../logic/dayswap';
 import { areaName, dirUrl, placeUrl, placesNear, shoppingNear, stopTarget, stopUrl } from '../../logic/itinerary';
 import { tripHref } from '../../router';
-import { shopUrl } from '../../logic/shopping';
+import { shopLink } from '../../logic/shopping';
 import { toast } from '../../ui/dialogs';
 import { Fold } from '../../ui/Fold';
 import { Linked } from '../../ui/Linked';
@@ -533,7 +533,7 @@ export function NearbyShoppingList({ trip, view }: { trip: Trip; view: DayView }
               <b>{it.name}</b> — {it.areaIds.filter((a) => d.areaIds.includes(a)).map((a) => areaName(trip, a)).join(', ')}
               {it.shops.length > 0 && (
                 <div class="shops">
-                  {it.shops.map((s) => <a key={s.id} class="shopchip" href={shopUrl(s)} target="_blank" rel="noopener">🛍️ {s.name || s.mapQuery}</a>)}
+                  {it.shops.map((s) => <a key={s.id} class="shopchip" href={shopLink(trip, s)} target="_blank" rel="noopener">🛍️ {s.name || s.mapQuery}</a>)}
                 </div>
               )}
               {it.note && <><br /><span class="tag">{it.note}</span></>}

@@ -85,6 +85,7 @@ test('add a shopping item and tick it', async ({ page }) => {
   await page.goto('./' + T + 'shopping');
   await page.getByRole('textbox').first().fill('Test souvenir');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.locator('form.editor').getByRole('button', { name: 'Save', exact: true }).click();
   const box = page.getByLabel('Test souvenir: bought');
   await box.check();
   await expect(box).toBeChecked();

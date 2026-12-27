@@ -1,65 +1,60 @@
-import { useState } from 'preact/hooks';
-import type { ShopRef, ShoppingItem, Trip } from '../../model/schema';
-import { newId } from '../../model/util';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ShoppingItem, Trip } from '../../model/schema';
 import { updateTrip } from '../../db/trips';
-import { confirmDialog, toast } from '../../ui/dialogs';
-import { findPlace } from '../../ui/findPlace';
-import { LinkPinNote, linkWithoutPin, offerPins } from '../../ui/pins';
-import { daysForArea, readMapText } from '../../logic/places';
+import { toast } from '../../ui/dialogs';
+import { TripMap } from '../../ui/map/TripMap';
+import type { MapPoint } from '../../ui/map/types';
+import { useFormPage } from '../../ui/useFormPage';
+import { daysForArea } from '../../logic/places';
 import { areaName } from '../../logic/itinerary';
-import { newShoppingItem, placeShop, rulesFor, shopLookups, shopUrl, syncShopping } from '../../logic/shopping';
+import { newShoppingItem, rulesFor, shopGroups, shopLink, shopPlace } from '../../logic/shopping';
 import { tripHref } from '../../router';
+import { ItemEditor } from './ItemEditor';
+import { saveShopping } from './save';
 
 const ext = { target: '_blank', rel: 'noopener' } as const;
 
-/** Save a change to the list, keep Places in step, then find new shops on the map in the background. */
-export async function saveShopping(tripId: string, fn: (t: Trip) => void) {
-  const t = await updateTrip(tripId, (d) => {
-    fn(d);
-    syncShopping(d);
-  });
-  const todo = shopLookups(t);
-  if (!todo.length || !navigator.onLine) return;
-  let found = 0;
-  const missed: string[] = [];
-  for (const { placeId, q, address } of todo) {
-    try {
-      const hit = await findPlace(t, q, address);
-      if (!hit) { missed.push(q); continue; }
-      await updateTrip(tripId, (d) => placeShop(d, placeId, hit.lat, hit.lng));
-      found++;
-    } catch {
-      missed.push(q);
-    }
-  }
-  // Offer to pin the shops not found, once per shop in this session (saving again shouldn't nag).
-  const ask = todo.filter((x) => missed.includes(x.q) && !askedShops.has(x.placeId));
-  for (const x of ask) askedShops.add(x.placeId);
-  if (ask.length) {
-    if (found) toast(found === 1 ? 'Shop added to Places, on the map' : `${found} shops added to Places, on the map`);
-    const added = await offerPins(ask.map((x) => ({ name: x.q, save: async (c) => { await updateTrip(tripId, (d) => placeShop(d, x.placeId, c.lat, c.lng)); } })));
-    if (added) toast(added === 1 ? 'Pin added' : `${added} pins added`);
-  } else if (missed.length) toast(`${missed.join(', ')} isn’t on the map yet: add the pin in Places.`);
-  else if (found) toast(found === 1 ? 'Shop added to Places, on the map' : `${found} shops added to Places, on the map`);
-}
+const VIEWS = [['all', 'List'], ['area', 'Area'], ['shop', 'Shop'], ['map', 'Map']] as const;
+type View = (typeof VIEWS)[number][0];
 
-/** Shops already offered a pin this session. */
-const askedShops = new Set<string>();
+/** Ideas shown before "more ideas". */
+const FEW = 3;
 
-type View = 'area' | 'all';
-
-export function Shopping({ trip }: { trip: Trip }) {
+/** `sub` is the id of the item being edited, or 'new'. The form has its own address: see useFormPage. */
+export function Shopping({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const [text, setText] = useState('');
-  const [editing, setEditing] = useState<string | null>(null);
-  const [view, setView] = useState<View>(() => (localStorage.getItem('tc.shopview2') as View) || 'all');
+  const typedName = useRef('');
+  const [allIdeas, setAllIdeas] = useState(false);
+  const [view, setView] = useState<View>(() => {
+    const v = localStorage.getItem('tc.shopview2');
+    return VIEWS.find(([id]) => id === v)?.[0] ?? 'all';
+  });
   const people = trip.travellers;
   const [who, setWho] = useState<string>(() => {
     const s = localStorage.getItem('tc.shopwho.' + trip.id) ?? '';
     return people.some((p) => p.id === s) ? s : '';
   });
+  // The item as it was when the form opened: it stays open if someone else deletes it meanwhile.
+  const held = useRef<ShoppingItem | null>(null);
+  /** The item being added, not on the list until it's saved. */
+  const draft = useRef<ShoppingItem | null>(null);
+  if (sub === 'new') draft.current ??= newShoppingItem(trip, '', who ? [who] : []);
+  else draft.current = null;
+  if (held.current?.id !== sub) held.current = trip.shopping.items.find((i) => i.id === sub) ?? null;
+  const editing = draft.current ?? held.current;
+  // The form has the name now: opening another one later starts afresh.
+  useEffect(() => { if (sub === 'new') typedName.current = ''; }, [sub]);
+  const page = useFormPage({ open: editing ? sub : '', home: tripHref(trip.id, 'shopping'), what: 'this item' });
+  const edit = (id: string) => page.enter(tripHref(trip.id, 'shopping', id));
+  if (editing) return <ItemEditor key={sub} trip={trip} item={editing} isNew={sub === 'new'} typedName={typedName.current} onDone={page.close} onDirty={page.onDirty} />;
+
   const pickWho = (id: string) => {
     setWho(id);
     try { localStorage.setItem('tc.shopwho.' + trip.id, id); } catch { /* fine */ }
+  };
+  const pickView = (v: View) => {
+    setView(v);
+    try { localStorage.setItem('tc.shopview2', v); } catch { /* not saved: fine */ }
   };
   // A person's view shows their own items and everyone's.
   const items = trip.shopping.items.filter((i) => !who || !i.forIds.length || i.forIds.includes(who));
@@ -68,10 +63,13 @@ export function Shopping({ trip }: { trip: Trip }) {
   const have = new Set(items.map((i) => i.name.toLowerCase()));
   const ideas = trip.shopping.ideas.filter((x) => !have.has(x.name.toLowerCase()));
 
-  const pick = (v: View) => {
-    setView(v);
-    try { localStorage.setItem('tc.shopview2', v); } catch { /* not saved: fine */ }
+  /** What was typed goes into the whole form, to add its shop and the rest. */
+  const addWithForm = () => {
+    typedName.current = text.trim().slice(0, 120);
+    setText('');
+    page.enter(tripHref(trip.id, 'shopping', 'new'));
   };
+  /** An idea is added with one tap. */
   const add = async (name: string) => {
     const n = name.trim();
     if (!n) return;
@@ -85,103 +83,196 @@ export function Shopping({ trip }: { trip: Trip }) {
       const it = t.shopping.items.find((x) => x.id === id);
       if (it) it.done = done;
     });
-
-  const row = (it: ShoppingItem, inArea?: string) =>
-    editing === it.id ? (
-      <li key={(inArea ?? '') + it.id} class="sh-editing"><ItemEditor trip={trip} item={it} onDone={() => setEditing(null)} /></li>
-    ) : (
-      <ItemRow key={(inArea ?? '') + it.id} trip={trip} it={it} inArea={inArea} onToggle={toggle} onEdit={() => setEditing(it.id)} />
-    );
-
-  // Group open items by area, in trip order; items with no area at the end.
-  const groups = trip.areas
-    .map((a) => ({ a, list: open.filter((i) => i.areaIds.includes(a.id)) }))
-    .filter((g) => g.list.length);
-  const loose = open.filter((i) => !i.areaIds.some((a) => trip.areas.some((x) => x.id === a)));
+  const list = (its: ShoppingItem[], within: Within = {}) => (
+    <ul class="shlist">
+      {its.map((it) => <ItemRow key={it.id} trip={trip} it={it} within={within} onToggle={toggle} onEdit={() => edit(it.id)} />)}
+    </ul>
+  );
 
   return (
     <section aria-labelledby="sh-h">
-      <div class="dayhead">
-        <div>
-          <h2 class="sec" id="sh-h" style="margin:0">Shopping</h2>
-          <p class="bsub">{open.length} to buy{bought.length ? ` · ${bought.length} bought` : ''}. Items show on the days you’re near them.</p>
+      <div class="dayhero sh-hero">
+        <div class="sh-title">
+          <Bag full={items.length ? bought.length / items.length : 0} />
+          <div>
+            <h2 class="sec" id="sh-h">Shopping</h2>
+            <p class="meta" role="status">
+              {!items.length ? 'Nothing on your list yet' : !open.length ? 'All bought' : `${open.length} to buy${bought.length ? `, ${bought.length} bought` : ''}`}
+            </p>
+          </div>
         </div>
+        {people.length > 1 && (
+          <div class="sh-people" role="group" aria-label="Whose list">
+            <button type="button" class="chip" aria-pressed={who === ''} onClick={() => pickWho('')}>Everyone</button>
+            {people.map((p) => (
+              <button key={p.id} type="button" class="chip" aria-pressed={who === p.id} onClick={() => pickWho(p.id)}>{p.name}</button>
+            ))}
+          </div>
+        )}
+        <form class="addrow sh-add" onSubmit={(e) => { e.preventDefault(); addWithForm(); }}>
+          <input
+            type="text"
+            value={text}
+            placeholder={who ? `Add to ${people.find((p) => p.id === who)?.name}’s list` : 'Add something to buy'}
+            aria-label="Something to buy"
+            onInput={(e) => setText(e.currentTarget.value)}
+          />
+          <button class="primary" type="submit">Add</button>
+        </form>
       </div>
-
-      {people.length > 1 && (
-        <div class="seg sh-who" role="group" aria-label="Whose list">
-          <button type="button" aria-pressed={who === ''} onClick={() => pickWho('')}>Everyone</button>
-          {people.map((p) => (
-            <button key={p.id} type="button" aria-pressed={who === p.id} onClick={() => pickWho(p.id)}>{p.name}</button>
-          ))}
-        </div>
-      )}
-      <form class="addrow sh-add" onSubmit={(e) => { e.preventDefault(); void add(text); setText(''); }}>
-        <input
-          type="text"
-          value={text}
-          placeholder={who ? `Add to ${people.find((p) => p.id === who)?.name}’s list` : 'Add something to buy'}
-          aria-label="Something to buy"
-          onInput={(e) => setText(e.currentTarget.value)}
-        />
-        <button class="primary" type="submit">Add</button>
-      </form>
       {ideas.length > 0 && (
-        <div class="sh-ideas" aria-label="Ideas">
-          <span>Ideas:</span>
-          {ideas.map((x) => <button key={x.name} type="button" class="btn" onClick={() => add(x.name)}>+ {x.name}</button>)}
-        </div>
-      )}
-
-      {open.length > 0 && (
-        <div class="seg" role="group" aria-label="Show">
-          <button type="button" aria-pressed={view === 'all'} onClick={() => pick('all')}>List</button>
-          <button type="button" aria-pressed={view === 'area'} onClick={() => pick('area')}>By area</button>
-        </div>
-      )}
-
-      {!items.length && <p class="placeholder">Nothing on your list yet. Add gifts, snacks and things to pick up, with the shops that sell them.</p>}
-
-      {view === 'all' ? (
-        open.length > 0 && <ul class="shlist">{open.map((i) => row(i))}</ul>
-      ) : (
-        <>
-          {groups.map(({ a, list }) => {
-            const days = daysForArea(trip, a.id);
-            return (
-              <div class="sh-group" key={a.id}>
-                <h3>
-                  {a.name}
-                  {days.length > 0 && <span class="days">Day {days.join(', ')}</span>}
-                </h3>
-                {a.shopHint && <p class="hint">{a.shopHint}</p>}
-                <ul class="shlist">{list.map((i) => row(i, a.id))}</ul>
-              </div>
-            );
-          })}
-          {loose.length > 0 && (
-            <div class="sh-group">
-              <h3>No area yet</h3>
-              <p class="hint">Add a shop with a map link, or pick an area with ✎, to see these on the right days.</p>
-              <ul class="shlist">{loose.map((i) => row(i))}</ul>
-            </div>
+        <div class="sh-ideas" role="group" aria-label="Ideas">
+          {(allIdeas ? ideas : ideas.slice(0, FEW)).map((x) => <button key={x.name} type="button" onClick={() => add(x.name)}>+ {x.name}</button>)}
+          {ideas.length > FEW && (
+            <button type="button" class="more" aria-expanded={allIdeas} onClick={() => setAllIdeas(!allIdeas)}>
+              {allIdeas ? 'Fewer ideas' : `${ideas.length - FEW} more idea${ideas.length - FEW > 1 ? 's' : ''}`}
+            </button>
           )}
+        </div>
+      )}
+
+      {open.length > 0 ? (
+        <>
+          <div class="sh-views" role="group" aria-label="Show">
+            {VIEWS.map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={view === id} onClick={() => pickView(id)}>{label}</button>
+            ))}
+          </div>
+          {view === 'all' ? list(open)
+            : view === 'area' ? <ByArea trip={trip} open={open} list={list} />
+              : view === 'shop' ? <ByShop trip={trip} open={open} list={list} />
+                : <OnMap trip={trip} open={open} list={list} />}
         </>
+      ) : !items.length && (
+        <p class="placeholder">Add gifts, snacks and things to pick up, with the shops that sell them. They show on the days you’re nearby.</p>
       )}
 
       {bought.length > 0 && (
         <details class="sh-bought">
           <summary>Bought ({bought.length})</summary>
-          <ul class="shlist">{bought.map((i) => row(i))}</ul>
+          {list(bought)}
         </details>
       )}
     </section>
   );
 }
 
-function ItemRow({ trip, it, inArea, onToggle, onEdit }: { trip: Trip; it: ShoppingItem; inArea?: string; onToggle: (id: string, d: boolean) => void; onEdit: () => void }) {
+/** The bag in the header: it fills up as things are bought. */
+function Bag({ full }: { full: number }) {
+  return (
+    <span class="ic sh-bag" data-tab="shopping" aria-hidden="true">
+      <svg viewBox="0 0 24 24">
+        <clipPath id="sh-bag"><path d="M5.5 8h13l1 12h-15z" /></clipPath>
+        <g clip-path="url(#sh-bag)"><rect x="4" y="8" width="16" height="12" style={{ transform: `translateY(${12 * (1 - full)}px)` }} /></g>
+        <path d="M5.5 8h13l1 12h-15z" />
+        <path d="M9 8V7a3 3 0 0 1 6 0v1" />
+      </svg>
+    </span>
+  );
+}
+
+/** What the heading above already says, so the row needn't. */
+interface Within { areaId?: string; shopKey?: string }
+type ListOf = (items: ShoppingItem[], within?: Within) => preact.JSX.Element;
+interface ViewProps { trip: Trip; open: ShoppingItem[]; list: ListOf }
+
+/** Items by area, in the trip's area order; items with no area at the end. */
+function ByArea({ trip, open, list }: ViewProps) {
+  const groups = trip.areas.map((a) => ({ a, its: open.filter((i) => i.areaIds.includes(a.id)) })).filter((g) => g.its.length);
+  const loose = open.filter((i) => !i.areaIds.some((a) => trip.areas.some((x) => x.id === a)));
+  return (
+    <>
+      {groups.map(({ a, its }) => {
+        const days = daysForArea(trip, a.id);
+        return (
+          <div class="sh-group" key={a.id}>
+            <h3>
+              {a.name}
+              {days.length > 0 && <span class="days">Day {days.join(', ')}</span>}
+            </h3>
+            {a.shopHint && <p class="hint">{a.shopHint}</p>}
+            {list(its, { areaId: a.id })}
+          </div>
+        );
+      })}
+      {loose.length > 0 && (
+        <div class="sh-group">
+          <h3>No area yet</h3>
+          <p class="hint">Add a shop, or pick an area with ✎, to see these on the right days.</p>
+          {list(loose)}
+        </div>
+      )}
+    </>
+  );
+}
+
+function ByShop({ trip, open, list }: ViewProps) {
+  const { groups, loose } = shopGroups(trip, open);
+  return (
+    <>
+      {groups.map((g) => (
+        <div class="sh-group" key={g.key}>
+          <h3>
+            <a href={shopLink(trip, g.shop)} {...ext}>{g.name}</a>
+            {g.place?.areaId && <span class="where">{areaName(trip, g.place.areaId)}</span>}
+          </h3>
+          {list(g.items, { shopKey: g.key })}
+        </div>
+      ))}
+      {loose.length > 0 && (
+        <div class="sh-group">
+          <h3>No shop yet</h3>
+          {list(loose)}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A pin per shop, with how many things to buy there. Tap one to see them below. */
+function OnMap({ trip, open, list }: ViewProps) {
+  const [picked, setPicked] = useState('');
+  const pinned = shopGroups(trip, open).groups.filter((g) => g.place && g.place.lat !== null && g.place.lng !== null);
+  const sel = pinned.find((g) => g.key === picked) ?? pinned[0];
+  const points = useMemo<MapPoint[]>(
+    () => pinned.map((g) => ({
+      id: g.key,
+      lat: g.place!.lat!,
+      lng: g.place!.lng!,
+      kind: 'stop',
+      title: `${g.name}: ${g.items.length} to buy`,
+      badge: String(g.items.length),
+      color: g === sel ? '#c8302a' : '#1d4e89',
+    })),
+    [trip, open.map((i) => i.id).join(), sel?.key],
+  );
+  const on = new Set(pinned.flatMap((g) => g.items));
+  const off = open.filter((i) => !on.has(i)).length;
+  return (
+    <>
+      <TripMap points={points} label="Map of shops" height={280} empty="None of your shops has a pin yet. Add a shop from Places with ✎, or paste its Google Maps link." onSelect={setPicked} />
+      {sel && (
+        <div class="sh-group sh-sel" aria-live="polite">
+          <h3>
+            <a href={shopLink(trip, sel.shop)} {...ext}>{sel.name}</a>
+            {sel.place?.areaId && <span class="where">{areaName(trip, sel.place.areaId)}</span>}
+          </h3>
+          {list(sel.items, { shopKey: sel.key })}
+        </div>
+      )}
+      {sel && off > 0 && <p class="hint">{off} not on the map. Give {off > 1 ? 'them' : 'it'} a shop with a pin to show {off > 1 ? 'them' : 'it'} here.</p>}
+    </>
+  );
+}
+
+function ItemRow({ trip, it, within, onToggle, onEdit }: { trip: Trip; it: ShoppingItem; within: Within; onToggle: (id: string, d: boolean) => void; onEdit: () => void }) {
   const tip = !it.shops.length ? rulesFor(trip, it)[0]?.text : '';
-  const otherAreas = it.areaIds.filter((a) => a !== inArea);
+  const shops = it.shops
+    .map((s) => ({ s, place: shopPlace(trip, s) }))
+    .filter(({ s, place }) => !within.shopKey || within.shopKey !== (place?.id ?? 'name:' + (s.name || s.mapQuery).trim().toLowerCase()));
+  // Areas the shops don't already show. A tip says where in words.
+  const shown = new Set([within.areaId, ...it.shops.map((s) => shopPlace(trip, s)?.areaId)]);
+  const areas = tip ? [] : it.areaIds.filter((a) => !shown.has(a));
   return (
     <li class={it.done ? 'done' : ''}>
       <label class="tick">
@@ -190,162 +281,20 @@ function ItemRow({ trip, it, inArea, onToggle, onEdit }: { trip: Trip; it: Shopp
       <div class="t">
         <b>{it.name}</b>
         {it.forIds.length > 0 && trip.travellers.length > 1 && (
-          <span class="forwho">{it.forIds.map((id) => trip.travellers.find((t) => t.id === id)?.name).filter(Boolean).join(', ')}</span>
+          <span class="forwho">for {it.forIds.map((id) => trip.travellers.find((t) => t.id === id)?.name).filter(Boolean).join(', ')}</span>
         )}
-        {it.shops.length > 0 && (
-          <div class="shops">
-            {it.shops.map((s) => (
-              <a key={s.id} class="shopchip" href={shopUrl(s)} {...ext}>
-                🛍️ {s.name || s.mapQuery}
-                {s.placeId && <span class="pin" title="In Places" aria-label="(in Places)">📍</span>}
-              </a>
-            ))}
-          </div>
-        )}
-        {it.note && <small>{it.note}</small>}
-        {tip && <small class="tip">💡 {tip}</small>}
-        {otherAreas.length > 0 && (
-          <small class="areas">{inArea ? 'Also: ' : ''}{otherAreas.map((a) => areaName(trip, a)).join(' · ')}</small>
-        )}
-      </div>
-      <button type="button" class="btn iconish" aria-label={`Edit ${it.name}`} onClick={onEdit}>✎</button>
-    </li>
-  );
-}
-
-/** Says what will happen with what was pasted. */
-export function MapHint({ text, shopName }: { text: string; shopName: string }) {
-  if (!text.trim()) return <>Add a link or search to put this shop in Places and on the map.</>;
-  const m = readMapText(text);
-  if (m.coords) return <>📍 Location read from the link. It will be added to Places.</>;
-  const q = (m.name || shopName).trim();
-  if (m.address) return <>📍 It will be added to Places, found by its address: {m.address}.</>;
-  if (q) return <>📍 It will be added to Places, and “{q}” looked up on the map.</>;
-  return <>This link alone doesn’t say which shop it is. Type the shop’s name below so it can be found on the map.</>;
-}
-
-interface ShopDraft { id: string; name: string; mapQuery: string; placeId: string }
-
-function ItemEditor({ trip, item, onDone }: { trip: Trip; item: ShoppingItem; onDone: () => void }) {
-  const [name, setName] = useState(item.name);
-  const [note, setNote] = useState(item.note);
-  const [shops, setShops] = useState<ShopDraft[]>(() => item.shops.map((s) => ({ ...s })));
-  const [forId, setForId] = useState(item.forIds[0] ?? '');
-  const [manual, setManual] = useState(item.areaManual);
-  const [areas, setAreas] = useState<string[]>(item.areaIds);
-  const [err, setErr] = useState('');
-  const pid = item.id;
-
-  const setShop = (i: number, patch: Partial<ShopDraft>) => setShops((old) => old.map((s, k) => (k === i ? { ...s, ...patch } : s)));
-  // Fill in the shop's name from a pasted link or share text, unless it was typed by hand.
-  const setShopLink = (i: number, mapQuery: string) =>
-    setShops((old) => old.map((s, k) => {
-      if (k !== i) return s;
-      const typedByHand = !!s.name && s.name !== readMapText(s.mapQuery).name;
-      const now = readMapText(mapQuery);
-      return { ...s, mapQuery, name: typedByHand ? s.name : now.url ? now.name : '' };
-    }));
-  const save = async (e: Event) => {
-    e.preventDefault();
-    if (!name.trim()) return setErr('Give the item a name.');
-    const clean: ShopRef[] = shops
-      .map((s) => ({ ...s, name: s.name.trim().slice(0, 120), mapQuery: s.mapQuery.trim() }))
-      .filter((s) => s.name || s.mapQuery);
-    await saveShopping(trip.id, (t) => {
-      const it = t.shopping.items.find((x) => x.id === item.id);
-      if (!it) return;
-      it.name = name.trim().slice(0, 120);
-      it.note = note.trim().slice(0, 300);
-      it.forIds = forId ? [forId] : [];
-      it.shops = clean;
-      it.areaManual = manual;
-      if (manual) it.areaIds = areas;
-    });
-    toast('Saved');
-    onDone();
-  };
-  const remove = async () => {
-    if (!(await confirmDialog('Remove this item?', <p>“{item.name}” will be removed from your shopping list{item.shops.some((s) => s.placeId) ? ', and its shops from Places if nothing else uses them' : ''}.</p>, 'Remove', true))) return;
-    await saveShopping(trip.id, (t) => { t.shopping.items = t.shopping.items.filter((x) => x.id !== item.id); });
-    toast('Removed');
-    onDone();
-  };
-
-  return (
-    <form class="editor sh-edit" onSubmit={save} noValidate aria-label={`Edit ${item.name}`}>
-      <div class="field">
-        <label for={`se-n-${pid}`}>Item</label>
-        <input id={`se-n-${pid}`} type="text" value={name} onInput={(e) => setName(e.currentTarget.value)} />
-      </div>
-      {trip.travellers.length > 1 && (
-        <div class="field">
-          <span class="lbl" id={`se-w-${pid}`}>Whose list</span>
-          <div class="seg" role="group" aria-labelledby={`se-w-${pid}`}>
-            <button type="button" aria-pressed={forId === ''} onClick={() => setForId('')}>Everyone</button>
-            {trip.travellers.map((p) => (
-              <button key={p.id} type="button" aria-pressed={forId === p.id} onClick={() => setForId(p.id)}>{p.name}</button>
-            ))}
-          </div>
-        </div>
-      )}
-      <fieldset class="sh-shops">
-        <legend>Where to buy it</legend>
-        {shops.map((s, i) => (
-          <div class="sh-shop" key={s.id}>
-            <div class="field">
-              <label for={`ss-q-${s.id}`}>Shop {shops.length > 1 ? i + 1 : ''}: Google Maps share or search</label>
-              <textarea id={`ss-q-${s.id}`} rows={2} placeholder="In Google Maps tap Share, then paste here. Or type a search." value={s.mapQuery}
-                onInput={(e) => setShopLink(i, e.currentTarget.value)} />
-            </div>
-            <div class="field">
-              <label for={`ss-n-${s.id}`}>Shop name</label>
-              <input id={`ss-n-${s.id}`} type="text" placeholder="Filled in from what you paste, if it says" value={s.name} onInput={(e) => setShop(i, { name: e.currentTarget.value })} />
-              {linkWithoutPin(s.mapQuery) && !readMapText(s.mapQuery).address ? (
-                <LinkPinNote text={s.mapQuery} />
-              ) : (
-                <p class="hint"><MapHint text={s.mapQuery} shopName={s.name} /></p>
-              )}
-            </div>
-            <button type="button" class="link danger-link" onClick={() => setShops(shops.filter((_, k) => k !== i))}>Remove this shop</button>
-          </div>
+        {shops.map(({ s, place }) => (
+          <a key={s.id} class="at" href={shopLink(trip, s)} {...ext}>
+            {within.shopKey && 'Also at '}{place?.name || s.name || s.mapQuery}
+            {place?.areaId && place.areaId !== within.areaId && `, ${areaName(trip, place.areaId)}`}
+          </a>
         ))}
-        <button type="button" class="ghost" onClick={() => setShops([...shops, { id: newId('sh'), name: '', mapQuery: '', placeId: '' }])}>
-          + Add {shops.length ? 'another shop' : 'a shop'}
-        </button>
-      </fieldset>
-      <div class="field">
-        <label for={`se-x-${pid}`}>Note</label>
-        <input id={`se-x-${pid}`} type="text" value={note} placeholder="e.g. Gift boxes for family" onInput={(e) => setNote(e.currentTarget.value)} />
+        {tip && <small class="tip">{tip}</small>}
+        {areas.length > 0 && <small>{within.areaId || it.shops.length ? 'Also: ' : ''}{areas.map((a) => areaName(trip, a)).join(', ')}</small>}
+        {it.note && <small>{it.note}</small>}
+        {!it.shops.length && !tip && !it.done && <button type="button" class="link addshop" aria-label={`Add a shop for ${it.name}`} onClick={onEdit}>Add a shop</button>}
       </div>
-      <fieldset>
-        <legend>Areas</legend>
-        <label class="inline">
-          <input type="checkbox" checked={!manual} onChange={(e) => setManual(!e.currentTarget.checked)} /> Work it out from the shops
-        </label>
-        {manual && (
-          <div class="chips" role="group" aria-label="Areas">
-            {trip.areas.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                class="chip"
-                aria-pressed={areas.includes(a.id)}
-                onClick={() => setAreas(areas.includes(a.id) ? areas.filter((x) => x !== a.id) : [...areas, a.id])}
-              >
-                {a.name}
-              </button>
-            ))}
-          </div>
-        )}
-        {!manual && <p class="hint">Now: {item.areaIds.length ? item.areaIds.map((a) => areaName(trip, a)).join(', ') : 'no area yet'}. Updated after saving.</p>}
-      </fieldset>
-      <p class="err" role="alert">{err}</p>
-      <div class="btnrow">
-        <button class="primary" type="submit">Save</button>
-        <button class="ghost" type="button" onClick={onDone}>Cancel</button>
-        <button class="danger" type="button" style="margin-left:auto" onClick={remove}>Remove</button>
-      </div>
-      {item.shops.some((s) => s.placeId) && <p class="hint">Shops with a map link are in <a href={tripHref(trip.id, 'places')}>Places</a>.</p>}
-    </form>
+      <button type="button" class="roundbtn" aria-label={`Edit ${it.name}`} title="Edit" onClick={onEdit}>✎</button>
+    </li>
   );
 }

@@ -25,7 +25,7 @@ export interface MapHandle {
 
 export function createMap(
   el: HTMLElement,
-  opts: { onDrag?: (id: string, lat: number, lng: number) => void },
+  opts: { onDrag?: (id: string, lat: number, lng: number) => void; onSelect?: (id: string) => void },
 ): MapHandle {
   // Phones pinch or double-tap to zoom; the + and − buttons are only for a mouse.
   const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -81,7 +81,10 @@ export function createMap(
         const links = (p.links ?? [])
           .map((l) => `<a href="${esc(l.href)}" target="_blank" rel="noopener">${esc(l.label)}</a>`)
           .join(' · ');
-        m.bindPopup(
+        if (opts.onSelect) {
+          m.on('click', () => opts.onSelect!(p.id));
+          m.on('keypress', (e) => { if ((e as L.LeafletKeyboardEvent).originalEvent.key === 'Enter') opts.onSelect!(p.id); });
+        } else m.bindPopup(
           `<b>${esc(p.title)}</b>${p.subtitle ? `<br><span class="pp-sub">${esc(p.subtitle)}</span>` : ''}${links ? `<div class="pp-links">${links}</div>` : ''}`,
         );
         if (p.draggable && opts.onDrag) {
