@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Expense, PaymentMethod, Trip } from '../../model/schema';
 import { fmtDate, isIsoDate, localToday, newId } from '../../model/util';
 import { addAttachment, deleteAttachment, updateTrip } from '../../db/trips';
@@ -20,9 +20,12 @@ export function parseAmount(s: string): number {
   return Number.isFinite(n) && n >= 0 ? n : NaN;
 }
 
+const SAVING_PHOTO = 'Saving receipt…';
+
 const fmtPlain = (n: number, cur: string) => (Number.isFinite(n) ? n.toFixed(minorDigits(cur)) : '');
 
-export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: Expense | null; onDone: () => void }) {
+/** `onDirty` hears whether the form holds anything not saved yet. */
+export function ExpenseEditor({ trip, expense, onDone, onDirty }: { trip: Trip; expense: Expense | null; onDone: () => void; onDirty: (dirty: boolean) => void }) {
   const ids = trip.travellers.map((t) => t.id);
   const last = [...trip.expenses].sort((a, b) => b.createdAt - a.createdAt)[0];
   const today = localToday();
@@ -64,6 +67,19 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
   const first = useRef<HTMLInputElement>(null);
+  /** Set while saving, so a second tap can't add the expense twice. */
+  const saving = useRef(false);
+  const now = JSON.stringify([
+    what, amount, currency, date, paidBy, mode, sharers, custom, method, ownRate, ownRateStr, tripRateStr, chargedStr, business, category, newCat, receipts, busy,
+  ]);
+  const [atStart] = useState(now);
+  useLayoutEffect(() => onDirty(now !== atStart), [now]);
+  // Left without saving: receipts added here go too, also one still being stored.
+  const gone = useRef(false);
+  useEffect(() => () => {
+    gone.current = true;
+    for (const r of added.current) deleteAttachment(r);
+  }, []);
 
   useEffect(() => {
     // Opening a card payment that still needs its charge: go straight to that box.
@@ -128,10 +144,16 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
       return setErr(`Check the amount charged to your card, e.g. 26.40 ${base}.`);
     }
     if (newCat && newCat.name.trim()) return setErr('Tap Add to save the new category first, or cancel it.');
+    if (busy === SAVING_PHOTO) return setErr('The receipt photo is still being saved. Try again in a moment.');
+    if (saving.current) return;
+    saving.current = true;
+    // On its way: Back needn't ask about it.
+    onDirty(false);
     const isNew = !expense;
     const id = expense?.id ?? newId('e');
     const removed = [...(expense?.receiptIds ?? []), ...added.current].filter((r) => !receipts.includes(r));
-    await updateTrip(trip.id, (t) => {
+    const kept = added.current;
+    const write = updateTrip(trip.id, (t) => {
       // Save any trip-wide cash rate typed here (used by every cash payment in that currency).
       for (const [c, v] of Object.entries(tripRateStr)) {
         const n = parseAmount(v);
@@ -153,8 +175,17 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
       else t.expenses.push({ id, createdAt: Date.now(), ...data, receiptIds: [...receipts] });
       if (!t.currencies.includes(cur)) t.currencies.push(cur);
     });
-    for (const r of removed) await deleteAttachment(r);
+    // From here its receipts belong to the expense, whatever happens to the form.
     added.current = [];
+    try {
+      await write;
+    } catch (e) {
+      added.current = kept;
+      saving.current = false;
+      onDirty(true);
+      throw e;
+    }
+    for (const r of removed) await deleteAttachment(r);
     toast(isNew ? 'Expense added' : 'Expense saved');
     onDone();
   };
@@ -179,11 +210,6 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
     setNewCat(null);
   };
 
-  const cancel = async () => {
-    for (const r of added.current) await deleteAttachment(r);
-    onDone();
-  };
-
   const remove = async () => {
     if (!expense) return;
     const ok = await confirmDialog('Delete this expense?', <p>“{expense.what || expense.business || cats.find((c) => c.id === expense.category)?.name || 'Expense'}”, {fmtMoney(expense.amount, expense.currency)}, will be removed and the balances recalculated.</p>, 'Delete expense', true);
@@ -201,11 +227,12 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
     const files = [...(input.files ?? [])].filter((f) => f.type.startsWith('image/'));
     input.value = '';
     if (!files.length) return;
-    setBusy('Saving receipt…');
+    setBusy(SAVING_PHOTO);
     try {
       for (const f of files) {
         const small = await resizeImage(f, 1800, 0.8);
         const a = await addAttachment(trip.id, small, f.name || 'receipt.jpg');
+        if (gone.current) return void deleteAttachment(a.id);
         added.current.push(a.id);
         setReceipts((r) => [...r, a.id]);
       }
@@ -222,7 +249,7 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
     <form class="editor ex-form" onSubmit={save} noValidate aria-labelledby="exf-h">
       <div class="dayhead">
         <h2 class="sec" id="exf-h" style="margin:0">{expense ? 'Edit expense' : 'Add expense'}</h2>
-        <button type="button" class="ghost" onClick={cancel}>Cancel</button>
+        <button type="button" class="ghost" onClick={onDone}>Cancel</button>
       </div>
 
       <div class="row2">
@@ -489,7 +516,7 @@ export function ExpenseEditor({ trip, expense, onDone }: { trip: Trip; expense: 
       <div class="btnrow sticky-save">
         <p class="err" role="alert" style="flex-basis:100%;margin:0">{err}</p>
         <button class="primary" type="submit">{expense ? 'Save' : 'Add expense'}</button>
-        <button class="ghost" type="button" onClick={cancel}>Cancel</button>
+        <button class="ghost" type="button" onClick={onDone}>Cancel</button>
         {expense && <button class="danger" type="button" onClick={remove} style="margin-left:auto">Delete</button>}
       </div>
     </form>

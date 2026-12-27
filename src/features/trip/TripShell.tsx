@@ -45,7 +45,8 @@ export function TripShell({ tripId, tab: asked, sub }: { tripId: string; tab: st
   }
 
   // Opening a trip without a section: Today while travelling, else the plan.
-  const tab = asked || (tripPhase(trip).kind === 'during' ? 'today' : 'itinerary');
+  const phase = tripPhase(trip);
+  const tab = asked || (phase.kind === 'during' ? 'today' : 'itinerary');
   const label = countdown(trip);
   const pill = label.match(/^\d+/) ? <><b>{label.split(' ')[0]}</b>{label.slice(label.indexOf(' '))}</> : label;
   return (
@@ -57,7 +58,8 @@ export function TripShell({ tripId, tab: asked, sub }: { tripId: string; tab: st
             <h1>{trip.name}</h1>
             <p>{fmtDateRange(trip.startDate, trip.endDate)}</p>
           </div>
-          <span class="pill">{pill}</span>
+          {/* "Day 2 today" opens the Today tab. */}
+          {phase.kind === 'during' ? <a class="pill" href={tripHref(trip.id, 'today')}>{pill}</a> : <span class="pill">{pill}</span>}
         </div>
         <nav class="tabs" aria-label="Trip sections">
           <div class="wrap">
@@ -72,7 +74,7 @@ export function TripShell({ tripId, tab: asked, sub }: { tripId: string; tab: st
       <main class="wrap" id="main">
         {tab !== 'settings' && <ShareBar tripId={trip.id} />}
         <BackupReminder trip={trip} />
-        <ErrorBoundary key={tab === 'bookings' ? tab : tab + '/' + sub} label={TABS.find(([t]) => t === tab)?.[1]}>
+        <ErrorBoundary key={tab === 'bookings' || tab === 'expenses' ? tab : tab + '/' + sub} label={TABS.find(([t]) => t === tab)?.[1]}>
         {tab === 'today' ? (
           <Today trip={trip} />
         ) : tab === 'settings' ? (
@@ -82,7 +84,7 @@ export function TripShell({ tripId, tab: asked, sub }: { tripId: string; tab: st
         ) : tab === 'bookings' ? (
           <Bookings trip={trip} sub={sub} />
         ) : tab === 'expenses' ? (
-          <Expenses key={sub} trip={trip} sub={sub} />
+          <Expenses trip={trip} sub={sub} />
         ) : tab === 'places' ? (
           <Places trip={trip} />
         ) : tab === 'shopping' ? (

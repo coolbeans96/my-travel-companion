@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import type { Area, Day, GeoPin, InfoBox, Leg, LinkItem, Place, Stop, TravelMode, Trip } from '../../model/schema';
 import { fmtDate, newId, safeUrl } from '../../model/util';
 import { updateTrip } from '../../db/trips';
@@ -37,7 +37,8 @@ const MODES: [TravelMode, string][] = [
   ['bicycling', 'Cycling'],
 ];
 
-export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: Day; slot: number; date: string; onDone: () => void }) {
+/** `onDirty` hears whether the form holds anything not saved yet. */
+export function DayEditor({ trip, day, slot, date, onDone, onDirty }: { trip: Trip; day: Day; slot: number; date: string; onDone: () => void; onDirty: (dirty: boolean) => void }) {
   // The day as it was when the form opened, to tell my changes from others' on saving.
   const [opened] = useState(day);
   const [f, setF] = useState({
@@ -58,6 +59,8 @@ export function DayEditor({ trip, day, slot, date, onDone }: { trip: Trip; day: 
   const [boxes, setBoxes] = useState<InfoBox[]>(day.infoBoxes.map((b) => ({ ...b })));
   const [err, setErr] = useState('');
   const [dirty, setDirty] = useState(false);
+  const unsaved = dirty || !!areaText.trim();
+  useLayoutEffect(() => onDirty(unsaved), [unsaved]);
 
   const allAreas = [...trip.areas, ...newAreas];
   // The stops are what you edit most: the other sections start folded,

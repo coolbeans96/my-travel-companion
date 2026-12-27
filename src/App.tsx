@@ -26,7 +26,7 @@ export function App() {
   // A layout effect, so a page that scrolls to something itself (one booking) does so afterwards.
   useLayoutEffect(() => {
     const visited = history.state?.seen;
-    if (!visited) history.replaceState({ seen: true }, '');
+    if (!visited) history.replaceState({ ...history.state, seen: true }, '');
     if (!visited && section !== lastSection.current) scrollTo({ top: 0 });
     lastSection.current = section;
   }, [route]);

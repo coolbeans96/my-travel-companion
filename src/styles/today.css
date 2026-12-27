@@ -152,47 +152,58 @@
 .wx b { font-size: 20px; }
 .wx p { margin: 2px 0; }
 
+/* A section's icon, in its own colour. Red is left out: it means delete, or today. */
+.ic[data-tab] { --h: light-dark(#45566a, #c2cedb); color: var(--h); }
+.ic[data-tab='today'] { --h: light-dark(#a86200, #ffc24b); }
+.ic[data-tab='itinerary'] { --h: light-dark(#1d5fb0, #7fb4ff); }
+.ic[data-tab='bookings'] { --h: light-dark(#6b45b8, #c3a6ff); }
+.ic[data-tab='expenses'] { --h: light-dark(#17703f, #6fdc9c); }
+.ic[data-tab='places'] { --h: light-dark(#b03070, #ff9ec4); }
+.ic[data-tab='shopping'] { --h: light-dark(#a84e12, #ffab73); }
+.ic[data-tab='phrases'] { --h: light-dark(#5a6800, #cfe06a); }
+.ic[data-tab='packing'] { --h: light-dark(#0f6c6c, #6fd6d6); }
+.ic[data-tab] svg { display: block; width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
 /* Bottom tab bar on phones */
 .bottombar { display: none; }
 @media (max-width: 760px) {
+  /* Its height with the line on top; what floats above it is placed by this. */
+  :root { --botbar: 65px; }
   nav.tabs { display: none; }
   .bottombar {
-    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
     background: var(--card); border-top: 1px solid var(--line);
     padding-bottom: var(--safe-bottom); box-shadow: 0 -2px 10px #00000014;
     /* Own layer: Android Chrome otherwise repaints only the tab that changed
        when the page gets shorter, leaving the other tabs blank. */
     transform: translateZ(0); will-change: transform; backface-visibility: hidden;
   }
-  .bottombar a, .bottombar button {
-    flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    border: 0; background: none; color: var(--mute); font: inherit; font-size: 12px; font-weight: 700; text-decoration: none; padding: 6px 2px;
+  .bb-row { display: flex; position: relative; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding-inline: 40px; }
+  .bb-row::-webkit-scrollbar { display: none; }
+  /* More to the side: the edge fades out under an arrow. */
+  .bb-go { position: absolute; top: 0; height: 64px; width: 40px; padding: 0; border: 0; display: flex; align-items: center; color: var(--ink); }
+  .bb-go.left { left: 0; justify-content: flex-start; background: linear-gradient(to left, transparent, var(--card) 60%); }
+  .bb-go.right { right: 0; justify-content: flex-end; background: linear-gradient(to right, transparent, var(--card) 60%); }
+  .bb-go svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  /* Five and a half to a screen: the half one sits under the arrow. */
+  .bottombar a {
+    flex: 1 0 clamp(58px, 18.18vw, 84px); min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    border: 0; background: none; color: var(--mute); font: inherit; font-size: 12px; line-height: 1.3; font-weight: 700; text-decoration: none; padding: 5px 2px;
   }
-  .bottombar .ic { font-size: 22px; line-height: 1; }
-  .bottombar [aria-current='page'], .bottombar button[aria-expanded='true'], .bottombar .on { color: var(--red); }
-  .bottombar [aria-current='page'] .ic, .bottombar .on .ic { transform: scale(1.08); }
-  body.has-bottombar main { padding-bottom: calc(80px + var(--safe-bottom)); min-height: 100dvh; }
-  body.has-bottombar .toast { bottom: calc(76px + var(--safe-bottom)); }
+  .bottombar .ic { width: min(60px, 100%); height: 32px; display: grid; place-items: center; border-radius: 16px; }
+  .bottombar .on { color: var(--ink); }
+  .bottombar .on .ic { background: color-mix(in srgb, var(--h) 24%, transparent); }
+  body.has-bottombar main { padding-bottom: calc(var(--botbar) + 23px + var(--safe-bottom)); min-height: 100dvh; }
+  body.has-bottombar .toast { bottom: calc(var(--botbar) + 19px + var(--safe-bottom)); }
   /* Just below the trip's bar. */
   body.has-bottombar .ed-title { position: sticky; top: calc(var(--bar) + var(--safe-top)); z-index: 2; }
-  body.has-bottombar .sticky-save { bottom: calc(57px + var(--safe-bottom)); padding-bottom: 12px; }
-  .moresheet {
-    position: fixed; left: 8px; right: 8px; bottom: calc(64px + var(--safe-bottom)); z-index: 21;
-    background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 8px 30px #0000003a; padding: 8px;
-    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
-  }
-  .moresheet a { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border-radius: 12px; text-decoration: none; color: var(--ink); font-weight: 700; background: var(--snow); }
-  .moresheet a[aria-current='page'] { outline: 2px solid var(--red); }
-  .moresheet .ic { font-size: 20px; }
-  .morescrim { position: fixed; inset: 0; z-index: 19; background: #0005; }
+  body.has-bottombar .sticky-save { bottom: calc(var(--botbar) + var(--safe-bottom)); padding-bottom: 12px; }
 }
 
 /* Trip settings: bottom bar order */
 .taborder { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 6px; max-width: 420px; }
 .taborder .row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-.taborder .inbar .row { border-color: var(--blue2); }
 .taborder .t { flex: 1; font-weight: 700; }
-.taborder .more-line { display: block; margin: 6px 0 4px; font-size: 14px; color: var(--mute); font-weight: 700; }
 
 /* Today: space between stacked boxes (they touched before). */
 .today > .box:not(:first-child) { margin-top: 14px; }

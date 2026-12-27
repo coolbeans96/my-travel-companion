@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { TABS } from '../../router';
 
-/** On phones the first BAR_SIZE tabs sit in the bottom bar; the rest are under More. */
-export const BAR_SIZE = 4;
 const KEY = 'tc.tabOrder';
 const ALL = TABS.map(([id]) => id as string);
 const DEFAULT = ['today', 'itinerary', 'bookings', 'expenses', ...ALL.filter((id) => !['today', 'itinerary', 'bookings', 'expenses'].includes(id))];

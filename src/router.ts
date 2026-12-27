@@ -26,11 +26,6 @@ export const TABS = [
   ['settings', 'Trip settings'],
 ] as const;
 
-export const TAB_ICON: Record<string, string> = {
-  today: '☀️', itinerary: '🗓️', places: '📍', shopping: '🛍️', packing: '🧳',
-  bookings: '🎫', expenses: '💰', phrases: '💬', settings: '⚙️',
-};
-
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (parts[0] === 'new') return { name: 'new' };
@@ -68,6 +63,8 @@ export function useRoute(): Route {
     let asking = false;
     const show = () => {
       shown = location.hash;
+      // Reached from another page of the app, so there is one to go back to (see useFormPage).
+      if (!history.state?.seen) history.replaceState({ ...history.state, behind: true }, '');
       setRoute(parseHash(shown));
     };
     const on = async () => {

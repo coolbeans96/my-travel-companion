@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef } from 'preact/hooks';
 import type { Expense, Trip } from '../../model/schema';
 import { slugify } from '../../model/util';
 import {
@@ -8,26 +8,26 @@ import { toast } from '../../ui/dialogs';
 import { downloadText } from '../../ui/files';
 import { ExpenseEditor } from './ExpenseEditor';
 import { tripHref } from '../../router';
+import { useFormPage } from '../../ui/useFormPage';
 import { CategoriesBox, RatesBox } from './Panels';
 
-/** sub 'new' opens the editor straight away (from Today's "Add expense") and goes back to Today after. */
+/** `sub` is the id of the expense being edited, or 'new'. The form has its own address: see useFormPage. */
 export function Expenses({ trip, sub = '' }: { trip: Trip; sub?: string }) {
-  const [editing, setEditing] = useState<Expense | 'new' | null>(sub === 'new' ? 'new' : null);
+  // The expense as it was when the form opened: it stays open if someone else deletes it meanwhile.
+  const held = useRef<Expense | null>(null);
+  if (held.current?.id !== sub) held.current = trip.expenses.find((e) => e.id === sub) ?? null;
+  const editing = sub === 'new' ? 'new' : held.current;
+  const page = useFormPage({ open: editing ? sub : '', home: tripHref(trip.id, 'expenses'), what: 'this expense' });
+  const edit = (id: string) => page.enter(tripHref(trip.id, 'expenses', id));
 
   if (editing) {
     return (
       <ExpenseEditor
+        key={sub}
         trip={trip}
         expense={editing === 'new' ? null : editing}
-        onDone={() => {
-          if (sub === 'new') {
-            // Replace, so Back doesn't reopen the form.
-            location.replace(tripHref(trip.id, 'today'));
-            return;
-          }
-          setEditing(null);
-          requestAnimationFrame(() => document.getElementById('ex-h')?.scrollIntoView({ block: 'start' }));
-        }}
+        onDone={page.close}
+        onDirty={page.onDirty}
       />
     );
   }
@@ -65,13 +65,13 @@ export function Expenses({ trip, sub = '' }: { trip: Trip; sub?: string }) {
           <h2 class="sec" id="ex-h" style="margin:0">Expenses</h2>
           <p class="bsub">Who paid, who shares, and who owes whom.</p>
         </div>
-        <button type="button" class="primary" onClick={() => setEditing('new')}>Add expense</button>
+        <button type="button" class="primary" onClick={() => edit('new')}>Add expense</button>
       </div>
 
       {!list.length ? (
         <div class="placeholder">
           <p>No expenses yet. Add one each time someone pays for the group, and the app works out who owes whom.</p>
-          <button type="button" class="primary" onClick={() => setEditing('new')}>Add the first expense</button>
+          <button type="button" class="primary" onClick={() => edit('new')}>Add the first expense</button>
         </div>
       ) : (
         <div class="ex-layout">
@@ -158,7 +158,7 @@ export function Expenses({ trip, sub = '' }: { trip: Trip; sub?: string }) {
                     const title = e.what || e.business || cat?.name || 'Expense';
                     return (
                       <li key={e.id}>
-                        <button type="button" class="ex-row" onClick={() => setEditing(e)} aria-label={`Edit ${title}, ${fmtMoney(e.amount, e.currency)}`}>
+                        <button type="button" class="ex-row" onClick={() => edit(e.id)} aria-label={`Edit ${title}, ${fmtMoney(e.amount, e.currency)}`}>
                           <span class="cat-ic" aria-hidden="true" title={cat?.name}>{cat?.emoji ?? '🧾'}</span>
                           <span class="what">
                             {title}

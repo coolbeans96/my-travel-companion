@@ -17,11 +17,21 @@ let toastMsg = '';
 let toastAction: { label: string; run: () => void } | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** Put this question on screen. One still open gets null, as if dismissed, so whoever asked it never waits forever. */
+function show(req: Request | null) {
+  const old = current;
+  current = req;
+  notify?.();
+  old?.resolve(null);
+}
+
+/** Take away the open question, if any, as if dismissed. */
+export const closeDialog = () => show(null);
+
 /** Show a modal with buttons. Resolves the chosen value, or null on Escape. */
 export function ask<T>(title: string, body: ComponentChildren, buttons: Btn<T>[]): Promise<T | null> {
   return new Promise((resolve) => {
-    current = { title, body, buttons: buttons as Btn<unknown>[], resolve: resolve as (v: unknown) => void };
-    notify?.();
+    show({ title, body, buttons: buttons as Btn<unknown>[], resolve: resolve as (v: unknown) => void });
   });
 }
 
@@ -36,7 +46,7 @@ export async function confirmDialog(title: string, body: ComponentChildren, okLa
 /** Ask for one line of text. Resolves null on cancel. */
 export function promptText(title: string, label: string, value: string, okLabel = 'Save'): Promise<string | null> {
   return new Promise((resolve) => {
-    current = {
+    show({
       title,
       input: { label, value },
       buttons: [
@@ -44,8 +54,7 @@ export function promptText(title: string, label: string, value: string, okLabel 
         { label: okLabel, value: '__input__', kind: 'primary' },
       ],
       resolve: resolve as (v: unknown) => void,
-    };
-    notify?.();
+    });
   });
 }
 

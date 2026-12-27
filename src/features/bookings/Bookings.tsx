@@ -1,14 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { Booking, BookingStatus, Trip } from '../../model/schema';
 import { newId } from '../../model/util';
 import { updateTrip } from '../../db/trips';
 import { bookingSummary, finishedBookings, kindIcon, listBookings, moveBooking, pinBooking } from '../../logic/bookings';
 import { mapUrl } from '../../logic/itinerary';
-import { confirmDialog, toast } from '../../ui/dialogs';
+import { toast } from '../../ui/dialogs';
 import { Fold } from '../../ui/Fold';
 import { Linked } from '../../ui/Linked';
 import { AttachmentStrip, useAttachmentMeta } from './Attachments';
-import { go, guardLeaving, tripHref } from '../../router';
+import { tripHref } from '../../router';
+import { useFormPage } from '../../ui/useFormPage';
 import { BookingEditor, discardNew } from './BookingEditor';
 import { StatusTag } from './StatusTag';
 
@@ -19,48 +20,23 @@ import { StatusTag } from './StatusTag';
 export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   /** A booking just added and not saved yet. Cleared the moment it is saved, so it can never be taken away after that. */
   const fresh = useRef<string | null>(null);
-  const home = tripHref(trip.id, 'bookings');
-  const dirty = useRef(false);
-  /** Save, Cancel or Delete was tapped: nothing left to ask. */
-  const done = useRef(false);
   const adding = useRef(false);
-  const listAt = useRef(0);
-  const edit = (id: string) => {
-    listAt.current = scrollY;
-    go(tripHref(trip.id, 'bookings', id));
-  };
-  const close = () => {
-    if (done.current) return;
-    done.current = true;
-    fresh.current = null;
-    if (history.length > 1) history.back();
-    else location.replace(home);
-  };
-  // The form opens at its top; closing it returns to the same spot in the list.
   const form = trip.bookings.find((b) => b.id === sub);
-  const wasOpen = useRef(false);
-  useEffect(() => {
-    if (form) scrollTo({ top: 0 });
-    else if (wasOpen.current) scrollTo({ top: listAt.current });
-    wasOpen.current = !!form;
-  }, [form?.id]);
-  const latest = useRef(form);
-  latest.current = form;
-  // Back, a tab or any other way out: ask when something is typed, and take away a new booking never saved.
-  useLayoutEffect(() => {
-    if (!form) return;
-    done.current = false;
-    const discard = () => {
-      if (fresh.current === form.id && latest.current) discardNew(trip, latest.current);
+  const page = useFormPage({
+    open: form?.id ?? '',
+    home: tripHref(trip.id, 'bookings'),
+    what: 'this booking',
+    // Take away a new booking never saved.
+    discard: () => {
+      if (form && fresh.current === form.id) discardNew(trip, form);
       fresh.current = null;
-      return true;
-    };
-    return guardLeaving(() => {
-      if (done.current || !latest.current) return true;
-      if (!dirty.current) return discard();
-      return confirmDialog('Leave without saving?', <p>Your changes to this booking haven’t been saved.</p>, 'Leave without saving', true).then((ok) => ok && discard());
-    });
-  }, [form?.id]);
+    },
+  });
+  const edit = (id: string) => page.enter(tripHref(trip.id, 'bookings', id));
+  const close = () => {
+    fresh.current = null;
+    page.close();
+  };
   const [filter, setFilter] = useState<'all' | BookingStatus>('all');
   // Compact: one line per booking, tap one to open it. Remembered on this phone.
   const [compact, setCompact] = useState(() => localStorage.getItem('tc.compactBookings') === 'on');
@@ -119,7 +95,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
         booking={form}
         isNew={fresh.current === form.id}
         onDone={close}
-        onDirty={(d) => { dirty.current = d; }}
+        onDirty={page.onDirty}
       />
     );
 

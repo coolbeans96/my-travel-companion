@@ -1,23 +1,25 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { Trip } from '../../model/schema';
 import { fmtDate } from '../../model/util';
 import { dayViews } from '../../logic/dayswap';
 import { todayIndex } from '../../logic/itinerary';
 import { go, tripHref } from '../../router';
+import { useFormPage } from '../../ui/useFormPage';
 import { Overview } from './Overview';
 import { DayPage } from './DayPage';
 import { DayEditor } from './DayEditor';
 
-/** sub: '' = today (or overview), 'overview', or a 1-based day number. */
+/** sub: '' = today (or overview), 'overview', a 1-based day number, or 'edit-2' for the form of day 2. */
 export function Itinerary({ trip, sub }: { trip: Trip; sub: string }) {
   const views = dayViews(trip);
   const ti = todayIndex(trip);
-  const n = Number(sub);
+  const asksEdit = /^edit-\d+$/.test(sub);
+  const n = Number(sub.replace(/^edit-/, ''));
   const sel = sub === 'overview' ? 0 : Number.isInteger(n) && n >= 1 && n <= views.length ? n : ti >= 0 && sub === '' ? ti + 1 : 0;
-  const [editing, setEditing] = useState(false);
   const strip = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setEditing(false), [sel, trip.id]);
+  const editing = asksEdit && sel > 0;
+  const page = useFormPage({ open: editing ? sub : '', home: tripHref(trip.id, 'itinerary', String(sel)), what: 'this day' });
   // Centre the chosen day in the row of days. A layout effect, so it runs before App marks a new page as seen.
   useLayoutEffect(() => {
     const row = strip.current;
@@ -54,7 +56,7 @@ export function Itinerary({ trip, sub }: { trip: Trip; sub: string }) {
               aria-label={`Day ${v.slot + 1}, ${fmtDate(v.date, { weekday: 'long', day: 'numeric', month: 'long' })}${v.slot === ti ? ', today' : ''}`}
               onClick={() => pick(v.slot + 1)}
             >
-              Day {v.slot + 1}<small>{fmtDate(v.date)}</small>
+              Day {v.slot + 1}<small>{v.slot === ti ? 'Today' : fmtDate(v.date)}</small>
             </button>
           ))}
         </div>
@@ -62,9 +64,9 @@ export function Itinerary({ trip, sub }: { trip: Trip; sub: string }) {
       {!view ? (
         <Overview trip={trip} views={views} />
       ) : editing ? (
-        <DayEditor trip={trip} day={view.content} slot={view.slot} date={view.date} onDone={() => { setEditing(false); scrollTo({ top: 0 }); }} />
+        <DayEditor trip={trip} day={view.content} slot={view.slot} date={view.date} onDone={page.close} onDirty={page.onDirty} />
       ) : (
-        <DayPage trip={trip} view={view} onEdit={() => { setEditing(true); scrollTo({ top: 0 }); }} />
+        <DayPage trip={trip} view={view} onEdit={() => page.enter(tripHref(trip.id, 'itinerary', 'edit-' + sel))} />
       )}
       {!editing && <p class="note">Times and travel durations are estimates. Check flight and train times against your tickets.</p>}
     </section>

@@ -85,12 +85,15 @@ html { scroll-padding-top: calc(var(--bar) + 12px + var(--safe-top)); }
 @media (min-width: 761px) { html { scroll-padding-top: calc(var(--bar) + 65px); } }
 .tripbar { position: sticky; top: 0; z-index: 5; background: var(--blue); color: #fff; padding-top: var(--safe-top); }
 .tripbar .bar { display: flex; align-items: center; gap: 8px; height: var(--bar); }
-.tripbar .bar a { color: #fff; text-decoration: none; min-height: 44px; min-width: 44px; margin-left: -12px; display: flex; align-items: center; justify-content: center; flex: none; font-size: 22px; }
+.tripbar .bar a:not(.pill) { color: #fff; text-decoration: none; min-height: 44px; min-width: 44px; margin-left: -12px; display: flex; align-items: center; justify-content: center; flex: none; font-size: 22px; }
 .tripbar .name { flex: 1; }
 .tripbar h1, .tripbar p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tripbar h1 { font-size: 17px; line-height: 1.25; font-weight: 800; }
 .tripbar p { font-size: 13px; line-height: 1.3; color: #d6e3f2; }
 .tripbar .pill { padding: 4px 12px; font-size: 14px; flex: none; }
+.tripbar a.pill { position: relative; text-decoration: none; }
+/* Taller to tap than it looks. */
+.tripbar a.pill::after { content: ''; position: absolute; inset: -9px 0; }
 
 /* Tabs */
 nav.tabs { background: var(--bg); border-bottom: 1px solid var(--line); }
