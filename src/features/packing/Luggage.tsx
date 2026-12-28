@@ -11,7 +11,7 @@ import { openViewer } from '../../ui/Viewer';
 import {
   BAG_KINDS, BAG_LABEL, bookingText, checkBags, describeAllowance, isFlight, parseAllowance, roomLeft, type FoundAllowance,
 } from '../../logic/luggage';
-import { bagContents, tidyBags } from '../../logic/packing';
+import { tidyBags } from '../../logic/packing';
 
 const save = (tripId: string, fn: (t: Trip) => void) => updateTrip(tripId, (t) => { fn(t); });
 
@@ -77,8 +77,6 @@ function BagRow({ trip, b }: { trip: Trip; b: Bag }) {
   };
   const label = b.name || BAG_LABEL[b.kind];
   const photoUrl = useAttachmentUrl(b.photoId || null);
-  const inside = bagContents(trip, b);
-  const packedIn = inside.filter((x) => x.packed).length;
 
   const addPhoto = async () => {
     const f = await pickFile('image/*');
@@ -102,7 +100,7 @@ function BagRow({ trip, b }: { trip: Trip; b: Bag }) {
     if (!(await confirmDialog(`Remove ${label}?`, <p>Its weight{b.photoId ? ' and photo' : ''} will be removed too.</p>, 'Remove', true))) return;
     await save(trip.id, (t) => {
       t.packing.bags = t.packing.bags.filter((x) => x.id !== b.id);
-      // Items that were in it go back to "no bag yet".
+      // Items put in it with an older version forget it.
       const left = new Set(t.packing.bags.map((x) => x.id));
       t.packing.items = t.packing.items.map((k) => tidyBags(k, left));
     });
@@ -144,22 +142,6 @@ function BagRow({ trip, b }: { trip: Trip; b: Bag }) {
         )}
         <button type="button" class="link danger-link" onClick={removeBag}>Remove bag</button>
       </div>
-      {inside.length > 0 && (
-        <details class="lg-inside">
-          <summary>
-            Inside: {inside.length} item{inside.length === 1 ? '' : 's'} · {packedIn === inside.length ? 'all packed' : `${packedIn} packed`}
-          </summary>
-          <ul>
-            {inside.map((x) => (
-              <li key={x.id} class={x.packed ? 'packed' : ''}>
-                <span aria-hidden="true">{x.packed ? '✓' : '○'}</span> {x.name}
-                {!x.packed && <small> not packed yet</small>}
-                {x.packed && <span class="sr-only"> (packed)</span>}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </li>
   );
 }
@@ -205,16 +187,6 @@ function Allowances({ trip }: { trip: Trip }) {
     setBusy(false);
     show(text, b.id, `“${b.title}”`, photos ? ' Photos of tickets can’t be read, only PDFs and the booking’s text.' : '');
   };
-  const readFile = async (f: File) => {
-    setBusy(true);
-    try {
-      show(await pdfText(f), '', f.name);
-    } catch {
-      setMsg('That file couldn’t be read. Use a PDF ticket, or Enter manually.');
-    }
-    setBusy(false);
-  };
-
   const use = async (forId: string) => {
     if (!found) return;
     await save(trip.id, (t) => {
@@ -239,12 +211,8 @@ function Allowances({ trip }: { trip: Trip }) {
         <p class="hint">Add what your airline allows, to see if your bags are within it.</p>
       )}
 
-      <div class="lg-addbag">
-        {flights.length > 0 && <button type="button" class="btn" aria-pressed={mode === 'flight'} onClick={() => setMode(mode === 'flight' ? '' : 'flight')}>✈️ From a flight booking</button>}
-        <label class="btn lg-file">
-          📄 From a ticket PDF
-          <input type="file" accept="application/pdf,.pdf" onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) void readFile(f); e.currentTarget.value = ''; }} />
-        </label>
+      <div class="lg-addbag lg-ways">
+        {flights.length > 0 && <button type="button" class="btn" aria-pressed={mode === 'flight'} onClick={() => setMode(mode === 'flight' ? '' : 'flight')}>✈️ From a flight</button>}
         <button type="button" class="btn" aria-pressed={mode === 'hand'} onClick={() => setMode(mode === 'hand' ? '' : 'hand')}>✏️ Enter manually</button>
       </div>
 

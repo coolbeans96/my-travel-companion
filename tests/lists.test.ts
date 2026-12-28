@@ -5,7 +5,7 @@ import type { PackingItem, Trip } from '../src/model/schema';
 import { SHOP_LIST, autoAreas, newShoppingItem, placeShop, rulesFor, shopLookups, shopUrl, syncShopping } from '../src/logic/shopping';
 import { readMapText } from '../src/logic/places';
 import { allowanceFor, checkBags, parseAllowance, roomLeft } from '../src/logic/luggage';
-import { addCategory, fullyPacked, isPacked, newPackingItem, packProgress, removeCategory, renameCategory, setPacked, sharedPacker, splitNames, bagContents, bagName, bagOf, setBag, tidyBags } from '../src/logic/packing';
+import { addCategory, fullyPacked, isPacked, newPackingItem, packProgress, removeCategory, renameCategory, setPacked, sharedPacker, splitNames, tidyBags } from '../src/logic/packing';
 
 const trip = (): Trip => normalizeTrip(structuredClone(demo));
 
@@ -214,36 +214,12 @@ describe('packing', () => {
     expect(splitNames(' , ')).toEqual([]);
   });
 
-  it('which bag: each person picks theirs; a shared item has one bag', () => {
-    let k = item({});
-    k = setBag(k, 'ana', 'bag1');
-    k = setBag(k, 'ben', 'bag1');
-    expect(k.bagIds).toEqual({ ana: 'bag1', ben: 'bag1' });
-    expect(bagOf(k, 'ben')).toBe('bag1');
-    k = setBag(k, 'ben', '');
-    expect(k.bagIds).toEqual({ ana: 'bag1' });
-    expect('bagIds' in setBag(k, 'ana', '')).toBe(false); // left out when empty
-    // Made shared: keeps the first bag, for everyone.
-    const s = tidyBags({ ...k, shared: true }, null);
-    expect(s.bagIds).toEqual({ '': 'bag1' });
-    expect(bagOf(s, 'ben')).toBe('bag1');
-    // A removed bag is forgotten.
+  it('a bag chosen in an older version is kept: each person’s own, one for a shared item', () => {
+    const k = item({ bagIds: { ana: 'bag1', ben: 'bag2', zed: 'bag1' } });
+    expect(tidyBags(k, null).bagIds).toEqual({ ana: 'bag1', ben: 'bag2' });
+    expect(tidyBags({ ...k, shared: true }, null).bagIds).toEqual({ '': 'bag1' });
+    // A removed bag is forgotten, and an empty choice is left out.
     expect('bagIds' in tidyBags(k, new Set(['other']))).toBe(false);
-  });
-
-  it('a bag lists what is in it, and whose', () => {
-    const t = trip();
-    t.packing.bags = [{ id: 'cab', name: '', travellerId: 'ana', kind: 'cabin', weightKg: null, photoId: '', tracker: false }];
-    t.packing.items = [
-      item({ id: 'j', name: 'Winter jackets', shared: true, packedBy: ['ana'], bagIds: { '': 'cab' } }),
-      item({ id: 'b', name: 'Toothbrush', packedBy: ['ben'], bagIds: { ana: 'cab', ben: 'cab' } }),
-    ];
-    expect(bagName(t, t.packing.bags[0])).toBe('Ana’s cabin bag');
-    expect(bagContents(t, t.packing.bags[0]).map((x) => `${x.name}: ${x.packed}`)).toEqual([
-      'Winter jackets: true',
-      'Toothbrush: false',
-      'Toothbrush (Ben’s): true',
-    ]);
   });
 
   it('checking a file keeps only real bags for people who need the item', () => {

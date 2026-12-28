@@ -13,6 +13,7 @@ import './styles/maps.css';
 import './styles/places.css';
 import './styles/today.css';
 import './styles/lists.css';
+import './styles/packing.css';
 import './styles/phrases.css';
 
 async function firstRun() {
