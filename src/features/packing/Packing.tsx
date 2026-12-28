@@ -4,11 +4,12 @@ import { updateTrip } from '../../db/trips';
 import { toast } from '../../ui/dialogs';
 import { PageHead } from '../../ui/PageHead';
 import {
-  addCategory, categoriesOf, categoryEmoji, categoryLabel, guessCategory, initials, nearItem, needs, newPackingItem, packProgress,
+  addCategory, categoriesOf, categoryEmoji, categoryLabel, guessCategory, initials, nearItem, needs, newPackingItem, onList, packProgress,
   sameItem, splitNames,
 } from '../../logic/packing';
 import { Categories } from './Categories';
 import { Luggage } from './Luggage';
+import { usePackHelp } from './PackHelp';
 import { CategorySelect, PackTable } from './PackTable';
 
 const whoKey = (tripId: string) => 'tc.packwho.' + tripId;
@@ -113,7 +114,7 @@ export function Packing({ trip }: { trip: Trip }) {
   };
 
   const ideas = trip.packing.ideas.flatMap((g) => g.items.map((name) => ({ name, cat: g.category }))).filter((x) => !items.some((k) => sameItem(k.name, x.name)));
-  const mine = items.filter((k) => !who || needs(k, who));
+  const mine = items.filter((k) => !who || onList(k, who));
   const showIdeas = !names.length && ideas.length > 0 && (ideasOpen || !mine.length);
   // The ideas close with the next tap somewhere else, once that tap has done its job.
   useEffect(() => {
@@ -135,11 +136,12 @@ export function Packing({ trip }: { trip: Trip }) {
   const all = packProgress(trip, who);
   const full = all.total > 0 && all.done === all.total;
   const short = initials(people.map((p) => p.name));
+  const help = usePackHelp({ people, person, short });
 
   return (
     <section aria-labelledby="pk-h">
       <div ref={tools}>
-        <PageHead tab="packing" id="pk-h" title="Packing" live fact={full ? '✓ All packed' : all.total ? `${all.done} of ${all.total} packed` : 'Nothing on the list yet'}>
+        <PageHead tab="packing" id="pk-h" title="Packing" live action={help.button} fact={full ? '✓ All packed' : all.total ? `${all.done} of ${all.total} packed` : 'Nothing on the list yet'}>
           <span class={`pk-bar${full ? ' full' : ''}`} aria-hidden="true"><i style={`width:${all.total ? Math.round((all.done / all.total) * 100) : 0}%`} /></span>
           {people.length > 1 && (
             <div class="who pk-who" role="group" aria-label="Whose list">
@@ -155,6 +157,7 @@ export function Packing({ trip }: { trip: Trip }) {
               })}
             </div>
           )}
+          {help.guide}
           <form class="addrow sh-add pk-add" onSubmit={add} autocomplete="off">
             <div class="pk-q">
               <input ref={input} type="text" value={text} enterkeyhint="done" placeholder="Add or find an item" aria-label="Add or find an item. Use commas to add several."
@@ -176,7 +179,7 @@ export function Packing({ trip }: { trip: Trip }) {
                 {already.map((k) => (
                   <span key={k.id}>
                     {k.name}, in {categoryLabel(k.category)}
-                    {who && !needs(k, who) ? `, needed by ${people.filter((p) => needs(k, p.id)).map((p) => p.name).join(', ')}` : ''}
+                    {who && !onList(k, who) ? `, needed by ${people.filter((p) => needs(k, p.id)).map((p) => p.name).join(', ')}` : ''}
                   </span>
                 ))}
               </div>

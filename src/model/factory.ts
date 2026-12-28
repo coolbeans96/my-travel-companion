@@ -1,3 +1,4 @@
+import { dropPerson } from './packer';
 import { DEFAULT_EXPENSE_CATEGORIES, MAX_TRAVELLERS, SCHEMA_VERSION, type Day, type IsoDate, type Traveller, type Trip } from './schema';
 import { blankDay, emptyPhrasebook } from './validate';
 import { addDays, dateRange, daysBetween, fmtDate, isIsoDate, newId, MONTHS, yearFor } from './util';
@@ -155,11 +156,7 @@ export function removeTraveller(trip: Trip, travellerId: string): Trip {
     packing: {
       ...trip.packing,
       items: trip.packing.items
-        .map((k) => ({
-          ...k,
-          travellerIds: k.travellerIds.filter((t) => t !== travellerId),
-          packedBy: k.packedBy.filter((t) => t !== travellerId),
-        }))
+        .map((k) => dropPerson(k, travellerId))
         .filter((k) => k.travellerIds.length),
     },
     expenses: trip.expenses.map((e) => {

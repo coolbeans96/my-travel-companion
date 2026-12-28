@@ -33,6 +33,7 @@ import {
   type Trip,
   type TripFile,
 } from './schema';
+import { tidyPacker } from './packer';
 import { dateRange, isIsoDate, newId, safeUrl } from './util';
 
 /** A problem with an imported file, worded for the person importing it. */
@@ -365,16 +366,18 @@ export function normalizeTrip(input: unknown): Trip {
         if (!isObj(k) || !str(k.name).trim()) return null;
         let who = strs(k.travellerIds).filter((t) => tIds.has(t));
         if (!who.length) who = travellers.map((t) => t.id);
-        return {
+        return tidyPacker({
           id: id(k.id, 'k'),
           name: str(k.name).trim(),
           category: str(k.category) || 'Other',
           travellerIds: who,
           shared: bool(k.shared),
-          packedBy: strs(k.packedBy).filter((t) => who.includes(t)),
+          // Its packer has left the trip, and what they packed with them.
+          packedBy: str(k.packer) && !tIds.has(str(k.packer)) ? [] : strs(k.packedBy).filter((t) => who.includes(t)),
+          ...(tIds.has(str(k.packer)) ? { packer: str(k.packer) } : {}),
           // Checked against the bags below, once they are read.
           ...(isObj(k.bagIds) ? { bagIds: k.bagIds as Record<string, string> } : {}),
-        };
+        });
       }),
       'k',
     ),

@@ -202,8 +202,13 @@ export interface PackingItem {
   travellerIds: Id[];
   /** Shared: one of travellerIds packing it is enough. */
   shared: boolean;
-  /** Travellers who have packed it. */
+  /** Travellers who have packed it. Only people who need it: see packer.ts. */
   packedBy: Id[];
+  /**
+   * A named person packs it, who may not need it themselves. Left out for
+   * "each their own" and "anyone". Older versions of the app drop this.
+   */
+  packer?: Id;
   /**
    * Which bag it goes in, per person who needs it (traveller id → bag id).
    * A shared item has one bag for everyone, under the key ''. Any bag on

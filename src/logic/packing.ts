@@ -1,15 +1,21 @@
 import type { PackingItem, Trip } from '../model/schema';
 import { DEFAULT_PACKING_CATEGORIES } from '../model/factory';
 import { newId } from '../model/util';
+import { dropNeeder, packedFor, tidyPacker } from '../model/packer';
+
+export { ANYONE, OWN, dropPerson, packerChoice, setPacker, withPacker } from '../model/packer';
 
 /*
  * Packing rules.
  * - An item lists who needs it. Normally each of them packs their own.
  * - A shared item (adapter, first-aid kit) is done once any one of them packs it.
+ * - A named person can pack it instead, also for someone else: it's on both their lists.
  */
 
 export const needs = (k: PackingItem, tid: string) => k.travellerIds.includes(tid);
-export const isPacked = (k: PackingItem, tid: string) => (k.shared ? k.packedBy.length > 0 : k.packedBy.includes(tid));
+/** On someone's list: they need it, or they pack it for someone else. */
+export const onList = (k: PackingItem, tid: string) => needs(k, tid) || k.packer === tid;
+export const isPacked = (k: PackingItem, tid: string) => (k.shared || k.packer ? k.packedBy.length > 0 : k.packedBy.includes(tid));
 /** Done for everyone who needs it. */
 export const fullyPacked = (k: PackingItem) => (k.shared ? k.packedBy.length > 0 : k.travellerIds.every((t) => k.packedBy.includes(t)));
 
@@ -19,7 +25,7 @@ export function countPacked(items: PackingItem[], tid?: string): { done: number;
   let total = 0;
   for (const k of items) {
     if (tid) {
-      if (!needs(k, tid)) continue;
+      if (!onList(k, tid)) continue;
       total++;
       if (isPacked(k, tid)) done++;
     } else if (k.shared) {
@@ -35,7 +41,8 @@ export function countPacked(items: PackingItem[], tid?: string): { done: number;
 export const packProgress = (trip: Trip, tid?: string) => countPacked(trip.packing.items, tid);
 
 export function setPacked(k: PackingItem, tid: string, on: boolean): PackingItem {
-  if (k.shared) return { ...k, packedBy: on ? [tid] : [] };
+  if (k.packer) return packedFor(k, on);
+  if (k.shared) return { ...k, packedBy: on ? [needs(k, tid) ? tid : k.travellerIds[0]] : [] };
   const set = new Set(k.packedBy);
   if (on) set.add(tid);
   else set.delete(tid);
@@ -49,11 +56,13 @@ export function setPacked(k: PackingItem, tid: string, on: boolean): PackingItem
 export function setNeed(k: PackingItem, order: string[], tid: string, on: boolean): PackingItem | null {
   const travellerIds = order.filter((id) => (id === tid ? on : k.travellerIds.includes(id)));
   if (!travellerIds.length) return null;
-  return tidyBags({ ...k, travellerIds, shared: k.shared && travellerIds.length > 1, packedBy: k.packedBy.filter((id) => travellerIds.includes(id)) }, null);
+  const next = on ? { ...k, travellerIds } : dropNeeder(k, tid);
+  const known = { ...next, travellerIds, shared: next.shared && travellerIds.length > 1, packedBy: next.packedBy.filter((id) => travellerIds.includes(id)) };
+  return tidyBags(tidyPacker(known), null);
 }
 
 /** Who packed a shared item for everyone ('' while nobody has). */
-export const sharedPacker = (k: PackingItem) => (k.shared ? (k.packedBy[0] ?? '') : '');
+export const sharedPacker = (k: PackingItem) => (k.shared && !k.packer ? (k.packedBy[0] ?? '') : '');
 
 /*
  * Which bag an item goes in was a choice until December 2026 (the owner found
@@ -220,7 +229,8 @@ export function sortItems(trip: Trip, items: PackingItem[], by: string): Packing
   const cat = (k: PackingItem) => cats.indexOf(k.category);
   if (by === 'item') return [...items].sort((a, b) => a.name.localeCompare(b.name));
   if (!by.startsWith('p:')) return [...items].sort((a, b) => cat(a) - cat(b));
-  const rank = (k: PackingItem) => (!needs(k, by.slice(2)) ? 2 : isPacked(k, by.slice(2)) ? 1 : 0);
+  const theirs = (k: PackingItem) => (k.packer ? k.packer === by.slice(2) : needs(k, by.slice(2)));
+  const rank = (k: PackingItem) => (!theirs(k) ? 2 : isPacked(k, by.slice(2)) ? 1 : 0);
   return [...items].sort((a, b) => rank(a) - rank(b) || cat(a) - cat(b));
 }
 

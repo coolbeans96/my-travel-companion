@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PackingItem, Traveller, Trip } from '../../model/schema';
 import { toast } from '../../ui/dialogs';
 import {
-  addCategory, categoriesOf, categoryEmoji, categoryLabel, categoryTones, countPacked, fullyPacked, initials, isPacked,
-  needs, reorder, setNeed, setPacked, sharedPacker, sortItems, tidyBags,
+  ANYONE, OWN, addCategory, categoriesOf, categoryEmoji, categoryLabel, categoryTones, countPacked, dropPerson, fullyPacked, initials, isPacked,
+  needs, onList, packerChoice, reorder, setNeed, setPacked, setPacker, sharedPacker, sortItems, tidyBags, withPacker,
 } from '../../logic/packing';
 import { useHoldMove } from './useHoldMove';
 
@@ -32,10 +32,13 @@ export function PackTable({ trip, person, hits, fresh, folded, onFold, save }: P
   const [sort, setSort] = useState<{ by: string; order: string[] }>({ by: 'cat', order: [] });
   const by = sort.by.startsWith('p:') && (me ? sort.by !== 'p:' + me : !people.some((p) => 'p:' + p.id === sort.by)) ? 'cat' : sort.by;
 
-  const mine = trip.packing.items.filter((k) => !me || needs(k, me));
+  const mine = trip.packing.items.filter((k) => !me || onList(k, me));
+  // What someone packs for others is a group of its own, last on their list.
+  const forOther = (k: PackingItem) => by === 'cat' && !!me && !needs(k, me);
+  const groupOf = (k: PackingItem) => (forOther(k) ? 'for:' + k.travellerIds.join() : k.category);
   const list = by.startsWith('p:')
     ? [...mine.filter((k) => !sort.order.includes(k.id)), ...sort.order.flatMap((id) => mine.find((k) => k.id === id) ?? [])]
-    : sortItems(trip, mine, by);
+    : [...sortItems(trip, mine.filter((k) => !forOther(k)), by), ...mine.filter(forOther).sort((a, b) => (groupOf(a) < groupOf(b) ? -1 : groupOf(a) > groupOf(b) ? 1 : 0))];
   const rows = list.filter((k) => !hits || hits.includes(k) || k.id === editing);
   const open = rows.some((k) => k.id === editing);
   const wide = !me && people.length > 2;
@@ -66,38 +69,72 @@ export function PackTable({ trip, person, hits, fresh, folded, onFold, save }: P
   };
 
   /** `order` is everyone on the trip now, which may have changed since the screen was drawn. */
+  const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? '';
+  const namesOf = (k: PackingItem, not = '') => people.filter((p) => needs(k, p.id) && p.id !== not).map((p) => p.name).join(' and ');
   const change = (id: string, fn: (k: PackingItem, order: string[]) => PackingItem) =>
     save((t) => {
       const order = t.travellers.map((p) => p.id);
       t.packing.items = t.packing.items.map((k) => (k.id === id ? fn(k, order) : k));
     });
   const pack = (k: PackingItem, tid: string, on: boolean) => void change(k.id, (x) => setPacked(x, tid, on));
+  // The box handed over turns into a tick box in the same spot: the second tap of a double tap isn't a tick.
+  const gave = useRef({ id: '', at: 0 });
+  const justGave = (k: PackingItem) => gave.current.id === k.id && Date.now() - gave.current.at < 400;
+  /** Hand one person's item to someone else, or back. Never something that's packed: that would lose the tick. */
+  const give = async (k: PackingItem, to: string) => {
+    let was = '';
+    let now: PackingItem | undefined;
+    let found = false;
+    await change(k.id, (x, order) => {
+      found = true;
+      was = packerChoice(x);
+      now = x.packedBy.length ? undefined : setPacker(x, order, to);
+      return now ?? x;
+    });
+    if (!now) return toast(`${k.name} is ${found ? 'already packed' : 'no longer on the list'}`);
+    const packer = now.packer ?? now.travellerIds[0];
+    toast(`${nameOf(packer)} packs ${k.name}${now.packer ? ' for ' + namesOf(now) : ''}`, { label: 'Undo', run: () => void give(k, was) });
+  };
   const need = async (k: PackingItem, p: Traveller, on: boolean) => {
     if (on) return void (await change(k.id, (x, order) => setNeed(x, order, p.id, true) ?? x));
     let was: PackingItem | null = null;
+    let after = '';
+    let cleared = false;
+    const state = (x: PackingItem) => JSON.stringify([packerChoice(x), x.packedBy]);
     await change(k.id, (x, order) => {
       const next = setNeed(x, order, p.id, false);
       was = next && x;
+      after = state(next ?? x);
+      cleared = x.packer ? x.packedBy.length > 0 && !next?.packedBy.length : x.packedBy.includes(p.id);
       return next ?? x;
     });
     const old = was as PackingItem | null;
     if (!old) return toast('Someone has to need it. Tap the item to remove it.');
-    const ticked = old.packedBy.includes(p.id);
+    const ticked = !old.packer && old.packedBy.includes(p.id);
     // Only this person comes back: anything changed since is kept.
     const undo = () => change(k.id, (x, order) => {
       if (!order.includes(p.id)) return x;
       const back = setNeed(x, order, p.id, true) ?? x;
+      if (old.packer && state(x) === after) return withPacker({ ...back, packedBy: old.packedBy.filter((id) => order.includes(id)) }, order, old.packer);
+      if (old.packer || x.packer) return back;
       const shared = old.shared && back.travellerIds.length > 1;
       const packedBy = ticked && !(shared && back.packedBy.length) ? [...back.packedBy, p.id] : back.packedBy;
       return tidyBags({ ...back, shared, packedBy: order.filter((id) => packedBy.includes(id)), bagIds: { ...old.bagIds, ...back.bagIds } }, null);
     });
-    toast(`${p.name} no longer needs ${k.name}${ticked ? '. Their tick is cleared' : ''}`, { label: 'Undo', run: () => void undo() });
+    toast(`${p.name} no longer needs ${k.name}${!cleared ? '' : old.packer ? '. The tick is cleared' : '. Their tick is cleared'}`, { label: 'Undo', run: () => void undo() });
   };
 
   useEffect(() => {
     if (editing) box.current?.querySelector('.pk-edit')?.scrollIntoView({ block: 'nearest' });
   }, [editing]);
   useEffect(() => { setEditing(''); box.current?.scrollTo(0, 0); }, [me]);
+
+  const focusOn = useRef('');
+  useEffect(() => {
+    if (!focusOn.current || document.activeElement !== document.body) return;
+    box.current?.querySelector<HTMLElement>(`tr[data-i="${CSS.escape(focusOn.current)}"] td.pack input`)?.focus();
+    focusOn.current = '';
+  });
 
   const fold = (c: string) => {
     if (open && trip.packing.items.some((k) => k.id === editing && k.category === c)) return toast('Save or cancel your edit first');
@@ -112,8 +149,8 @@ export function PackTable({ trip, person, hits, fresh, folded, onFold, save }: P
   const short = initials(people.map((p) => p.name));
   const byCat = by === 'cat';
   const canFold = byCat && !hits;
-  const shut = (k: PackingItem) => canFold && folded.includes(k.category);
-  const joins = (a?: PackingItem, b?: PackingItem) => byCat && !!a && !!b && a.category === b.category && a.id !== editing && b.id !== editing;
+  const shut = (k: PackingItem) => canFold && folded.includes(groupOf(k));
+  const joins = (a?: PackingItem, b?: PackingItem) => byCat && !!a && !!b && groupOf(a) === groupOf(b) && a.id !== editing && b.id !== editing;
   const heading = (id: string, label: string, say?: string) => (
     <button type="button" aria-pressed={by === id} aria-label={say}
       onClick={() => { setSort({ by: id, order: id.startsWith('p:') ? sortItems(trip, trip.packing.items, id).map((k) => k.id) : [] }); box.current?.scrollTo({ top: 0 }); }}>
@@ -124,10 +161,10 @@ export function PackTable({ trip, person, hits, fresh, folded, onFold, save }: P
   const catName = (c: string) => <><span class="pk-em" aria-hidden="true">{categoryEmoji(c)}</span>{categoryLabel(c)}</>;
 
   const row = (k: PackingItem, i: number) => {
-    const c = k.category;
+    const c = groupOf(k);
     if (shut(k)) {
-      if (rows[i - 1]?.category === c) return null;
-      const n = countPacked(mine.filter((x) => x.category === c), me);
+      if (rows[i - 1] && groupOf(rows[i - 1]) === c) return null;
+      const n = countPacked(mine.filter((x) => groupOf(x) === c), me);
       const full = n.done === n.total;
       return (
         <tr key={'c-' + c} class="fold-row last" data-c={c} data-tone={tones.get(c)}>
@@ -150,28 +187,59 @@ export function PackTable({ trip, person, hits, fresh, folded, onFold, save }: P
     let run = 0;
     if (!joins(rows[i - 1], k)) for (run = 1; joins(rows[i + run - 1], rows[i + run]);) run++;
     const packer = sharedPacker(k);
-    const packerName = people.find((p) => p.id === packer)?.name ?? '';
+    const packerName = nameOf(packer);
+    // One person's item, not packed yet, on a trip for two: one tap hands it over. With more people the form does it.
+    const quick = people.length === 2 && k.travellerIds.length === 1 && !k.packedBy.length;
+    const cell = (p: Traveller) => {
+      if (k.packer ? k.packer === p.id : needs(k, p.id) && (!packer || packer === p.id)) {
+        return (
+          <label>
+            <input type="checkbox" checked={k.packer ? done : k.packedBy.includes(p.id)} aria-label={`${k.name}: packed by ${p.name}`} onClick={(e) => { if (justGave(k)) e.preventDefault(); }} onChange={(e) => pack(k, p.id, e.currentTarget.checked)} />
+          </label>
+        );
+      }
+      if (quick) {
+        return (
+          <button type="button" class="give" onClick={(e) => {
+            if (justGave(k)) return;
+            gave.current = { id: k.id, at: Date.now() };
+            // With a keyboard: on to the tick box that takes its place in the row.
+            if (e.detail === 0) focusOn.current = k.id;
+            void give(k, k.packer ? OWN : p.id);
+          }} aria-label={k.packer ? `${nameOf(k.packer)} packs ${k.name}. Give it back to ${p.name}` : `${p.name} packs ${k.name} for ${namesOf(k)}`}>
+            <span aria-hidden="true">{k.packer ? short[people.findIndex((x) => x.id === k.packer)] : '+'}</span>
+          </button>
+        );
+      }
+      if (!needs(k, p.id)) return null;
+      if (k.packer) return <span class="na"><b aria-hidden="true">{short[people.findIndex((x) => x.id === k.packer)]}</b><span class="sr-only">{nameOf(k.packer)} packs it</span></span>;
+      return <span class="na"><span aria-hidden="true">–</span><span class="sr-only">{packerName} has it</span></span>;
+    };
+    const note = !k.packer ? (k.shared ? `Shared${me && packer && packer !== me ? `, ${packerName} has it` : ''}` : '')
+      : !me || forOther(k) ? ''
+        : k.packer !== me ? `${nameOf(k.packer)} packs it`
+          : `${needs(k, me) ? 'Also for' : 'For'} ${namesOf(k, me)}`;
     const done = me ? isPacked(k, me) : fullyPacked(k);
     const cls = [done && 'done', fresh.includes(k.id) && 'new', byCat && !joins(k, rows[i + 1]) && 'last'].filter(Boolean).join(' ');
     return (
-      <tr key={k.id} class={cls} data-c={c} data-i={k.id} data-tone={tones.get(c)}>
+      <tr key={k.id} class={cls} data-c={c} data-i={k.id} data-tone={forOther(k) ? 'for' : tones.get(c)}>
         {run > 0 && (
           <td key="cat" class={`cat${byCat ? ' run' : ''}`} rowSpan={run}>
-            {canFold
+            {forOther(k) ? <div><span class="pk-em" aria-hidden="true">🎁</span>For {namesOf(k)}</div> : canFold
               ? <button type="button" data-cat aria-expanded onClick={() => fold(c)}>{catName(c)} <span aria-hidden="true">▾</span></button>
               : <div>{catName(c)}</div>}
           </td>
         )}
         <td key="item" class="item">
-          <button type="button" data-item aria-label={`Edit ${k.name}`} onClick={() => setEditing(k.id)}>
+          <button type="button" data-item={forOther(k) ? undefined : true} aria-label={`Edit ${k.name}`} onClick={() => setEditing(k.id)}>
             <span>{k.name}</span>
-            {k.shared && <small>Shared{me && packer && packer !== me ? `, ${packerName} has it` : ''}</small>}
+            {note && <small>{note}</small>}
           </button>
         </td>
         {person ? (
           <td key="one" class="pack one">
             <label>
-              <input type="checkbox" checked={done} disabled={!!packer && packer !== me} aria-label={`${k.name}: packed by ${person.name}`} onChange={(e) => pack(k, me, e.currentTarget.checked)} />
+              <input type="checkbox" checked={done} disabled={k.packer ? k.packer !== me : !!packer && packer !== me} aria-label={`${k.name}: packed by ${person.name}`} onChange={(e) => pack(k, me, e.currentTarget.checked)} />
             </label>
           </td>
         ) : (
@@ -186,13 +254,7 @@ export function PackTable({ trip, person, hits, fresh, folded, onFold, save }: P
             ))}
             {people.map((p, j) => (
               <td key={'p-' + p.id} class={`pack${j ? '' : ' split'}`}>
-                {!needs(k, p.id) ? null : packer && packer !== p.id ? (
-                  <span class="na"><span aria-hidden="true">–</span><span class="sr-only">{packerName} has it</span></span>
-                ) : (
-                  <label>
-                    <input type="checkbox" checked={k.packedBy.includes(p.id)} aria-label={`${k.name}: packed by ${p.name}`} onChange={(e) => pack(k, p.id, e.currentTarget.checked)} />
-                  </label>
-                )}
+                {cell(p)}
               </td>
             ))}
           </>
@@ -248,26 +310,28 @@ function ItemEditor({ trip, item, save, onDone }: { trip: Trip; item: PackingIte
   // Null until changed here: only what was changed is saved, so a change from another phone isn't undone.
   const [newName, setName] = useState<string | null>(null);
   const [newCat, setCat] = useState<string | null>(null);
-  const [newShared, setShared] = useState<boolean | null>(null);
+  const [newBy, setBy] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const busy = useRef(false);
   const name = newName ?? item.name;
   const cat = newCat ?? item.category;
-  const shared = newShared ?? item.shared;
+  const by = newBy ?? packerChoice(item);
   const several = item.travellerIds.length > 1;
   const submit = async (e: Event) => {
     e.preventDefault();
     if (!name.trim()) return setErr('Give the item a name.');
+    let lost = false;
     await save((t) => {
       t.packing.items = t.packing.items.map((k) => {
         if (k.id !== item.id) return k;
-        const one = (newShared ?? k.shared) && k.travellerIds.length > 1;
-        return tidyBags({ ...k, name: (newName ?? k.name).trim().slice(0, 120), category: newCat ?? k.category, shared: one, packedBy: one ? k.packedBy.slice(0, 1) : k.packedBy }, null);
+        const next = newBy === null ? k : setPacker(k, t.travellers.map((p) => p.id), newBy);
+        lost = next.packedBy.length < k.packedBy.length && !(next.shared && next.packedBy.length);
+        return tidyBags({ ...next, name: (newName ?? k.name).trim().slice(0, 120), category: newCat ?? k.category }, null);
       });
       // Someone may have removed the category meanwhile.
       if (newCat && !t.packing.categories.includes(newCat)) t.packing.categories.push(newCat);
     });
-    toast('Saved');
+    toast(lost ? 'Saved. A tick is cleared, as who packs it changed' : 'Saved');
     onDone();
   };
   const remove = async () => {
@@ -283,7 +347,8 @@ function ItemEditor({ trip, item, save, onDone }: { trip: Trip; item: PackingIte
     // Put it back where it was, ticks included.
     const undo = () => save((t) => {
       if (!gone || t.packing.items.some((x) => x.id === gone!.id)) return;
-      const back = tidyBags({ ...gone, category: addCategory(t, gone.category) }, new Set(t.packing.bags.map((b) => b.id)));
+      const here = gone.packer && !t.travellers.some((p) => p.id === gone!.packer) ? dropPerson(gone, gone.packer) : gone;
+      const back = tidyBags({ ...here, category: addCategory(t, gone.category) }, new Set(t.packing.bags.map((b) => b.id)));
       t.packing.items.splice(Math.min(Math.max(at, 0), t.packing.items.length), 0, back);
     });
     toast(`Removed “${item.name}”${several ? ' for everyone' : ''}`, { label: 'Undo', run: () => void undo() });
@@ -301,15 +366,7 @@ function ItemEditor({ trip, item, save, onDone }: { trip: Trip; item: PackingIte
           <CategorySelect id={`pe-c-${item.id}`} trip={trip} value={cat} onPick={setCat} />
         </div>
       </div>
-      {several && (
-        <label class={`pk-onefor${shared ? ' on' : ''}`}>
-          <input type="checkbox" checked={shared} onChange={(e) => setShared(e.currentTarget.checked)} />
-          <span>
-            <b>One person packs it for everyone</b>
-            <small>One tick covers everyone who needs it.</small>
-          </span>
-        </label>
-      )}
+      {trip.travellers.length > 1 && <PackerPicker trip={trip} item={item} value={by} onPick={setBy} />}
       <p class="err" role="alert">{err}</p>
       <div class="btnrow">
         <button class="primary" type="submit">Save</button>
@@ -317,6 +374,39 @@ function ItemEditor({ trip, item, save, onDone }: { trip: Trip; item: PackingIte
         <button class="danger" type="button" style="margin-left:auto" onClick={remove}>Remove</button>
       </div>
     </form>
+  );
+}
+
+/** "Who packs it?": each their own, anyone, or one person by name. */
+function PackerPicker({ trip, item, value, onPick }: { trip: Trip; item: PackingItem; value: string; onPick: (by: string) => void }) {
+  const people = trip.travellers;
+  const short = initials(people.map((p) => p.name));
+  const needers = people.filter((p) => needs(item, p.id));
+  const only = needers.length === 1 ? needers[0] : null;
+  const options = [
+    ...(only ? [] : [{ id: OWN, label: 'Each their own' }, { id: ANYONE, label: 'Anyone' }]),
+    ...[...people].sort((a, b) => Number(b === only) - Number(a === only)).map((p) => ({ id: p.id, label: p.name, av: short[people.indexOf(p)] })),
+  ];
+  // What was picked may not fit any more: who needs it, or who's on the trip, can change on another phone.
+  const known = value === OWN || value === ANYONE || people.some((p) => p.id === value) ? value : packerChoice(item);
+  const on = only && (known === OWN || known === ANYONE) ? only.id : known;
+  const packer = people.find((p) => p.id === on && p !== only);
+  const says = packer ? `On ${packer.name}’s list, and ${only ? `${only.name} sees “${packer.name} packs it”` : 'one tick does it for everyone'}.`
+    : on === ANYONE ? 'Whoever packs it ticks it, for everyone.' : only ? `${only.name} packs it.` : 'Each person has a box to tick.';
+  return (
+    <fieldset class="pk-by">
+      <legend>Who packs it?</legend>
+      <div>
+        {options.map((o) => (
+          <label key={o.id || 'own'}>
+            <input type="radio" name={'by-' + item.id} checked={o.id === on} onChange={() => onPick(o.id)} />
+            {'av' in o && <span class="pk-av" aria-hidden="true">{o.av}</span>}
+            <span>{o.label}</span>
+          </label>
+        ))}
+      </div>
+      <p aria-live="polite">{says}</p>
+    </fieldset>
   );
 }
 

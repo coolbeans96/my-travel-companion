@@ -46,7 +46,8 @@ export function useHoldMove(ref: RefObject<HTMLDivElement | null>, options: Opti
 
     const blocks = (b: HTMLElement) => {
       const tr = b.closest('tr')!;
-      const trs = [...box.querySelectorAll<HTMLTableRowElement>('tbody tr')];
+      // What's packed for someone else isn't a category: it stays last.
+      const trs = [...box.querySelectorAll<HTMLTableRowElement>('tbody tr:not([data-tone="for"])')];
       const c = tr.dataset.c!;
       const cat = b.dataset.cat !== undefined;
       const groups: [string, HTMLTableRowElement[]][] = cat
