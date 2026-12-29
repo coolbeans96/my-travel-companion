@@ -3,7 +3,7 @@ import { useRef, useState } from 'preact/hooks';
 import type { Booking, BookingStatus, Trip } from '../../model/schema';
 import { newId } from '../../model/util';
 import { updateTrip } from '../../db/trips';
-import { bookingSummary, finishedBookings, kindIcon, listBookings, moveBooking, pinBooking } from '../../logic/bookings';
+import { bookingSummary, finishedBookings, hasHandOrder, kindIcon, lacksRef, listBookings, missingRefs, moveBooking, pinBooking, type BookingSort } from '../../logic/bookings';
 import { mapUrl } from '../../logic/itinerary';
 import { toast } from '../../ui/dialogs';
 import { Fold } from '../../ui/Fold';
@@ -13,6 +13,10 @@ import { tripHref } from '../../router';
 import { useFormPage } from '../../ui/useFormPage';
 import { BookingEditor, discardNew } from './BookingEditor';
 import { StatusTag } from './StatusTag';
+import { dismissedRefs, setDismissedRefs } from './noRef';
+
+const SORT = 'tc.bksort';
+const SORT_LABEL: Record<BookingSort, string> = { date: 'Date', type: 'Type', mine: 'My order' };
 
 /**
  * `sub` is the id of the booking being edited. Editing has its own address, so the
@@ -38,7 +42,20 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     fresh.current = null;
     page.close();
   };
-  const [filter, setFilter] = useState<'all' | BookingStatus>('all');
+  const [filter, setFilter] = useState<'all' | 'noref' | BookingStatus>('all');
+  // Remembered on this phone. Until one is picked, a list rearranged by hand stays that way.
+  const [picked, setPicked] = useState(() => localStorage.getItem(SORT) as BookingSort | null);
+  const sorts: BookingSort[] = hasHandOrder(trip) ? ['date', 'type', 'mine'] : ['date', 'type'];
+  const sort = sorts.find((s) => s === picked) ?? sorts[sorts.length === 3 ? 2 : 0];
+  const pickSort = (s: BookingSort) => {
+    setPicked(s);
+    try { localStorage.setItem(SORT, s); } catch { /* fine */ }
+  };
+  const [dismissed, setDismissed] = useState(() => dismissedRefs(trip.id));
+  const dismiss = (ids: string[]) => {
+    setDismissedRefs(trip.id, ids);
+    setDismissed(ids);
+  };
   // Compact: one line per booking, tap one to open it. Remembered on this phone.
   const [compact, setCompact] = useState(() => localStorage.getItem('tc.compactBookings') === 'on');
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
@@ -56,11 +73,14 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     setUnfolded(next);
   };
   const sum = bookingSummary(trip);
-  const list = listBookings(trip).filter((b) => filter === 'all' || b.status === filter);
+  const noRef = missingRefs(trip, dismissed);
+  // Once none are left, the whole list is back.
+  const show = filter === 'noref' && !noRef.length ? 'all' : filter;
+  const list = listBookings(trip, arranging ? 'mine' : sort).filter((b) => show === 'all' || (show === 'noref' ? noRef.includes(b) : b.status === show));
 
-  // During the trip, finished ones fold away.
+  // During the trip, finished ones fold away, but not the ones asked for.
   const over = new Set(finishedBookings(trip).map((b) => b.id));
-  const earlier = list.filter((b) => over.has(b.id));
+  const earlier = show === 'noref' ? [] : list.filter((b) => over.has(b.id));
   const card = (b: Booking) => (
     <BookingCard
       key={b.id}
@@ -101,7 +121,7 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     );
 
   const only = (s: 'all' | BookingStatus, n: number, label: string, name: string) => (
-    <button type="button" class={s} aria-pressed={filter === s} aria-label={name} onClick={() => setFilter(filter === s ? 'all' : s)}>
+    <button type="button" class={s} aria-pressed={show === s} aria-label={name} onClick={() => setFilter(show === s ? 'all' : s)}>
       <b>{n}</b> {label}
     </button>
   );
@@ -125,18 +145,46 @@ export function Bookings({ trip, sub = '' }: { trip: Trip; sub?: string }) {
       )}
       {trip.bookings.length > 0 && (
         <div class="viewbtns">
+          {!arranging && (
+            <button type="button" class="ghost bk-sort" aria-label={`Sorted by ${SORT_LABEL[sort].toLowerCase()}. Tap to change.`} onClick={() => pickSort(sorts[(sorts.indexOf(sort) + 1) % sorts.length])}>
+              <span aria-hidden="true">⇅</span>{SORT_LABEL[sort]}
+            </button>
+          )}
           {!arranging && <button type="button" class="ghost" onClick={toggleCompact}>{compact ? 'Expand' : 'Compact'}</button>}
           <button type="button" class={arranging ? 'primary' : 'ghost'} aria-pressed={arranging} onClick={() => { setArranging(!arranging); setFilter('all'); }}>{arranging ? 'Done' : 'Rearrange'}</button>
         </div>
       )}
-      {!arranging && sum.missingRef > 0 && <p class="hint bk-missing">{sum.missingRef} booked without a reference</p>}
+      {!arranging && noRef.length > 0 && (
+        <div class="bk-missing">
+          {show === 'noref' ? (
+            <>
+              <span>Showing {noRef.length} without a reference</span>
+              <button type="button" class="link" onClick={() => setFilter('all')}>Show all</button>
+            </>
+          ) : (
+            <>
+              <button type="button" class="link" onClick={() => setFilter('noref')}>{noRef.length} booked without a reference</button>
+              <button
+                type="button"
+                class="x"
+                aria-label="Hide this: they don’t need a reference"
+                onClick={() => {
+                  const before = dismissed;
+                  dismiss([...before, ...noRef.map((b) => b.id)]);
+                  toast('Hidden on this phone', { label: 'Undo', run: () => dismiss(before) });
+                }}
+              >×</button>
+            </>
+          )}
+        </div>
+      )}
       {!trip.bookings.length ? (
         <div class="placeholder">
           <p>No bookings yet. Add flights, hotels, trains and tickets here, with refs and QR codes you can show offline.</p>
           <button type="button" class="primary" onClick={add}>Add your first booking</button>
         </div>
       ) : arranging ? (
-        <Arrange trip={trip} list={list} />
+        <Arrange trip={trip} list={list} onMove={() => pickSort('mine')} />
       ) : (
         <>
         {earlier.length > 0 && (
@@ -211,7 +259,7 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
           </span>
         </div>
         {b.details && <p><Linked text={b.details} /></p>}
-        {b.seat && <p class="more">Seat, room or terminal: <b>{b.seat}</b></p>}
+        {b.seat && <p class="more"><b>{b.seat}</b></p>}
         {b.notes && <p class="more"><Linked text={b.notes} /></p>}
       </div>
       <div class="bk-stub">
@@ -220,7 +268,7 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
             <span class="ref">Ref <b>{b.ref}</b></span>
             <button type="button" class="btn" onClick={copy} aria-label={`Copy reference ${b.ref}`}>Copy</button>
           </div>
-        ) : b.status === 'booked' && !/insur/i.test(b.kind) ? (
+        ) : lacksRef(b) && !dismissedRefs(trip.id).includes(b.id) ? (
           <p class="more">No reference saved yet.</p>
         ) : null}
         <AttachmentStrip ids={b.attachmentIds} caption={b.title + (b.ref ? ` · Ref ${b.ref}` : '')} tripId={trip.id} />
@@ -235,8 +283,11 @@ export function BookingCard({ trip, b, onEdit, folded = false, onToggle }: { tri
 }
 
 /** Rearrange mode: pin a booking to the top, or move it up and down within its group. */
-function Arrange({ trip, list }: { trip: Trip; list: Booking[] }) {
-  const move = (id: string, dir: -1 | 1) => updateTrip(trip.id, (t) => moveBooking(t, id, dir));
+function Arrange({ trip, list, onMove }: { trip: Trip; list: Booking[]; onMove: () => void }) {
+  const move = async (id: string, dir: -1 | 1) => {
+    await updateTrip(trip.id, (t) => moveBooking(t, id, dir));
+    onMove();
+  };
   return (
     <>
       <p class="hint">Pinned bookings stay at the top. Everyone on a shared trip sees the same order.</p>

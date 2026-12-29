@@ -142,7 +142,7 @@ test('a line typed before stays as it is until a date is changed, and can be put
   const own = field(page, 'Date line');
   const before = await own.inputValue();
   expect(before).toContain('3 nights · Lisbon');
-  await field(page, 'Notes').fill('Late breakfast');
+  await field(page, 'Key details').fill('Late breakfast');
   await save(page);
   await expect(page.locator('article.bk', { hasText: title })).toContainText(before);
 
@@ -197,11 +197,11 @@ test('leaving with unsaved typing asks, wherever you came from or go to', async 
   // Opened from the plan, then Back.
   await page.goto('./' + T + 'itinerary/1');
   await page.locator('a[href*="/bookings/"]').first().click();
-  await field(page, 'Notes').fill('Ask me');
+  await field(page, 'Key details').fill('Ask me');
   await page.goBack();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(field(page, 'Notes')).toHaveValue('Ask me');
+  await expect(field(page, 'Key details')).toHaveValue('Ask me');
   await page.goBack();
   await dialog.getByRole('button', { name: 'Leave without saving' }).click();
   await expect(page).toHaveURL(/itinerary\/1$/);
@@ -245,7 +245,7 @@ test('an empty date line stays empty when only the notes change', async ({ page 
   const top = page.locator('article.bk', { hasText: 'Pass' }).locator('.bk-top');
   await expect(top).toHaveText(/Ticket$/);
   await edit(page, 'Pass');
-  await field(page, 'Notes').fill('At the desk');
+  await field(page, 'Key details').fill('At the desk');
   await save(page);
   await expect(top).toHaveText(/Ticket$/);
 });
@@ -265,7 +265,7 @@ test('a new booking that was saved is never taken away by Back', async ({ page }
   await save(page);
   for (const typed of [false, true]) {
     await edit(page, 'Keep me');
-    if (typed) await field(page, 'Notes').fill('x');
+    if (typed) await field(page, 'Key details').fill('x');
     await page.goBack();
     if (typed) await page.getByRole('dialog').getByRole('button', { name: 'Leave without saving' }).click();
     await expect(form(page)).toHaveCount(0);

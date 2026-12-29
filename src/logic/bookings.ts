@@ -1,5 +1,5 @@
 import type { Booking, Trip } from '../model/schema';
-import { timeOnDay } from './bookingWhen';
+import { readWhen, shapeOf, timeOnDay } from './bookingWhen';
 import { todayIndex } from './itinerary';
 
 export const BOOKING_KINDS = ['Flight', 'Train', 'Bus', 'Ferry', 'Car hire', 'Hotel', 'Tour', 'Ticket', 'Restaurant', 'Insurance', 'Entry', 'Other'];
@@ -22,13 +22,36 @@ export function kindIcon(kind: string): string {
   return ICONS.find(([re]) => re.test(kind))?.[1] ?? '📌';
 }
 
-/** In trip order: by the first day each booking covers; whole-trip ones last. */
+/** What the seat box is called for a type, or '' for types that don't need one. */
+export function seatLabel(kind: string): string {
+  switch (kind.trim() && kindIcon(kind)) {
+    case '✈️': return 'Terminal, gate and seat';
+    case '🚆': case '🚌': case '⛴️': case '🎟️': return 'Seat';
+    case '🏨': return 'Room';
+    default: return '';
+  }
+}
+
+/** The seat box's name where there is text in it but the type doesn't need one. */
+export const ANY_SEAT = 'Seat, room or terminal';
+
+/** The time a booking starts on its first day, or '' if it has none. */
+function startTime(trip: Trip, b: Booking, dayId: string | undefined): string {
+  if (isTravel(b)) return (dayId && timeOnDay(trip, b, dayId)) || (ticketTimes(b).arrives ?? '');
+  return readWhen(trip, shapeOf(b), b).t1;
+}
+
+/** In trip order: by the first day each booking covers, then by time (no time last); whole-trip ones at the end. */
 export function sortBookings(trip: Trip): Booking[] {
   const pos = new Map(trip.days.map((d, i) => [d.id, i]));
   const first = (b: Booking) => Math.min(...b.dayIds.map((id) => pos.get(id) ?? Infinity), Infinity);
   return trip.bookings
-    .map((b, i) => ({ b, i, f: first(b) }))
-    .sort((x, y) => x.f - y.f || x.i - y.i)
+    .map((b, i) => {
+      const f = first(b);
+      return { b, i, f, t: startTime(trip, b, trip.days[f]?.id) || '99' };
+    })
+    // Infinity - Infinity is not a number, so the days are compared, not subtracted.
+    .sort((x, y) => (x.f === y.f ? x.t.localeCompare(y.t) || x.i - y.i : x.f - y.f))
     .map((x) => x.b);
 }
 
@@ -39,13 +62,20 @@ export interface BookingSummary {
   missingRef: number;
 }
 
+/** Booked, but with no reference saved. Insurance needs none. */
+export const lacksRef = (b: Booking) => b.status === 'booked' && !b.ref.trim() && !/insur/i.test(b.kind);
+
+/** The bookings without a reference, apart from the ones dismissed on this phone. */
+export const missingRefs = (trip: Trip, dismissed: string[] = []): Booking[] =>
+  trip.bookings.filter((b) => lacksRef(b) && !dismissed.includes(b.id));
+
 export function bookingSummary(trip: Trip): BookingSummary {
   const booked = trip.bookings.filter((b) => b.status === 'booked');
   return {
     booked: booked.length,
     todo: trip.bookings.filter((b) => b.status === 'todo').length,
     buy: trip.bookings.filter((b) => b.status === 'buy').length,
-    missingRef: booked.filter((b) => !b.ref.trim() && !/insur/i.test(b.kind)).length,
+    missingRef: missingRefs(trip).length,
   };
 }
 
@@ -60,9 +90,25 @@ export function travelBookings(trip: Trip, dayId: string): Booking[] {
     .sort((a, b) => timeOnDay(trip, a, dayId).localeCompare(timeOnDay(trip, b, dayId)));
 }
 
-/** The Bookings tab's order: pinned first, then the rest; each by date, or as rearranged by hand. */
-export function listBookings(trip: Trip): Booking[] {
-  const all = trip.bookingsByHand ? trip.bookings : sortBookings(trip);
+/** How the Bookings tab is sorted: chosen on each phone, never saved in the trip. */
+export type BookingSort = 'date' | 'type' | 'mine';
+
+/** Whether the list was ever rearranged by hand, so there is a "My order" to show. */
+export const hasHandOrder = (trip: Trip) => !!trip.bookingsByHand;
+
+/** Where a type comes in the list of types. Typed-in ones go with the type they look like, or last. */
+function kindRank(b: Booking): number {
+  const own = BOOKING_KINDS.findIndex((k) => k.toLowerCase() === b.kind.trim().toLowerCase());
+  if (own >= 0) return own;
+  const icon = kindIcon(b.kind || b.title);
+  const like = BOOKING_KINDS.findIndex((k) => kindIcon(k) === icon);
+  return like >= 0 ? like : BOOKING_KINDS.length;
+}
+
+/** The Bookings tab's order, pinned ones first. With nothing chosen: as rearranged by hand, else by date. */
+export function listBookings(trip: Trip, sort: BookingSort = 'mine'): Booking[] {
+  const all = sort === 'mine' && hasHandOrder(trip) ? [...trip.bookings] : sortBookings(trip);
+  if (sort === 'type') all.sort((a, b) => kindRank(a) - kindRank(b));
   return [...all.filter((b) => b.pinned), ...all.filter((b) => !b.pinned)];
 }
 
@@ -110,12 +156,18 @@ export function clockTimes(text: string): string[] {
  * A journey's departure and arrival: the times typed in the booking, or else
  * the first two times in its top line (or its details).
  */
-export function ticketTimes(b: Booking): { departs?: string; arrives?: string } {
+export function ticketTimes(b: Pick<Booking, 'dateLine' | 'details' | 'departs' | 'arrives'>): { departs?: string; arrives?: string } {
   const found = clockTimes(b.dateLine);
   const seen = found.length ? found : clockTimes(b.details);
   // An arrival time on its own is not a departure.
   if (!b.departs && b.arrives && seen.length === 1 && seen[0] === b.arrives) return { departs: undefined, arrives: b.arrives };
   return { departs: b.departs ?? seen[0], arrives: b.arrives ?? (b.departs ? undefined : seen[1]) };
+}
+
+/** For a journey saved with no departure time: the time in its key details that would show as one, or ''. */
+export function guessedDeparture(dateLine: string, details: string, arrives: string): string {
+  if (clockTimes(dateLine).length) return '';
+  return ticketTimes({ dateLine, details, ...(arrives ? { arrives } : {}) }).departs ?? '';
 }
 
 /** Minutes after midnight for a time like "07:30" or "~7:30", or null. */

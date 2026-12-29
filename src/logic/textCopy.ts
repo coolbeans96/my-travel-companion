@@ -1,5 +1,6 @@
 import type { LinkItem, Trip } from '../model/schema';
 import { fmtDate, safeUrl } from '../model/util';
+import { ANY_SEAT, seatLabel } from './bookings';
 import { dayViews } from './dayswap';
 import { stopUrl } from './itinerary';
 import { stayTonight } from './phrases';
@@ -73,7 +74,7 @@ export function tripToText(trip: Trip): string {
       if (b.departs || b.from) line(`  Departs ${[b.departs, b.from].filter(Boolean).join(' from ')}`);
       if (b.arrives || b.to) line(`  Arrives ${[b.arrives, b.to].filter(Boolean).join(' at ')}`);
       if (b.ref) line(`  Ref: ${b.ref}`);
-      if (b.seat) line(`  Seat: ${b.seat}`);
+      if (b.seat) line(`  ${seatLabel(b.kind) || ANY_SEAT}: ${b.seat}`);
       if (b.details) line(`  ${b.details}`);
       if (b.notes) line(`  ${b.notes}`);
     }

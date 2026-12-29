@@ -503,8 +503,7 @@ test('web links in a booking can be tapped', async ({ page }) => {
   await addDemo(page);
   await page.goto('./' + T + 'bookings');
   await page.getByRole('button', { name: 'Edit XY101 to Lisbon (fictional)' }).click();
-  await page.getByLabel('Details').fill('Check in at https://example.com/check-in.');
-  await page.getByLabel('Notes').fill('Bags: www.example.com/bags');
+  await page.getByLabel('Key details').fill('Check in at https://example.com/check-in. Bags: www.example.com/bags');
   await page.getByRole('button', { name: 'Save', exact: false }).first().click();
   const card = page.locator('article.bk', { hasText: 'XY101' });
   await expect(card.getByRole('link', { name: 'https://example.com/check-in' })).toHaveAttribute('href', 'https://example.com/check-in');

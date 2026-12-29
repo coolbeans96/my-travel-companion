@@ -782,9 +782,9 @@
       ],
       "status": "booked",
       "ref": "EX-4471",
-      "details": "Check-in from 14:00, out by 11:00.",
+      "details": "Check-in from 14:00, out by 11:00. Breakfast included.",
       "seat": "",
-      "notes": "Breakfast included.",
+      "notes": "",
       "mapQuery": "Praça do Comércio, Lisbon",
       "attachmentIds": [],
       "geo": {

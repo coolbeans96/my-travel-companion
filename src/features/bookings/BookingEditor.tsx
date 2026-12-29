@@ -1,7 +1,7 @@
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Booking, BookingStatus, Trip } from '../../model/schema';
 import { addAttachment, deleteAttachment, updateTrip } from '../../db/trips';
-import { BOOKING_KINDS } from '../../logic/bookings';
+import { ANY_SEAT, BOOKING_KINDS, guessedDeparture, isTravel, seatLabel } from '../../logic/bookings';
 import { daysFor, fitShape, isOwnLine, readWhen, shapeOf, whenError, writeLine, type When } from '../../logic/bookingWhen';
 import { ChoiceBox } from '../../ui/ChoiceBox';
 import { confirmDialog, toast } from '../../ui/dialogs';
@@ -25,7 +25,7 @@ export async function discardNew(trip: Trip, booking: Booking) {
 
 /** `onDirty` hears whether the form holds anything not saved yet. */
 export function BookingEditor({ trip, booking, isNew, onDone, onDirty }: { trip: Trip; booking: Booking; isNew: boolean; onDone: () => void; onDirty: (dirty: boolean) => void }) {
-  const [f, setF] = useState({
+  const [opened] = useState({
     kind: booking.kind,
     title: isNew ? '' : booking.title,
     status: booking.status,
@@ -35,6 +35,7 @@ export function BookingEditor({ trip, booking, isNew, onDone, onDirty }: { trip:
     notes: booking.notes,
     mapQuery: booking.mapQuery,
   });
+  const [f, setF] = useState(opened);
   // Dates, times and places, with the form they were filled in for: changing the type and back loses nothing.
   const [start] = useState(() => {
     const shape = shapeOf(booking);
@@ -61,6 +62,11 @@ export function BookingEditor({ trip, booking, isNew, onDone, onDirty }: { trip:
     if (!picked.line) setOwnLine(null);
     if (dates && !picked.days) setOwnDays(null);
   };
+  // Text in the seat box always shows, also under a type that doesn't need one.
+  const seatUsed = useRef(false);
+  seatUsed.current ||= !!f.seat.trim();
+  const seat = seatLabel(f.kind) || (seatUsed.current ? ANY_SEAT : '');
+  const guess = isTravel(f) && !w.t1 ? guessedDeparture(ownLine ?? appLine, f.details, w.t2) : '';
   const [err, setErr] = useState('');
   /** A pin added by hand in this form. */
   const [pin, setPin] = useState<LatLng | null>(null);
@@ -93,6 +99,8 @@ export function BookingEditor({ trip, booking, isNew, onDone, onDirty }: { trip:
       if (!b) return;
       Object.assign(b, {
         ...f,
+        // The seat box may not be on screen: left alone, it keeps what someone else wrote meanwhile.
+        seat: f.seat === opened.seat ? b.seat : f.seat,
         kind: f.kind.trim(),
         title: f.title.trim(),
         ref: f.ref.trim(),
@@ -207,9 +215,7 @@ export function BookingEditor({ trip, booking, isNew, onDone, onDirty }: { trip:
         <WhenFields id={`${p}-when`} shape={shape} w={w} onChange={changeWhen} />
         <LineField id={`${p}-dateLine`} kind={f.kind} title={f.title} line={appLine} before={start.line} own={ownLine} onOwn={(v) => { setPicked({ ...picked, line: v !== null }); setOwnLine(v); }} />
         <DaysField id={`${p}-days`} trip={trip} dated={!!(w.d1 || w.d2)} auto={autoDays} own={ownDays} onOwn={(v) => { setPicked({ ...picked, days: v !== null }); setOwnDays(v); }} />
-        <div class="field"><label for={`${p}-details`}>Times and details</label><textarea rows={2} {...bind('details')} /></div>
-        <div class="field"><label for={`${p}-seat`}>Seat, room or terminal</label><input type="text" {...bind('seat')} /></div>
-        <div class="field"><label for={`${p}-notes`}>Notes</label><textarea rows={2} {...bind('notes')} /></div>
+        {seat && <div class="field"><label for={`${p}-seat`}>{seat}</label><input type="text" placeholder={shape === 'journey' && seat.startsWith('Terminal') ? 'e.g. T1, B12, 14A' : undefined} {...bind('seat')} /></div>}
         <div class="field">
           <label for={`${p}-mapQuery`}>Google Maps search or link</label>
           <input type="text" placeholder="e.g. Lisbon Airport Terminal 1" {...bind('mapQuery')} />
@@ -220,6 +226,15 @@ export function BookingEditor({ trip, booking, isNew, onDone, onDirty }: { trip:
           ) : (
             <LinkPinNote text={f.mapQuery} onAdd={addPin} />
           )}
+        </div>
+        <div class="field">
+          <label for={`${p}-details`}>Key details</label>
+          <textarea rows={2} placeholder="What you need on the day, e.g. be at the airport by 10:00" {...bind('details')} />
+          {guess && <p class="pinwarn">{guess} will show as the {shape === 'hire' ? 'pick-up' : 'departure'} time. Fill in {shape === 'hire' ? 'Pick-up' : 'Departs'} above to change it.</p>}
+        </div>
+        <div class="field">
+          <label for={`${p}-notes`}>Notes</label>
+          <textarea rows={2} placeholder="e.g. bags, price, ticket numbers" {...bind('notes')} />
         </div>
       </div>
       <div class="bk-stub">

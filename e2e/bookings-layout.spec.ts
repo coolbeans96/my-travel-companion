@@ -31,7 +31,7 @@ for (const width of [320, 384])
       });
       expect(m.page).toBe(width);
       expect(m.filter).toHaveLength(4);
-      expect(m.view).toHaveLength(2);
+      expect(m.view).toHaveLength(3);
       expect(m.title[1].left).toBeGreaterThanOrEqual(m.title[0].right);
       for (const row of [m.filter, m.view]) {
         expect(new Set(row.map((b) => b.top)).size).toBe(1);
@@ -39,7 +39,7 @@ for (const width of [320, 384])
         expect(row.some((b) => b.cut)).toBe(false);
       }
       // Both rows end at the same edge as the header panel.
-      expect(Math.abs(m.view[1].right - m.panel[0].right)).toBeLessThanOrEqual(1);
+      expect(Math.abs(m.view[2].right - m.panel[0].right)).toBeLessThanOrEqual(1);
       expect(Math.abs(m.filter[3].right - m.panel[0].right)).toBeLessThanOrEqual(2);
     });
 

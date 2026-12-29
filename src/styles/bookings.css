@@ -102,4 +102,12 @@ dialog.viewer .ghost { background: #fff; color: #111; border-color: #ccc; min-wi
 .roundbtn.pin[aria-pressed='true'] { background: color-mix(in srgb, var(--blue2) 22%, var(--card)); border-color: var(--blue2); }
 /* View buttons share one row, as wide as the filter bar above. */
 .viewbtns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin: 0 0 16px; }
-.bk-missing { margin: -6px 0 14px; font-size: 14px; color: var(--mute); }
+/* Sort, Compact and Rearrange fit on one row, also on a narrow phone. */
+.viewbtns:has(.bk-sort) { gap: 8px; }
+.viewbtns:has(.bk-sort) button { padding: 8px 2px; font-size: 14px; }
+.viewbtns .bk-sort { white-space: nowrap; }
+.bk-sort span { margin-right: 4px; color: var(--mute); }
+@media (max-width: 350px) { .viewbtns:has(.bk-sort) button { font-size: 13px; } .bk-sort span { margin-right: 2px; } }
+.bk-missing { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin: -10px 0 6px; font-size: 14px; color: var(--mute); }
+.bk-missing .link { min-height: 44px; font-size: 14px; }
+.bk-missing .x { width: 44px; height: 44px; flex: none; }
