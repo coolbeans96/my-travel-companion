@@ -70,7 +70,8 @@
 .ex-row .cat-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--snow); display: grid; place-items: center; font-size: 22px; }
 .ex-row .what { flex: 1; }
 .ex-row small.biz { font-weight: 600; color: var(--ink); }
-.ex-row small.need { display: inline-block; margin-top: 4px; padding: 3px 10px; border-radius: 999px; background: var(--red-solid); color: #fff; font-weight: 800; font-size: 13px; }
+.ex-row small.need { width: fit-content; margin: 4px 0 0 auto; padding: 3px 10px; border-radius: 999px; background: var(--red-solid); color: #fff; font-weight: 800; font-size: 13px; }
+@media (max-width: 350px) { .ex-row { gap: 8px; padding: 12px; } .ex-row small.need { max-width: 100px; white-space: normal; text-align: center; border-radius: 12px; } }
 .rate-row { margin: 6px 0; }
 .rate-cur { margin-bottom: 10px; }
 .rate-swap { padding: 4px 12px; border-left: 3px solid var(--line); }
