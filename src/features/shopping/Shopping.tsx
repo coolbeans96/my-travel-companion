@@ -243,7 +243,7 @@ function OnMap({ trip, open, list }: ViewProps) {
   const off = open.filter((i) => !on.has(i)).length;
   return (
     <>
-      <TripMap points={points} label="Map of shops" height={280} empty="None of your shops has a pin yet. Add a shop from Places with ✎, or paste its Google Maps link." onSelect={setPicked} />
+      <TripMap points={points} view={trip.id} label="Map of shops" height={280} empty="None of your shops has a pin yet. Add a shop from Places with ✎, or paste its Google Maps link." onSelect={setPicked} />
       {sel && (
         <div class="sh-group sh-sel" aria-live="polite">
           <h3>

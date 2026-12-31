@@ -126,15 +126,19 @@ test('tapping a pin shows the place below the map', async ({ page }) => {
   await show(page, 'Map').click();
   await expect(rows(page)).toHaveCount(0);
   const pin = page.locator('.mk-place[title="MAAT museum"]');
-  await pin.click();
+  await pin.dispatchEvent('click');
+  // It touches others at this zoom, so there is a list first.
+  await page.locator('.pp-item', { hasText: 'MAAT museum' }).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('MAAT museum');
   await expect(rows(page).getByRole('link', { name: 'Directions' })).toHaveAttribute('href', /google/);
   await rows(page).getByLabel('Visited MAAT museum').check();
   await expect(rows(page).getByLabel('Visited MAAT museum')).toBeChecked();
-  await type(page, 'Food').click();
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('group', { name: 'Show on map' }).getByLabel('Sights').uncheck();
   await expect(page.getByText('Tap a pin to see the place here.')).toBeVisible();
   await show(page, 'Map').click();
+  await type(page, 'Food').click();
   await expect(rows(page)).toHaveCount(4);
   await errs.check();
 });

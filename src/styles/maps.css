@@ -1,8 +1,23 @@
 /* In-app maps */
-.tripmap { position: relative; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--snow); margin: 0 0 14px; }
-.tripmap-canvas { width: 100%; z-index: 0; }
+.tripmap { position: relative; border: 1px solid var(--line); border-radius: 14px; background: var(--snow); margin: 0 0 14px; }
+.map-view { position: relative; }
+.tripmap-canvas { width: 100%; height: 100%; z-index: 0; border-radius: 13px; }
+/* Over everything on the page, the bottom bar too; messages and questions still show on top. */
+.tripmap.full { position: fixed; inset: 0; z-index: 30; margin: 0 !important; border: 0; border-radius: 0; display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); }
+.tripmap.full .map-view { flex: 1; min-height: 0; height: auto !important; }
+.tripmap.full .tripmap-canvas { border-radius: 0; }
+/* Buttons in the corners: expand or close top right, near me bottom left, the day map's filter bottom right. */
+.map-corner, .map-me, .pinpick { position: absolute; z-index: 1; }
+.map-corner { top: 10px; right: 10px; }
+.tripmap.full .map-corner { top: calc(10px + var(--safe-top)); }
+.map-me { bottom: 28px; left: 10px; }
+.tripmap .roundbtn { width: 44px; height: 44px; box-shadow: 0 1px 4px #0003; }
+.tripmap .roundbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tripmap .map-me.on { color: #1a73e8; }
+.map-me.finding { opacity: 0.7; }
 .map-msg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--mute); font-weight: 600; pointer-events: none; }
-.map-note { margin: 0; padding: 6px 12px; font-size: 13px; background: var(--hot-bg); color: var(--red); font-weight: 700; }
+.map-note { margin: 0; padding: 6px 12px; font-size: 13px; background: var(--hot-bg); color: var(--red); font-weight: 700; border-radius: 0 0 13px 13px; }
+.map-note.calm { background: none; color: var(--ink); font-weight: 600; }
 .map-empty { color: var(--mute); font-size: 14px; margin: 0 0 12px; }
 @media (prefers-color-scheme: dark) { .tripmap .leaflet-tile-pane { filter: brightness(0.82) contrast(1.05); } }
 .leaflet-container { font: inherit; }
@@ -17,6 +32,9 @@
 .leaflet-popup-content .pp-sub { color: #555; font-size: 13px; }
 .pp-links { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .pp-links a { font-weight: 700; }
+.pp-list { min-width: 180px; }
+.pp-item, .pp-back { display: block; width: 100%; min-height: 44px; padding: 6px 0; border: 0; background: none; color: #1d4e89; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.pp-item { border-top: 1px solid #ddd; }
 .leaflet-bar a { width: 36px !important; height: 36px !important; line-height: 36px !important; }
 
 /* Markers: round, numbered, high contrast */
@@ -32,15 +50,12 @@
 .leaflet-marker-draggable span { outline: 3px dashed #c8102e; outline-offset: 2px; }
 
 .daymap-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; }
-.pinmap { position: relative; }
-/* Bottom right of the map, clear of the OpenStreetMap credit. Measured from the top: an offline note can sit under the map. */
-.pinpick { position: absolute; top: 208px; right: 10px; z-index: 1; }
+/* Clear of the OpenStreetMap credit. */
+.pinpick { bottom: 28px; right: 10px; }
 /* The lower map on day pages: the list sits in two columns, so it fits on it. */
-.pinmap.low .pinpick { top: 148px; }
 .pinmap.low .pinopts { display: grid; grid-template-columns: repeat(2, auto); column-gap: 18px; }
 .pinmap.low .pinopts p { grid-column: 1 / -1; }
-.pinpick .roundbtn { position: relative; width: 44px; height: 44px; box-shadow: 0 1px 4px #0003; }
-.pinpick .roundbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.pinpick .roundbtn { position: relative; }
 .pinpick .off { position: absolute; top: -5px; right: -5px; min-width: 20px; height: 20px; border-radius: 10px; background: var(--action); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
 .pinopts { position: absolute; right: 52px; bottom: 0; width: max-content; padding: 4px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 2px 8px #0003; }
 .pinopts p { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--mute); }

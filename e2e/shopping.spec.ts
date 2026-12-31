@@ -164,6 +164,15 @@ test('tapping another pin shows that shop', async ({ page }) => {
     await page.locator(`.mk[title^="${name}"]`).click();
     await expect(page.locator('.sh-sel h3')).toContainText(name);
   }
+  // Its box shows on the map too, also when the map fills the screen.
+  await expect(page.locator('.leaflet-popup')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Expand map' }).click();
+  await expect(page.locator('.leaflet-popup')).toHaveCount(1);
+  expect((await page.locator('.tripmap').boundingBox())!.y).toBe(0);
+  await expect.poll(async () => (await page.locator('.leaflet-container').boundingBox())!.height).toBeGreaterThan(page.viewportSize()!.height - 90);
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Expand map' })).toBeVisible();
+  await expect(view(page, 'Map')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a short share link: name filled in, warning, and a pin added by hand', async ({ page }) => {

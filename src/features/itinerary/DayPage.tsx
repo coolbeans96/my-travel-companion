@@ -1,8 +1,9 @@
 import { Fragment, type ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { StopForm, TimeButton, saveDay, saveLeg } from './QuickStop';
 import { DayTitle, WeatherBox, WeatherGlance } from '../today/Extras';
 import { fmtClock, fmtDur, legLeaveBy } from '../../logic/today';
+import { PinPicker } from '../../ui/map/PinPicker';
 import { TripMap } from '../../ui/map/TripMap';
 import { directionsTo, type MapPoint } from '../../ui/map/types';
 import { KIND_COLOR, placePoint } from '../places/Places';
@@ -353,40 +354,6 @@ function readHiddenPins(): PinKind[] {
   }
 }
 
-/** The button on the day map that opens a list of which kinds of pin to show. */
-function PinPicker({ counts, hidden, onChange }: { counts: Record<PinKind, number>; hidden: PinKind[]; onChange: (hidden: PinKind[]) => void }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    // A tap anywhere else closes the list.
-    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('pointerdown', away, true);
-    return () => document.removeEventListener('pointerdown', away, true);
-  }, [open]);
-  const kinds = PIN_KINDS.filter(([k]) => counts[k] > 0);
-  const off = kinds.filter(([k]) => hidden.includes(k)).length;
-  return (
-    <div class="pinpick" ref={box}>
-      <button type="button" class="roundbtn" aria-expanded={open} aria-label={off ? `Filter: ${off} hidden` : 'Filter'} title="Filter" onClick={() => setOpen(!open)}>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 4H15M3.5 8H12.5M6 12H10" /></svg>
-        {off > 0 && <span class="off" aria-hidden="true">{off}</span>}
-      </button>
-      {open && (
-        <div class="pinopts" role="group" aria-labelledby="pinopts-h">
-          <p id="pinopts-h">Show on map</p>
-          {kinds.map(([k, label, color]) => (
-            <label key={k}>
-              <input type="checkbox" checked={!hidden.includes(k)} onChange={(e) => onChange(e.currentTarget.checked ? hidden.filter((x) => x !== k) : [...hidden, k])} />
-              <i style={{ background: color }} aria-hidden="true" />{label} <small>{counts[k]}</small>
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayView; onEdit?: () => void; tools?: ComponentChildren }) {
   const d = view.content;
   const [show, setShow] = useState(() => localStorage.getItem('tc.dayMap') !== 'off');
@@ -472,8 +439,9 @@ export function DayMap({ trip, view, onEdit, tools }: { trip: Trip; view: DayVie
       )}
       {show && Object.values(counts).some((n) => n > 0) && (
         <div class={`pinmap${onEdit ? ' low' : ''}`}>
-          <TripMap height={onEdit ? 220 : 280} points={points} line label={`Map of day ${view.slot + 1}`} area={allPins} />
-          <PinPicker counts={counts} hidden={hidden} onChange={choosePins} />
+          <TripMap height={onEdit ? 220 : 280} points={points} line view={d.id} label={`Map of day ${view.slot + 1}`} area={allPins}>
+            <PinPicker kinds={PIN_KINDS} counts={counts} hidden={hidden} onChange={choosePins} />
+          </TripMap>
         </div>
       )}
     </div>

@@ -13,6 +13,7 @@ import { MapLinkField } from '../../ui/MapLinkField';
 import { useFormPage } from '../../ui/useFormPage';
 import { ask, closeDialog, confirmDialog, toast } from '../../ui/dialogs';
 import { pickFile } from '../../ui/files';
+import { PinPicker } from '../../ui/map/PinPicker';
 import { TripMap } from '../../ui/map/TripMap';
 import { directionsTo, type MapPoint } from '../../ui/map/types';
 import { tripHref } from '../../router';
@@ -24,6 +25,8 @@ export const KIND_EMOJI: Record<PlaceKind, string> = { food: 'üçú', sight: 'üì
 /** On the buttons, and for one place in a list. */
 const KIND_SHORT: Record<PlaceKind, string> = { food: 'Food', sight: 'Sights', shop: 'Shops', stay: 'Hotels', other: 'Others' };
 const KIND_ONE: Record<PlaceKind, string> = { food: 'Food', sight: 'Sight', shop: 'Shop', stay: 'Hotel or transport', other: 'Other' };
+
+const PIN_KINDS = KINDS.map((k) => [k, KIND_SHORT[k], KIND_COLOR[k]] as const);
 
 /** A remembered list of folded headings. */
 function readFolded(key: string): string[] {
@@ -64,6 +67,14 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const [q, setQ] = useState('');
   const [showMap, setShowMap] = useState(() => localStorage.getItem('tc.plmap2') === 'on');
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('tc.plsort') === 'name' ? 'name' : 'area'));
+  /** What was searched for, once typing pauses: the map then moves to what was found. */
+  const [sought, setSought] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setSought(q.trim()), 350);
+    return () => clearTimeout(t);
+  }, [q]);
+  /** Types left out of the map. In the list the row of types does this, one at a time. */
+  const [mapHidden, setMapHidden] = useState<PlaceKind[]>([]);
   /** The place tapped on the map. */
   const [picked, setPicked] = useState('');
   // Folded areas (see areaKey). Remembered on this device.
@@ -86,6 +97,10 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   };
   const flipMap = () => {
     remember('tc.plmap2', showMap ? 'off' : 'on');
+    // A type chosen in one view stays chosen in the other.
+    const left = KINDS.filter((k) => counts[k] && !mapHidden.includes(k));
+    setMapHidden(!showMap && kind ? KINDS.filter((k) => k !== kind) : []);
+    setKindShown(showMap && mapHidden.length && left.length === 1 ? left[0] : '');
     setShowMap(!showMap);
   };
   const pickSort = (s: Sort) => {
@@ -110,9 +125,16 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     for (const p of trip.places) c[kindOf(p)]++;
     return c;
   }, [trip.places]);
+  const onMap = useMemo(() => shown.filter((p) => !mapHidden.includes(kindOf(p))), [shown, mapHidden]);
+  const allPins = useMemo(() => shown.map((p) => placePoint(trip, p)).filter((x): x is MapPoint => !!x), [shown, trip]);
+  const pinCounts = useMemo(() => {
+    const c: Record<PlaceKind, number> = { food: 0, sight: 0, shop: 0, stay: 0, other: 0 };
+    for (const p of shown) if (p.lat !== null && p.lng !== null) c[kindOf(p)]++;
+    return c;
+  }, [shown]);
   const points = useMemo(
-    () => shown.map((p) => placePoint(trip, p)).filter((x): x is MapPoint => !!x).map((x) => (x.id === picked ? { ...x, color: '#c8302a', dim: false } : x)),
-    [shown, trip, picked],
+    () => onMap.map((p) => placePoint(trip, p)).filter((x): x is MapPoint => !!x).map((x) => (x.id === picked ? { ...x, color: '#c8302a', dim: false } : x)),
+    [onMap, trip, picked],
   );
 
   // Leaving with Back takes the Import pop-up away too.
@@ -154,8 +176,8 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     }))
     .filter((g) => g.ps.length);
   const anyOpen = groups.some((g) => areaOpen(g.aid));
-  const sel = shown.find((p) => p.id === picked);
-  const off = shown.filter((p) => !points.some((x) => x.id === p.id)).sort((x, y) => x.name.localeCompare(y.name));
+  const sel = onMap.find((p) => p.id === picked);
+  const off = onMap.filter((p) => !points.some((x) => x.id === p.id)).sort((x, y) => x.name.localeCompare(y.name));
 
   return (
     <section aria-labelledby="pl-h">
@@ -180,14 +202,14 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
 
       {trip.places.length > 0 && (
         <>
-          <div class="pl-kinds" role="group" aria-label="Type">
+          {!showMap && <div class="pl-kinds" role="group" aria-label="Type">
             {KINDS.map((k) => (
               <button type="button" key={k} aria-pressed={kind === k} onClick={() => setKindShown(kind === k ? '' : k)} disabled={!counts[k] && kind !== k}>
                 <span class="em" aria-hidden="true">{KIND_EMOJI[k]}</span>
                 <span>{KIND_SHORT[k]}</span> <small>{counts[k]}</small>
               </button>
             ))}
-          </div>
+          </div>}
           <div class="pl-show" role="group" aria-label="Show">
             {ti >= 0 && <button type="button" aria-pressed={near} onClick={() => setNear(!near)}>Near today</button>}
             <button type="button" aria-pressed={todo} onClick={() => setTodo(!todo)}>Not visited</button>
@@ -195,16 +217,19 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
           </div>
 
           {!shown.length ? (
-            <p class="placeholder">Nothing matches. <button type="button" class="link" onClick={() => { setKindShown(''); setNear(false); setTodo(false); setQ(''); }}>Show all places</button></p>
+            <p class="placeholder">Nothing matches. <button type="button" class="link" onClick={() => { setKindShown(''); setNear(false); setTodo(false); setQ(''); setMapHidden([]); }}>Show all places</button></p>
           ) : showMap ? (
             <>
-              <TripMap points={points} label="Map of your places" height={360} onSelect={setPicked} empty="None of these places has a location yet. Add a pin to show one here." />
+              <TripMap points={points} label="Map of your places" height={360} view={`${trip.id}/${sought}`} area={allPins} onSelect={setPicked} empty="None of these places has a location yet. Add a pin to show one here.">
+                <PinPicker kinds={PIN_KINDS} counts={pinCounts} hidden={mapHidden} onChange={setMapHidden} />
+              </TripMap>
               <div aria-live="polite">
                 {sel && points.some((x) => x.id === sel.id) ? (
                   <ul class="pl-list pl-sel">
                     <PlaceRow key={sel.id} trip={trip} p={sel} withArea directions onEdit={() => edit(sel.id)} />
                   </ul>
-                ) : points.length > 0 && <p class="hint">Tap a pin to see the place here.</p>}
+                ) : points.length > 0 ? <p class="hint">Tap a pin to see the place here.</p>
+                  : allPins.length > 0 && <p class="hint">Hidden by the filter. <button type="button" class="link" onClick={() => setMapHidden([])}>Show all types</button></p>}
               </div>
               {off.length > 0 && (
                 <details key={points.length ? 'some' : 'none'} class="pl-off" open={!points.length}>
