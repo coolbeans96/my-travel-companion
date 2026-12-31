@@ -65,7 +65,7 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const [near, setNear] = useState(false);
   const [todo, setTodo] = useState(false);
   const [q, setQ] = useState('');
-  const [showMap, setShowMap] = useState(() => localStorage.getItem('tc.plmap2') === 'on');
+  const [showMap, setShowMap] = useState(() => localStorage.getItem('tc.plmap3') !== 'off');
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('tc.plsort') === 'name' ? 'name' : 'area'));
   /** What was searched for, once typing pauses: the map then moves to what was found. */
   const [sought, setSought] = useState('');
@@ -73,7 +73,7 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     const t = setTimeout(() => setSought(q.trim()), 350);
     return () => clearTimeout(t);
   }, [q]);
-  /** Types left out of the map. In the list the row of types does this, one at a time. */
+  /** Types left out while the map is on, there and in the list below it. Without the map the row of types does this, one at a time. */
   const [mapHidden, setMapHidden] = useState<PlaceKind[]>([]);
   /** The place tapped on the map. */
   const [picked, setPicked] = useState('');
@@ -84,8 +84,8 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const ti = todayIndex(trip);
   const todayAreas = ti >= 0 ? trip.days[ti].areaIds : [];
   const nearToday = near && ti >= 0;
-  const filtering = !!kind || nearToday || todo || !!q.trim();
-  useEffect(() => setClosedNow([]), [kind, nearToday, todo, q]);
+  const filtering = !!kind || nearToday || todo || !!q.trim() || mapHidden.length > 0;
+  useEffect(() => setClosedNow([]), [kind, nearToday, todo, q, mapHidden]);
   const areaKey = (areaId: string) => `${trip.id}/${areaId}`;
   const areaOpen = (areaId: string) => !(filtering ? closedNow : closed).includes(areaKey(areaId));
   const setAreasOpen = (areaIds: string[], open: boolean) => {
@@ -96,7 +96,7 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     remember('tc.plareas2', JSON.stringify(next(closed)));
   };
   const flipMap = () => {
-    remember('tc.plmap2', showMap ? 'off' : 'on');
+    remember('tc.plmap3', showMap ? 'off' : 'on');
     // A type chosen in one view stays chosen in the other.
     const left = KINDS.filter((k) => counts[k] && !mapHidden.includes(k));
     setMapHidden(!showMap && kind ? KINDS.filter((k) => k !== kind) : []);
@@ -125,7 +125,8 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     for (const p of trip.places) c[kindOf(p)]++;
     return c;
   }, [trip.places]);
-  const onMap = useMemo(() => shown.filter((p) => !mapHidden.includes(kindOf(p))), [shown, mapHidden]);
+  /** What the list shows. Nothing is in `mapHidden` while the map is off. */
+  const listed = useMemo(() => shown.filter((p) => !mapHidden.includes(kindOf(p))), [shown, mapHidden]);
   const allPins = useMemo(() => shown.map((p) => placePoint(trip, p)).filter((x): x is MapPoint => !!x), [shown, trip]);
   const pinCounts = useMemo(() => {
     const c: Record<PlaceKind, number> = { food: 0, sight: 0, shop: 0, stay: 0, other: 0 };
@@ -133,8 +134,8 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
     return c;
   }, [shown]);
   const points = useMemo(
-    () => onMap.map((p) => placePoint(trip, p)).filter((x): x is MapPoint => !!x).map((x) => (x.id === picked ? { ...x, color: '#c8302a', dim: false } : x)),
-    [onMap, trip, picked],
+    () => listed.map((p) => placePoint(trip, p)).filter((x): x is MapPoint => !!x).map((x) => (x.id === picked ? { ...x, color: '#c8302a', dim: false } : x)),
+    [listed, trip, picked],
   );
 
   // Leaving with Back takes the Import pop-up away too.
@@ -170,14 +171,14 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
   const groups = [...areasByDay(trip), '']
     .map((aid) => ({
       aid,
-      ps: shown
+      ps: listed
         .filter((p) => (aid ? p.areaId === aid : !known.has(p.areaId)))
         .sort((x, y) => Number(x.visited) - Number(y.visited) || x.name.localeCompare(y.name)),
     }))
     .filter((g) => g.ps.length);
   const anyOpen = groups.some((g) => areaOpen(g.aid));
-  const sel = onMap.find((p) => p.id === picked);
-  const off = onMap.filter((p) => !points.some((x) => x.id === p.id)).sort((x, y) => x.name.localeCompare(y.name));
+  const sel = listed.find((p) => p.id === picked);
+  const off = listed.filter((p) => !points.some((x) => x.id === p.id)).sort((x, y) => x.name.localeCompare(y.name));
 
   return (
     <section aria-labelledby="pl-h">
@@ -218,40 +219,38 @@ export function Places({ trip, sub = '' }: { trip: Trip; sub?: string }) {
 
           {!shown.length ? (
             <p class="placeholder">Nothing matches. <button type="button" class="link" onClick={() => { setKindShown(''); setNear(false); setTodo(false); setQ(''); setMapHidden([]); }}>Show all places</button></p>
-          ) : showMap ? (
-            <>
-              <TripMap points={points} label="Map of your places" height={360} view={`${trip.id}/${sought}`} area={allPins} onSelect={setPicked} empty="None of these places has a location yet. Add a pin to show one here.">
-                <PinPicker kinds={PIN_KINDS} counts={pinCounts} hidden={mapHidden} onChange={setMapHidden} />
-              </TripMap>
-              <div aria-live="polite">
-                {sel && points.some((x) => x.id === sel.id) ? (
-                  <ul class="pl-list pl-sel">
-                    <PlaceRow key={sel.id} trip={trip} p={sel} withArea directions onEdit={() => edit(sel.id)} />
-                  </ul>
-                ) : points.length > 0 ? <p class="hint">Tap a pin to see the place here.</p>
-                  : allPins.length > 0 && <p class="hint">Hidden by the filter. <button type="button" class="link" onClick={() => setMapHidden([])}>Show all types</button></p>}
-              </div>
-              {off.length > 0 && (
-                <details key={points.length ? 'some' : 'none'} class="pl-off" open={!points.length}>
-                  <summary>{off.length} not on the map</summary>
-                  <ul class="pl-list">
-                    {off.map((p) => <PlaceRow key={p.id} trip={trip} p={p} withArea onEdit={() => edit(p.id)} />)}
-                  </ul>
-                </details>
-              )}
-            </>
           ) : (
             <>
-              <div class="pl-sort">
+              {showMap && <>
+                <TripMap points={points} label="Map of your places" height={228} view={`${trip.id}/${sought}`} area={allPins} onSelect={setPicked} empty="None of these places has a location yet. Add a pin to show one here.">
+                  <PinPicker kinds={PIN_KINDS} counts={pinCounts} hidden={mapHidden} onChange={setMapHidden} />
+                </TripMap>
+                <div aria-live="polite">
+                  {sel && points.some((x) => x.id === sel.id) ? (
+                    <ul class="pl-list pl-sel">
+                      <PlaceRow key={sel.id} trip={trip} p={sel} withArea directions onEdit={() => edit(sel.id)} />
+                    </ul>
+                  ) : !points.length && listed.length < shown.length && <p class="hint">Hidden by the filter. <button type="button" class="link" onClick={() => setMapHidden([])}>Show all types</button></p>}
+                </div>
+                {points.length > 0 && off.length > 0 && (
+                  <details class="pl-off">
+                    <summary>{off.length} not on the map</summary>
+                    <ul class="pl-list">
+                      {off.map((p) => <PlaceRow key={p.id} trip={trip} p={p} withArea onEdit={() => edit(p.id)} />)}
+                    </ul>
+                  </details>
+                )}
+              </>}
+              {listed.length > 0 && <div class="pl-sort">
                 <label>Sort: <select value={sort} onChange={(e) => pickSort(e.currentTarget.value as Sort)}>
                   <option value="area">By area</option>
                   <option value="name">A to Z</option>
                 </select></label>
                 {sort === 'area' && <button type="button" class="link" onClick={() => setAreasOpen(groups.map((g) => g.aid), !anyOpen)}>{anyOpen ? 'Compact' : 'Expand'}</button>}
-              </div>
+              </div>}
               {sort === 'name' ? (
                 <ul class="pl-list">
-                  {[...shown].sort((x, y) => x.name.localeCompare(y.name)).map((p) => <PlaceRow key={p.id} trip={trip} p={p} withArea onEdit={() => edit(p.id)} />)}
+                  {[...listed].sort((x, y) => x.name.localeCompare(y.name)).map((p) => <PlaceRow key={p.id} trip={trip} p={p} withArea onEdit={() => edit(p.id)} />)}
                 </ul>
               ) : groups.map(({ aid, ps }) => {
                 const open = areaOpen(aid);

@@ -7,11 +7,14 @@ const names = (page: Page) => page.locator('.pl-row:visible .pl-main > a:first-c
 const type = (page: Page, name: string) => page.getByRole('group', { name: 'Type' }).getByRole('button', { name: new RegExp(`^${name}`) });
 const show = (page: Page, name: string) => page.getByRole('group', { name: 'Show', exact: true }).getByRole('button', { name, exact: true });
 
-async function open(page: Page) {
+/** The map is on to start with; most tests here are about the list on its own. */
+async function open(page: Page, map = false) {
   await page.route(/nominatim/, (r) => r.fulfill({ json: [] }));
   await addDemo(page);
   await page.goto('./' + T + 'places');
   await expect(rows(page).first()).toBeVisible();
+  const on = (await show(page, 'Map').getAttribute('aria-pressed')) === 'true';
+  if (on !== map) await show(page, 'Map').click();
 }
 
 /** Make today a day of the trip. */
@@ -120,23 +123,79 @@ test('the Google Maps help shows only after tapping Import', async ({ page }) =>
   await expect(box).toHaveCount(0);
 });
 
+test('the map is on to start with, and the list is below it', async ({ page }) => {
+  const errs = watchErrors(page);
+  await page.setViewportSize({ width: 384, height: 670 });
+  // Switched off in an older version: starts with the map all the same.
+  await page.addInitScript(() => localStorage.setItem('tc.plmap2', 'off'));
+  await addDemo(page);
+  await page.goto('./' + T + 'places');
+  await expect(show(page, 'Map')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.mk-place')).toHaveCount(8);
+  await expect(rows(page)).toHaveCount(8);
+  // The start of the list shows without scrolling, so it can't be missed.
+  const map = (await page.locator('.map-view').boundingBox())!;
+  const first = (await page.locator('.pl-area').first().boundingBox())!;
+  const nav = (await page.locator('.bottombar').boundingBox())!;
+  expect(first.y).toBeGreaterThanOrEqual(map.y + map.height);
+  expect(first.y + 40).toBeLessThanOrEqual(nav.y);
+  // Sorting, folding and searching work the same as without the map.
+  await page.getByRole('button', { name: 'Compact' }).click();
+  await expect(rows(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Expand', exact: true }).click();
+  await page.getByLabel('Sort:').selectOption('name');
+  const list = await names(page);
+  expect(list).toHaveLength(8);
+  expect(list).toEqual([...list].sort((a, b) => a.localeCompare(b)));
+  await page.getByLabel('Search places').fill('maat');
+  expect(await names(page)).toEqual(['MAAT museum']);
+  await page.getByLabel('Search places').fill('');
+  // Switched off here, it stays off.
+  await show(page, 'Map').click();
+  await expect(page.locator('.tripmap')).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(8);
+  await page.reload();
+  await expect(rows(page)).toHaveCount(8);
+  await expect(page.locator('.tripmap')).toHaveCount(0);
+  await errs.check();
+});
+
+test('the filter on the map also filters the list below it', async ({ page }) => {
+  await open(page, true);
+  // Folded areas with a match open while filtering, as with the row of types.
+  await page.getByRole('button', { name: 'Compact' }).click();
+  await page.getByRole('button', { name: 'Filter' }).click();
+  const on = page.getByRole('group', { name: 'Show on map' });
+  await on.getByLabel('Sights').uncheck();
+  await expect(rows(page).first()).toBeVisible();
+  expect(await names(page)).not.toContain('MAAT museum');
+  expect(await names(page)).toContain('Time Out Market Lisboa');
+  for (const b of await on.getByRole('checkbox').all()) await b.uncheck();
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByText('Hidden by the filter.')).toBeVisible();
+  await page.getByRole('button', { name: 'Show all types' }).click();
+  await expect(page.locator('.mk-place')).toHaveCount(8);
+});
+
 test('tapping a pin shows the place below the map', async ({ page }) => {
   const errs = watchErrors(page);
-  await open(page);
-  await show(page, 'Map').click();
-  await expect(rows(page)).toHaveCount(0);
+  await open(page, true);
+  const sel = page.locator('.pl-sel .pl-row');
+  await expect(sel).toHaveCount(0);
   const pin = page.locator('.mk-place[title="MAAT museum"]');
   await pin.dispatchEvent('click');
   // It touches others at this zoom, so there is a list first.
   await page.locator('.pp-item', { hasText: 'MAAT museum' }).click();
-  await expect(rows(page)).toHaveCount(1);
-  await expect(rows(page)).toContainText('MAAT museum');
-  await expect(rows(page).getByRole('link', { name: 'Directions' })).toHaveAttribute('href', /google/);
-  await rows(page).getByLabel('Visited MAAT museum').check();
-  await expect(rows(page).getByLabel('Visited MAAT museum')).toBeChecked();
+  await expect(sel).toHaveCount(1);
+  await expect(sel).toContainText('MAAT museum');
+  await expect(sel.getByRole('link', { name: 'Directions' })).toHaveAttribute('href', /google/);
+  await sel.getByLabel('Visited MAAT museum').check();
+  await expect(sel.getByLabel('Visited MAAT museum')).toBeChecked();
+  // The same place in the list follows.
+  await expect(page.locator('.pl-area').getByLabel('Visited MAAT museum')).toBeChecked();
   await page.getByRole('button', { name: 'Filter' }).click();
   await page.getByRole('group', { name: 'Show on map' }).getByLabel('Sights').uncheck();
-  await expect(page.getByText('Tap a pin to see the place here.')).toBeVisible();
+  await expect(sel).toHaveCount(0);
   await show(page, 'Map').click();
   await type(page, 'Food').click();
   await expect(rows(page)).toHaveCount(4);
@@ -179,27 +238,23 @@ test('during the trip, Near today shows only the areas of the day', async ({ pag
   await expect(heads.first()).toHaveText('Today, Day 1');
 });
 
-test('the map also lists places with no pin, with a way to add one', async ({ page }) => {
+test('with the map on, places with no pin can be found and pinned', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Add place' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Hidden bar');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Later' }).click();
   await show(page, 'Map').click();
-  // Beside pins they are folded away.
-  await expect(rows(page)).toHaveCount(0);
+  const off = page.locator('.pl-off .pl-row:visible');
+  await expect(off).toHaveCount(0);
   await page.getByText('1 not on the map').click();
-  await expect(rows(page)).toHaveCount(1);
-  // With no pins at all they show straight away.
+  await expect(off).toContainText('Hidden bar');
+  await page.getByText('1 not on the map').click();
+  // With no pins at all the list still has it, once.
   await page.getByLabel('Search places').fill('hidden');
+  await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('Hidden bar');
   await expect(rows(page).getByRole('button', { name: /pin/i })).toBeVisible();
-});
-
-test('a phone that had the old map open starts with the list', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('tc.plmap', 'on'));
-  await open(page);
-  await expect(rows(page)).toHaveCount(8);
 });
 
 test('Back takes the Import pop-up away, and nothing is imported', async ({ page }) => {

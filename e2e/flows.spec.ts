@@ -463,7 +463,7 @@ test('areas in Places fold, are remembered, and open when searching', async ({ p
   await page.getByRole('button', { name: 'Compact' }).click();
   await expect(rows).toHaveCount(0);
   await page.reload();
-  await page.getByRole('button', { name: 'Expand' }).click();
+  await page.getByRole('button', { name: 'Expand', exact: true }).click();
   await expect(rows).toHaveCount(places);
   await noSideScroll(page);
 

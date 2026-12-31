@@ -12,7 +12,6 @@ const LISBON = { latitude: 38.7105, longitude: -9.1405 };
 async function placesMap(page: Page) {
   await addDemo(page);
   await page.goto('./' + T + 'places');
-  await page.getByRole('group', { name: 'Show', exact: true }).getByRole('button', { name: 'Map', exact: true }).click();
   await expect(page.locator('.mk-place').first()).toBeVisible();
 }
 
@@ -25,8 +24,8 @@ const kinds = (page: Page) => page.getByRole('group', { name: 'Show on map' });
 async function zoomTo(page: Page, name: string, times = 3) {
   for (let i = 0; i < times; i++) {
     const [x, y] = await spot(page, name);
-    // Next to the pin, not on it.
-    await page.mouse.dblclick(x - 6, y - 6);
+    // Just left of the pin, so it keeps its height on the map.
+    await page.mouse.dblclick(x - 6, y + 11);
     await page.waitForTimeout(600);
   }
 }
@@ -64,7 +63,7 @@ test('Places: several types at once, and the map stays where it was zoomed to', 
   await placesMap(page);
   // One control for types at a time: the row belongs to the list.
   await expect(page.getByRole('group', { name: 'Type' })).toHaveCount(0);
-  await zoomTo(page, 'MAAT museum');
+  await zoomTo(page, 'MAAT museum', 4);
   // On its own now: its box opens straight away.
   await pin(page, 'MAAT museum').click();
   await expect(popup(page).getByRole('link', { name: 'Directions' })).toBeVisible();
@@ -108,7 +107,8 @@ test('Plan: another day moves the map to that day', async ({ page }) => {
   await addDemo(page);
   await page.goto('./' + T + 'itinerary/1');
   const inView = () => page.evaluate(() => {
-    const v = document.querySelector('.map-view')!.getBoundingClientRect();
+    const v = document.querySelector('.map-view')?.getBoundingClientRect();
+    if (!v) return false;
     const all = [...document.querySelectorAll('.mk-stop')].map((e) => e.getBoundingClientRect());
     return all.length > 0 && all.every((r) => r.left >= v.left - 15 && r.right <= v.right + 15 && r.top >= v.top - 15 && r.bottom <= v.bottom + 15);
   });
