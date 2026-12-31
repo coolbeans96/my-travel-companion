@@ -61,8 +61,6 @@ test('Places: pins on top of each other open a list, and a name in it opens that
 test('Places: several types at once, and the map stays where it was zoomed to', async ({ page }) => {
   const errs = watchErrors(page);
   await placesMap(page);
-  // One control for types at a time: the row belongs to the list.
-  await expect(page.getByRole('group', { name: 'Type' })).toHaveCount(0);
   await zoomTo(page, 'MAAT museum', 4);
   // On its own now: its box opens straight away.
   await pin(page, 'MAAT museum').click();

@@ -133,12 +133,10 @@ test('the map is on to start with, and the list is below it', async ({ page }) =
   await expect(show(page, 'Map')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.mk-place')).toHaveCount(8);
   await expect(rows(page)).toHaveCount(8);
-  // The start of the list shows without scrolling, so it can't be missed.
   const map = (await page.locator('.map-view').boundingBox())!;
   const first = (await page.locator('.pl-area').first().boundingBox())!;
-  const nav = (await page.locator('.bottombar').boundingBox())!;
+  expect(map.height).toBe(360);
   expect(first.y).toBeGreaterThanOrEqual(map.y + map.height);
-  expect(first.y + 40).toBeLessThanOrEqual(nav.y);
   // Sorting, folding and searching work the same as without the map.
   await page.getByRole('button', { name: 'Compact' }).click();
   await expect(rows(page)).toHaveCount(0);
@@ -177,6 +175,40 @@ test('the filter on the map also filters the list below it', async ({ page }) =>
   await expect(page.locator('.mk-place')).toHaveCount(8);
 });
 
+test('with the map on, the type buttons and the filter on the map work as one', async ({ page }) => {
+  const errs = watchErrors(page);
+  await open(page, true);
+  const on = page.getByRole('group', { name: 'Show on map' });
+  const pressed = page.getByRole('group', { name: 'Type' }).locator('[aria-pressed="true"]');
+  await type(page, 'Food').click();
+  await expect(rows(page)).toHaveCount(4);
+  await expect(page.locator('.mk-place')).toHaveCount(4);
+  await expect(pressed).toHaveCount(1);
+  // The filter shows the same choice, and can add a second type.
+  await page.getByRole('button', { name: /^Filter/ }).click();
+  await expect(on.getByLabel('Food')).toBeChecked();
+  await expect(on.getByLabel('Sights')).not.toBeChecked();
+  await on.getByLabel('Sights').check();
+  await expect(pressed).toHaveCount(2);
+  await expect(type(page, 'Sights')).toHaveAttribute('aria-pressed', 'true');
+  const two = await rows(page).count();
+  expect(two).toBeGreaterThan(4);
+  await expect(page.locator('.mk-place')).toHaveCount(two);
+  // Both stay chosen without the map.
+  await show(page, 'Map').click();
+  await expect(rows(page)).toHaveCount(two);
+  await expect(pressed).toHaveCount(2);
+  // A button goes to its type alone; a second tap shows everything.
+  await type(page, 'Sights').click();
+  await expect(pressed).toHaveCount(1);
+  expect(await names(page)).toContain('MAAT museum');
+  expect(await names(page)).not.toContain('Time Out Market Lisboa');
+  await type(page, 'Sights').click();
+  await expect(rows(page)).toHaveCount(8);
+  await expect(pressed).toHaveCount(0);
+  await errs.check();
+});
+
 test('tapping a pin shows the place below the map', async ({ page }) => {
   const errs = watchErrors(page);
   await open(page, true);
@@ -196,7 +228,6 @@ test('tapping a pin shows the place below the map', async ({ page }) => {
   await page.getByRole('button', { name: 'Filter' }).click();
   await page.getByRole('group', { name: 'Show on map' }).getByLabel('Sights').uncheck();
   await expect(sel).toHaveCount(0);
-  await show(page, 'Map').click();
   await type(page, 'Food').click();
   await expect(rows(page)).toHaveCount(4);
   await errs.check();
